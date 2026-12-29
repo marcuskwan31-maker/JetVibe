@@ -334,15 +334,9 @@ export class Sea {
   }
 
   // render the scene mirrored in the water (call right before the normal render).
-  // sky: the sky mesh. Its shader writes screen colors directly, so in the mirror picture
-  // (which holds linear light) it gets a copy that converts them, to match the real sky.
   // cloudMat: the clouds' material. The mirror sees their undersides, which get almost no
   // light in the game, so there (only in the reflection) they glow light grey like real ones.
-  renderReflection(renderer, scene, camera, sky = null, cloudMat = null) {
-    if (sky && !this.skyMat) {
-      this.skyMat = sky.material.clone();
-      this.skyMat.fragmentShader = sky.material.fragmentShader.replace(/}\s*$/, ' gl_FragColor.rgb = pow( gl_FragColor.rgb, vec3( 2.2 ) ); }');
-    }
+  renderReflection(renderer, scene, camera, cloudMat = null) {
     camera.updateMatrixWorld();
     const cam = camera.position;
     if (cam.y < 0.3) return;
@@ -380,15 +374,12 @@ export class Sea {
     this.spray.points.visible = false;
     const autoShadow = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false; // reuse this frame's shadows
-    const skyMat = sky ? sky.material : null;
-    if (sky) sky.material = this.skyMat;
     const cloudGlow = cloudMat ? cloudMat.emissive.getHex() : 0;
-    if (cloudMat) cloudMat.emissive.setHex(0xa9b4c0);
+    if (cloudMat) cloudMat.emissive.setHex(0x646c78);
     renderer.setRenderTarget(this.rt);
     renderer.clear();
     renderer.render(scene, rc);
     renderer.setRenderTarget(null);
-    if (sky) sky.material = skyMat;
     if (cloudMat) cloudMat.emissive.setHex(cloudGlow);
     renderer.shadowMap.autoUpdate = autoShadow;
     this.mesh.visible = true;

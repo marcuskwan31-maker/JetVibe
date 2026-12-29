@@ -218,22 +218,7 @@ export class Terrain {
   }
 }
 
-// ---------- sky, clouds (the water is in sea.js) ----------
-export const HORIZON = new THREE.Color(0xcfe8f5);
-export function makeSky() {
-  const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-    uniforms: { top: { value: new THREE.Color(0x3f8fd8) }, bottom: { value: HORIZON } },
-    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ float h = clamp(vP.y * 1.6, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, pow(h, 0.7)), 1.0); }',
-  });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(20000, 24, 12), mat);
-  sky.renderOrder = -1;
-  return sky;
-}
-
+// ---------- clouds (the sky and air are in atmosphere.js, the water in sea.js) ----------
 // puffy low-poly clouds that drift and wrap around the jet
 export class Clouds {
   constructor(scene, count = 70) {

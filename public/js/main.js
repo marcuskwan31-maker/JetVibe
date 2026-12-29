@@ -1,10 +1,11 @@
 // JetVibe: fly a jet over an endless low-poly world. No missions, just vibes.
 import * as THREE from 'three';
-import { Terrain, loadHeightmap, heightAt, surfaceAt, makeSky, Clouds, HORIZON, CHUNK } from './world.js';
+import { Terrain, loadHeightmap, heightAt, surfaceAt, Clouds, CHUNK } from './world.js';
 import { makeJetModel, Flight } from './jet.js';
 import { Sound } from './audio.js';
 import { makeEnvironment, makeSunMap } from './materials.js';
 import { Sea } from './sea.js';
+import { makeSky, Atmosphere, SUN_DIR, SUN_COLOR, SUN_INTENSITY, HORIZON_COLOR } from './atmosphere.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -13,15 +14,19 @@ const isTouch = matchMedia('(pointer: coarse)').matches;
 const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = 1.35;
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(HORIZON, 800, 4000);
+// the air (haze, height fog, light shafts, fading into the sky) is drawn by the Atmosphere pass;
+// this simple fog is only switched on for the water's mirror picture
+scene.fog = new THREE.Fog(HORIZON_COLOR, 1e8, 2e8);
+let mirrorFog = [800, 4000];
 const camera = new THREE.PerspectiveCamera(62, 1, 1, 25000);
 
-// lighting: one sun (soft shadows: the jet's own shadow map, plus the mountains' shadows
-// worked out from the heightmap) and an environment map made from the sky
-const sunDir = new THREE.Vector3(-0.62, 0.62, -0.48).normalize(); // afternoon sun, about 38 degrees up
-const sun = new THREE.DirectionalLight(0xfff0dc, 3.2);
+// lighting: one sun about 10 degrees up, its colour from the air it shines through (soft
+// shadows: the jet's own shadow map, plus the mountains' shadows worked out from the
+// heightmap) and an environment map made from the sky
+const sunDir = SUN_DIR;
+const sun = new THREE.DirectionalLight(SUN_COLOR, SUN_INTENSITY);
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 600 });
 sun.shadow.bias = -0.0004;
@@ -31,11 +36,13 @@ scene.add(sun, sun.target);
 
 const sky = makeSky();
 scene.add(sky);
-scene.environment = makeEnvironment(renderer, sky.material, sunDir);
+scene.environment = makeEnvironment(renderer, sky.material, sunDir, SUN_COLOR);
 scene.environmentIntensity = 0.9;
 const sea = new Sea(scene, renderer);
+const atmo = new Atmosphere(renderer);
 const terrain = new Terrain(scene);
 const clouds = new Clouds(scene);
+clouds.mesh.material.fog = false; // (the fog is only for the water's mirror; clouds are high and far)
 
 const jet = makeJetModel();
 scene.add(jet);
@@ -43,24 +50,25 @@ const flight = new Flight();
 const sound = new Sound();
 
 // ---------- graphics quality (the GRAPHICS bars, or G) ----------
-// [screen sharpness, view distance in chunks, trees, shadows, water reflection sharpness]
+// [screen sharpness, view distance in chunks, trees, shadows, water reflection sharpness,
+//  steps through the air, edge smoothing samples]
 const QUALITY = [
-  [0.45, 2, 0.35, false, 0.25],
-  [0.6, 2, 0.55, false, 0.33],
-  [0.75, 3, 0.75, false, 0.4],
-  [0.9, 3, 0.9, true, 0.5],
-  [1, 4, 1, true, 0.6],
-  [1, 5, 1.15, true, 0.75],
+  [0.45, 2, 0.35, false, 0.25, 10, 0],
+  [0.6, 2, 0.55, false, 0.33, 14, 0],
+  [0.75, 3, 0.75, false, 0.4, 18, 0],
+  [0.9, 3, 0.9, true, 0.5, 24, 4],
+  [1, 4, 1, true, 0.6, 32, 4],
+  [1, 5, 1.15, true, 0.75, 40, 4],
 ];
 let quality = Number(localStorage.getItem('jetvibe_quality')) || (isTouch ? 2 : 4);
 function applyQuality() {
-  const [sharp, radius, trees, shadows, refl] = QUALITY[quality - 1];
+  const [sharp, radius, trees, shadows, refl, steps, samples] = QUALITY[quality - 1];
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * sharp);
   terrain.setQuality(radius, trees);
   sea.setQuality(refl);
   const far = (radius + 0.3) * CHUNK;
-  scene.fog.near = far * 0.25;
-  scene.fog.far = far;
+  atmo.setQuality(steps, samples, far);
+  mirrorFog = [far * 0.25, far];
   if (renderer.shadowMap.enabled !== shadows) {
     renderer.shadowMap.enabled = shadows;
     sun.castShadow = shadows;
@@ -463,20 +471,24 @@ function frame() {
   // the sea: waves, wake and spray, then its mirrored reflection
   const flyingJet = jet.visible && crashTimer <= 0 && state !== 'paused';
   sea.update(state === 'paused' ? 0 : dt, camera, flyingJet ? flight.pos : null, flight.vel, heightAt);
-  sea.renderReflection(renderer, scene, camera, sky, clouds.mesh.material);
-  renderer.render(scene, camera);
+  [scene.fog.near, scene.fog.far] = mirrorFog;
+  sea.renderReflection(renderer, scene, camera, clouds.mesh.material);
+  scene.fog.near = 1e8;
+  scene.fog.far = 2e8;
+  atmo.render(scene, camera); // the scene, then the air over it
 }
 
 // ---------- go ----------
 // for testing in the browser console
-window.JetVibe = { flight, terrain, get state() { return state; }, get crashTimer() { return crashTimer; }, setOrbit(v) { orbit = v; }, renderer, scene, camera, jet, sea };
+window.JetVibe = { flight, terrain, get state() { return state; }, get crashTimer() { return crashTimer; }, setOrbit(v) { orbit = v; }, renderer, scene, camera, jet, sea, atmo };
 applyQuality();
 if (isTouch) setupTouch();
 frame();
 // load the terrain file, then build the world around the start before showing the title screen
 loadHeightmap()
   .then((map) => {
-    makeSunMap(heightAt, map.n, map.cell, map.maxH, sunDir); // where the mountains shade the ground
+    makeSunMap(heightAt, map.n / 2, map.cell * 2, map.maxH, sunDir); // where the mountains shade the ground
+    atmo.setGround(heightAt, map.n, map.cell, map.maxH); // ...and the air (light shafts)
     sea.setGround(heightAt, map.n, map.cell); // how deep the water is everywhere
     spawn(0, 0, Math.PI * 0.25);
     setTimeout(() => {

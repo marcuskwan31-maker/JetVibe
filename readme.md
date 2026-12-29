@@ -40,6 +40,13 @@ Tick **Flight-sim controls** on the title screen if you want `S` / pulling back 
   metal on worn edges and soot behind the engine, each with its own roughness, metalness and bump.
   It also makes the environment map (the sky reflected in everything) and the mountain shadows.
 - Lighting: one sun with soft shadows, plus the environment map. No other lights.
+- `public/js/skymodel.js` + `public/js/atmosphere.js` are the sky and the air. The sky is worked
+  out with Rayleigh scattering (air molecules, which make it blue) and Mie scattering (haze, the
+  glow around the sun), with the sun about 10 degrees above the horizon; its light gets redder
+  crossing all that air. After the scene is drawn, every pixel marches through the air between
+  the camera and what it sees, adding haze and height fog, and at every step checks whether the
+  mountains block the sun there, so you get real light shafts. Far away, everything fades into
+  the colour of the sky.
 - `public/js/jet.js` is the jet's model and its flight physics (banking turns, speed from
   the throttle, climbing slows you down, diving speeds you up, too slow and the nose drops).
 - `public/js/audio.js` makes all the sound in code: the engine, the wind and the chill music.

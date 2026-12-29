@@ -103,7 +103,7 @@ export function makeSunMap(heightAt, n, cell, maxH, sunDir) {
       const wx = x * cell, wz = z * cell;
       const h0 = heightAt(wx, wz) + 2;
       let res = 1;
-      for (let t = 20; t < 4000; t += Math.max(20, t * 0.07)) {
+      for (let t = 20; t < 12000; t += Math.max(20, t * 0.07)) { // a low sun casts long shadows
         const ry = h0 + t * rise;
         if (ry > maxH) break; // above every mountain: nothing can block it
         const d = ry - heightAt(wx + dx * t, wz + dz * t);
@@ -397,11 +397,11 @@ export function makeJetMaterial(color, { rough = 0.38, metal = 0.0, wear = 1, so
 }
 
 // ---------- environment map from the sky ----------
-export function makeEnvironment(renderer, skyMaterial, sunDir) {
+export function makeEnvironment(renderer, skyMaterial, sunDir, sunColor = new THREE.Color(1, 0.95, 0.86)) {
   const env = new THREE.Scene();
   env.add(new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), skyMaterial));
   // the sun, very bright, so shiny things get a highlight from it
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(14, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.95, 0.86).multiplyScalar(60) }));
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(14, 16, 8), new THREE.MeshBasicMaterial({ color: sunColor.clone().multiplyScalar(60) }));
   sun.position.copy(sunDir).multiplyScalar(450);
   env.add(sun);
   // the ground below the horizon: dark green-brown
