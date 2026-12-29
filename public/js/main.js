@@ -1,0 +1,473 @@
+﻿// JetVibe: fly a jet over an endless low-poly world. No missions, just vibes.
+import * as THREE from 'three';
+import { Terrain, heightAt, surfaceAt, makeWater, makeSky, Clouds, HORIZON, CHUNK } from './world.js';
+import { makeJetModel, Flight } from './jet.js';
+import { Sound } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const isTouch = matchMedia('(pointer: coarse)').matches;
+
+// ---------- renderer & scene ----------
+const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true, powerPreference: 'high-performance' });
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(HORIZON, 800, 4000);
+const camera = new THREE.PerspectiveCamera(62, 1, 1, 25000);
+
+const sunDir = new THREE.Vector3(-0.45, 0.8, -0.35).normalize();
+scene.add(new THREE.HemisphereLight(0xe6f4ff, 0x5a8a50, 1.25));
+const sun = new THREE.DirectionalLight(0xfff3dd, 2.1);
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 600 });
+sun.shadow.bias = -0.0005;
+scene.add(sun, sun.target);
+
+const sky = makeSky();
+scene.add(sky);
+const water = makeWater();
+scene.add(water);
+const terrain = new Terrain(scene);
+const clouds = new Clouds(scene);
+
+const jet = makeJetModel();
+scene.add(jet);
+const flight = new Flight();
+const sound = new Sound();
+
+// ---------- graphics quality (the GRAPHICS bars, or G) ----------
+// [screen sharpness, view distance in chunks, trees, shadows]
+const QUALITY = [
+  [0.45, 2, 0.35, false],
+  [0.6, 2, 0.55, false],
+  [0.75, 3, 0.75, false],
+  [0.9, 3, 0.9, true],
+  [1, 4, 1, true],
+  [1, 5, 1.15, true],
+];
+let quality = Number(localStorage.getItem('jetvibe_quality')) || (isTouch ? 2 : 4);
+function applyQuality() {
+  const [sharp, radius, trees, shadows] = QUALITY[quality - 1];
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * sharp);
+  terrain.setQuality(radius, trees);
+  const far = (radius + 0.3) * CHUNK;
+  scene.fog.near = far * 0.25;
+  scene.fog.far = far;
+  if (renderer.shadowMap.enabled !== shadows) {
+    renderer.shadowMap.enabled = shadows;
+    sun.castShadow = shadows;
+    scene.traverse((o) => o.material && (o.material.needsUpdate = true));
+  }
+  const bars = $('gfx-bars');
+  bars.innerHTML = '';
+  for (let i = 1; i <= QUALITY.length; i++) {
+    const bar = document.createElement('i');
+    bar.className = i <= quality ? 'on' : '';
+    bar.onclick = (e) => {
+      e.stopPropagation();
+      setQuality(i);
+    };
+    bars.append(bar);
+  }
+  resize();
+}
+function setQuality(q) {
+  quality = Math.max(1, Math.min(QUALITY.length, q));
+  localStorage.setItem('jetvibe_quality', quality);
+  applyQuality();
+  hint(`Graphics ${quality} / ${QUALITY.length}`);
+}
+function resize() {
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+// ---------- wing tip trails ----------
+const TRAIL_N = 90;
+function makeTrail() {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 2 * 3), 3));
+  geo.setAttribute('alpha', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 2), 1));
+  const idx = [];
+  for (let i = 0; i < TRAIL_N - 1; i++) {
+    const a = i * 2;
+    idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  geo.setIndex(idx);
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: 'attribute float alpha; varying float vA; void main(){ vA = alpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying float vA; void main(){ gl_FragColor = vec4(1.0, 1.0, 1.0, vA); }',
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  return { mesh, points: [] };
+}
+const trails = [makeTrail(), makeTrail()];
+const tipWorld = new THREE.Vector3();
+const upWorld = new THREE.Vector3();
+function updateTrails(strength) {
+  upWorld.set(0, 1, 0).applyQuaternion(jet.quaternion);
+  trails.forEach((t, k) => {
+    tipWorld.copy(jet.userData.tips[k]).applyMatrix4(jet.matrixWorld);
+    t.points.unshift({ p: tipWorld.clone(), up: upWorld.clone(), s: strength });
+    if (t.points.length > TRAIL_N) t.points.pop();
+    const pos = t.mesh.geometry.attributes.position;
+    const al = t.mesh.geometry.attributes.alpha;
+    for (let i = 0; i < TRAIL_N; i++) {
+      const pt = t.points[Math.min(i, t.points.length - 1)];
+      const w = 0.12 + i * 0.012; // spreads out behind you
+      pos.setXYZ(i * 2, pt.p.x + pt.up.x * w, pt.p.y + pt.up.y * w, pt.p.z + pt.up.z * w);
+      pos.setXYZ(i * 2 + 1, pt.p.x - pt.up.x * w, pt.p.y - pt.up.y * w, pt.p.z - pt.up.z * w);
+      const a = i < t.points.length ? pt.s * 0.55 * (1 - i / TRAIL_N) : 0;
+      al.setX(i * 2, a);
+      al.setX(i * 2 + 1, a);
+    }
+    pos.needsUpdate = true;
+    al.needsUpdate = true;
+  });
+}
+function clearTrails() {
+  for (const t of trails) t.points.length = 0;
+}
+
+// ---------- crashing ----------
+const boom = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }), 60);
+boom.frustumCulled = false;
+boom.count = 0;
+scene.add(boom);
+let bits = [];
+const m4 = new THREE.Matrix4(), bq = new THREE.Quaternion(), bs = new THREE.Vector3();
+function explode(at, water) {
+  bits = [];
+  for (let i = 0; i < 60; i++) {
+    const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.9 + 0.1, Math.random() - 0.5).normalize();
+    const color = water ? (i % 2 ? 0xffffff : 0x9fdcff) : [0xffd23f, 0xff7a2f, 0xe8402f, 0x555555][i % 4];
+    bits.push({ p: at.clone(), v: dir.multiplyScalar(15 + Math.random() * 40), s: 0.8 + Math.random() * 1.8, life: 1 });
+    boom.setColorAt(i, new THREE.Color(color));
+  }
+  boom.instanceColor.needsUpdate = true;
+  boom.count = 60;
+}
+function updateBoom(dt) {
+  if (!bits.length) return;
+  bits.forEach((b, i) => {
+    b.v.y -= 30 * dt;
+    b.p.addScaledVector(b.v, dt);
+    b.life -= dt * 0.6;
+    const s = Math.max(0.01, b.s * b.life);
+    m4.compose(b.p, bq.identity(), bs.set(s, s, s));
+    boom.setMatrixAt(i, m4);
+  });
+  boom.instanceMatrix.needsUpdate = true;
+  if (bits[0].life <= 0) {
+    bits = [];
+    boom.count = 0;
+  }
+}
+
+// ---------- start / respawn ----------
+function spawn(nearX = 0, nearZ = 0, heading = null) {
+  // somewhere over the water or a valley, with room to fly
+  let best = null;
+  for (let r = 0; r < 6000 && !best; r += 300) {
+    for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
+      const x = nearX + Math.cos(a) * r, z = nearZ + Math.sin(a) * r;
+      if (heightAt(x, z) < 0) {
+        best = [x, z];
+        break;
+      }
+    }
+  }
+  const [x, z] = best || [nearX, nearZ];
+  const y = Math.max(surfaceAt(x, z), surfaceAt(x, z - 600)) + 160;
+  flight.reset(x, y, z, heading === null ? Math.random() * Math.PI * 2 : heading);
+  flight.throttle = 0.6;
+  clearTrails();
+}
+
+// ---------- controls ----------
+const keys = new Set();
+let invert = localStorage.getItem('jetvibe_invert') === '1';
+$('opt-invert').checked = invert;
+$('opt-invert').onchange = (e) => {
+  invert = e.target.checked;
+  localStorage.setItem('jetvibe_invert', invert ? '1' : '0');
+};
+const touch = { pitch: 0, roll: 0, throttle: null };
+window.addEventListener('keydown', (e) => {
+  keys.add(e.code);
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
+  if (e.code === 'KeyM') toggleSound();
+  if (e.code === 'KeyG') setQuality(quality >= QUALITY.length ? 1 : quality + 1);
+  if (e.code === 'KeyC') {
+    camMode = (camMode + 1) % CAMS.length;
+    hint(CAMS[camMode].name);
+  }
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+window.addEventListener('blur', () => keys.clear());
+const down = (...codes) => codes.some((c) => keys.has(c));
+function readInput() {
+  let pitch = (down('KeyW', 'ArrowUp') ? 1 : 0) - (down('KeyS', 'ArrowDown') ? 1 : 0);
+  if (invert) pitch = -pitch;
+  pitch += touch.pitch;
+  const roll = (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + touch.roll;
+  const yaw = (down('KeyE') ? 1 : 0) - (down('KeyQ') ? 1 : 0);
+  let throttle = (down('ShiftLeft', 'ShiftRight') ? 1 : 0) - (down('ControlLeft', 'ControlRight') ? 1 : 0);
+  if (touch.throttle !== null) {
+    flight.throttle = touch.throttle;
+    throttle = 0;
+  }
+  const clamp = (x) => Math.max(-1, Math.min(1, x));
+  return { pitch: clamp(pitch), roll: clamp(roll), yaw, throttle };
+}
+
+// phones: a stick for steering and a throttle slider
+function setupTouch() {
+  $('touch').hidden = false;
+  const stick = $('stick'), knob = $('stick-knob');
+  let stickId = null;
+  const moveStick = (e) => {
+    const r = stick.getBoundingClientRect();
+    const R = r.width / 2;
+    let dx = (e.clientX - r.left - R) / R, dy = (e.clientY - r.top - R) / R;
+    const len = Math.hypot(dx, dy);
+    if (len > 1) (dx /= len), (dy /= len);
+    knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`;
+    touch.roll = dx;
+    touch.pitch = invert ? dy : -dy; // drag up = nose up (or down, with flight-sim controls)
+  };
+  stick.addEventListener('pointerdown', (e) => {
+    stickId = e.pointerId;
+    stick.setPointerCapture(e.pointerId);
+    moveStick(e);
+  });
+  stick.addEventListener('pointermove', (e) => e.pointerId === stickId && moveStick(e));
+  const release = (e) => {
+    if (e.pointerId !== stickId) return;
+    stickId = null;
+    touch.roll = touch.pitch = 0;
+    knob.style.transform = '';
+  };
+  stick.addEventListener('pointerup', release);
+  stick.addEventListener('pointercancel', release);
+  const thr = $('throttle');
+  const setThr = (e) => {
+    const r = thr.getBoundingClientRect();
+    touch.throttle = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
+  };
+  thr.addEventListener('pointerdown', (e) => {
+    thr.setPointerCapture(e.pointerId);
+    setThr(e);
+  });
+  thr.addEventListener('pointermove', (e) => e.buttons && setThr(e));
+}
+
+// ---------- camera ----------
+const CAMS = [
+  { name: 'Chase camera', back: 17, up: 4.2, look: 22 },
+  { name: 'Far camera', back: 36, up: 9, look: 30 },
+  { name: 'Cockpit', cockpit: true },
+];
+let camMode = 0;
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camUp = new THREE.Vector3(0, 1, 0);
+const tmp = new THREE.Vector3();
+function updateCamera(dt, orbit) {
+  const q = jet.quaternion;
+  if (orbit !== null) {
+    // title screen: slowly circle the jet
+    tmp.set(Math.sin(orbit) * 26, 6 + Math.sin(orbit * 0.7) * 3, Math.cos(orbit) * 26);
+    camera.position.copy(jet.position).add(tmp);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(jet.position);
+    jet.visible = true;
+    return;
+  }
+  if (crashTimer > 0) {
+    // crashed: back off and watch the explosion
+    camPos.lerp(tmp.copy(crashAt).add(crashView), 1 - Math.exp(-2.5 * dt));
+    camPos.y = Math.max(camPos.y, surfaceAt(camPos.x, camPos.z) + 5);
+    camera.position.copy(camPos);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(crashAt);
+    return;
+  }
+  const c = CAMS[camMode];
+  jet.visible = !c.cockpit;
+  if (c.cockpit) {
+    camera.position.copy(tmp.set(0, 1.1, -3).applyQuaternion(q).add(jet.position));
+    camera.quaternion.copy(q);
+    return;
+  }
+  const want = tmp.set(0, c.up, c.back).applyQuaternion(q).add(jet.position);
+  const k = 1 - Math.exp(-7 * dt);
+  camPos.lerp(want, k);
+  if (camPos.distanceTo(jet.position) > 200) camPos.copy(want); // after a respawn
+  // stay above the ground
+  camPos.y = Math.max(camPos.y, surfaceAt(camPos.x, camPos.z) + 2);
+  camLook.copy(tmp.set(0, 1.5, -c.look).applyQuaternion(q).add(jet.position));
+  camUp.lerp(tmp.set(0, 1, 0).applyQuaternion(q).lerp(new THREE.Vector3(0, 1, 0), 0.45), 1 - Math.exp(-3 * dt)).normalize();
+  camera.position.copy(camPos);
+  camera.up.copy(camUp);
+  camera.lookAt(camLook);
+  // feel the speed: wider view when fast
+  const fov = 60 + Math.min(16, Math.max(0, (flight.speed - 250) / 30));
+  camera.fov += (fov - camera.fov) * k;
+  camera.updateProjectionMatrix();
+}
+
+// ---------- HUD ----------
+let hintTimer = 0;
+function hint(text, secs = 2.2) {
+  $('hint').textContent = text;
+  hintTimer = secs;
+}
+function refreshSound() {
+  $('btn-sound').innerHTML = sound.muted ? '&#128263;' : '&#128266;';
+  $('btn-sound').classList.toggle('off', sound.muted);
+}
+function toggleSound() {
+  sound.setMuted(!sound.muted);
+  refreshSound();
+}
+$('btn-sound').onclick = toggleSound;
+$('btn-pause').onclick = () => togglePause();
+refreshSound();
+
+// ---------- game state ----------
+let state = 'loading'; // loading -> menu -> flying <-> paused
+let crashTimer = 0;
+const crashAt = new THREE.Vector3(), crashView = new THREE.Vector3();
+let orbit = 0;
+
+function startFlying() {
+  sound.start();
+  sound.pause(false);
+  $('menu').hidden = true;
+  $('hud').hidden = false;
+  if (state === 'menu') {
+    hint(isTouch ? 'Left stick: steer  ·  Right slider: throttle' : 'W/S nose · A/D roll · Shift/Ctrl throttle', 5);
+    camPos.copy(camera.position);
+  }
+  state = 'flying';
+  keys.clear();
+}
+function togglePause() {
+  if (state === 'flying') {
+    state = 'paused';
+    sound.pause(true);
+    $('btn-fly').textContent = 'Resume';
+    $('menu').hidden = false;
+    $('hud').hidden = true;
+  } else if (state === 'paused') {
+    startFlying();
+  }
+}
+$('btn-fly').onclick = startFlying;
+
+// autopilot for the title screen: keep a nice height above the ground
+function autopilot() {
+  const f = flight.forward(new THREE.Vector3());
+  const p = flight.pos;
+  let ground = 0;
+  for (const d of [0, 300, 700, 1200]) ground = Math.max(ground, surfaceAt(p.x + f.x * d, p.z + f.z * d));
+  const want = ground + 180;
+  return { pitch: Math.max(-1, Math.min(1, (want - p.y) / 120 - f.y * 3)), roll: 0, yaw: 0, throttle: 0 };
+}
+
+const clock = new THREE.Clock();
+let hudTick = 0;
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (state === 'loading') return;
+
+  if (state === 'flying' || state === 'menu') {
+    if (crashTimer > 0) {
+      crashTimer -= dt;
+      if (crashTimer <= 0) {
+        spawn(flight.pos.x, flight.pos.z, Math.atan2(-flight.forward().x, -flight.forward().z));
+        jet.visible = true;
+        camPos.copy(camera.position).add(new THREE.Vector3(0, 500, 0)); // snaps to the new spot
+        hint('Back in the air!');
+      }
+    } else {
+      flight.step(dt, state === 'menu' ? autopilot() : readInput());
+      // crash: touched the ground or the water
+      const surf = surfaceAt(flight.pos.x, flight.pos.z);
+      if (flight.pos.y < surf + 1) {
+        if (state === 'menu') spawn(flight.pos.x, flight.pos.z);
+        else {
+          crashAt.copy(flight.pos).setY(surf + 1); // the explosion is on the ground / water
+          explode(crashAt, heightAt(flight.pos.x, flight.pos.z) < 0);
+          crashView.copy(camera.position).sub(flight.pos).setY(0).setLength(45).setY(22); // behind and above
+          sound.boom();
+          crashTimer = 2.2;
+          jet.visible = false;
+          hint(heightAt(flight.pos.x, flight.pos.z) < 0 ? 'SPLASH!' : 'BOOM!', 2);
+        }
+      }
+    }
+    jet.position.copy(flight.pos);
+    jet.quaternion.copy(flight.quat);
+  }
+  jet.updateMatrixWorld();
+
+  // engine glow follows the throttle
+  const flicker = 0.85 + Math.random() * 0.25;
+  jet.userData.glow.scale.set(1, 1, (0.5 + flight.throttle * 1.1) * flicker);
+  jet.userData.glow.material.opacity = 0.5 + flight.throttle * 0.45;
+
+  // the world follows you
+  const p = flight.pos;
+  terrain.update(p.x, p.z, 2);
+  water.position.set(p.x, 0, p.z);
+  sky.position.copy(camera.position);
+  clouds.update(p.x, p.z, dt);
+  sun.position.copy(p).addScaledVector(sunDir, 300);
+  sun.target.position.copy(p);
+  updateBoom(dt);
+  if (crashTimer <= 0) updateTrails(Math.min(1, Math.max(0, (flight.speed - 380) / 300) + Math.abs(flight.pitch) * 0.7));
+
+  if (state === 'menu') orbit += dt * 0.12;
+  updateCamera(dt, state === 'menu' ? orbit : null);
+  if (state !== 'paused') sound.update(flight.throttle, flight.speed);
+
+  // HUD numbers (10 times a second so they're readable)
+  hudTick -= dt;
+  if (hudTick <= 0 && state === 'flying') {
+    hudTick = 0.1;
+    $('speed').textContent = Math.round(flight.speed);
+    const agl = Math.max(0, p.y - surfaceAt(p.x, p.z)) * 3.281;
+    $('alt').textContent = agl >= 10000 ? `${(agl / 1000).toFixed(1)}K` : Math.round(agl);
+    const fallingFast = flight.vel.y < -25 && (p.y - surfaceAt(p.x, p.z)) / -flight.vel.y < 3.5;
+    $('pullup').hidden = !(fallingFast && crashTimer <= 0);
+  }
+  if (hintTimer > 0 && (hintTimer -= dt) <= 0) $('hint').textContent = '';
+
+  renderer.render(scene, camera);
+}
+
+// ---------- go ----------
+// for testing in the browser console
+window.JetVibe = { flight, terrain, get state() { return state; }, get crashTimer() { return crashTimer; } };
+applyQuality();
+if (isTouch) setupTouch();
+spawn(0, 0, Math.PI * 0.25);
+requestAnimationFrame(() => {
+  // build the world around the start before showing the title screen
+  setTimeout(() => {
+    while (terrain.update(flight.pos.x, flight.pos.z, 99) > 0);
+    state = 'menu';
+    $('btn-fly').disabled = false;
+    $('btn-fly').textContent = 'Fly';
+  }, 30);
+});
+frame();

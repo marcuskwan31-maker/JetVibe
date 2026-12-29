@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#4f9fe0">
+  <title>JetVibe</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- HUD while flying -->
+  <div id="hud" hidden>
+    <div class="hud-top">
+      <button id="btn-pause" class="round-btn" title="Pause (Esc)" aria-label="Pause">&#10074;&#10074;</button>
+      <button id="btn-sound" class="round-btn" title="Sound on/off (M)" aria-label="Sound on/off">&#128266;</button>
+    </div>
+    <div id="pullup" class="pullup" hidden>PULL UP</div>
+    <div class="hud-bottom">
+      <div class="gfx">
+        <span>GRAPHICS</span>
+        <div id="gfx-bars" class="gfx-bars" title="Graphics quality (G)"></div>
+      </div>
+      <div class="readout">
+        <b id="speed">0</b><small>KTS</small>
+        <b id="alt">0</b><small>FT</small>
+      </div>
+    </div>
+    <div id="hint" class="hint"></div>
+    <!-- phones: stick on the left, throttle on the right -->
+    <div id="touch" class="touch" hidden>
+      <div id="stick" class="stick"><i id="stick-knob"></i></div>
+      <div id="throttle" class="throttle"><i id="throttle-fill"></i><span>THR</span></div>
+    </div>
+  </div>
+
+  <!-- title / pause screen -->
+  <div id="menu" class="menu">
+    <div class="menu-card">
+      <h1 class="logo">Jet<span>Vibe</span></h1>
+      <p class="tag">No missions. No rush. Just fly.</p>
+      <button id="btn-fly" class="fly-btn" disabled>Loading...</button>
+      <div class="controls">
+        <div><kbd>W</kbd><kbd>S</kbd> nose up / down</div>
+        <div><kbd>A</kbd><kbd>D</kbd> roll left / right</div>
+        <div><kbd>Q</kbd><kbd>E</kbd> turn (rudder)</div>
+        <div><kbd>Shift</kbd><kbd>Ctrl</kbd> throttle up / down</div>
+        <div><kbd>C</kbd> camera &middot; <kbd>G</kbd> graphics &middot; <kbd>M</kbd> sound &middot; <kbd>Esc</kbd> pause</div>
+      </div>
+      <label class="invert"><input id="opt-invert" type="checkbox"> Flight-sim controls (S = nose up)</label>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
