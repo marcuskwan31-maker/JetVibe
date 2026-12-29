@@ -6,30 +6,40 @@ import { makeNoise, rng } from './noise.js';
 export const CHUNK = 1200; // meters per terrain chunk
 const SEG = 40; // squares per chunk side (30 m each)
 
-const nBig = makeNoise(1337);
-const nRidge = makeNoise(7);
-const nDetail = makeNoise(99);
 const nForest = makeNoise(2024);
 const nTint = makeNoise(555);
 
-function fbm(noise, x, z, octaves) {
-  let sum = 0, amp = 1, freq = 1, norm = 0;
-  for (let o = 0; o < octaves; o++) {
-    sum += noise(x * freq, z * freq) * amp;
-    norm += amp;
-    amp *= 0.5;
-    freq *= 2;
-  }
-  return sum / norm;
+// ---------- the terrain heightmap ----------
+// Made once by tools/make-terrain.js (ridged noise, gullies, hydraulic erosion, slope limit)
+// and loaded from a file. It repeats every MAP_N * MAP_CELL meters, so the world never ends.
+const MAP_CELL = 30; // meters per heightmap cell (= the terrain mesh spacing)
+let MAP_N = 0;
+let MAP = null; // Float32Array of heights in meters, row by row (rows go along z)
+export async function loadHeightmap(url = 'terrain/heightmap.bin') {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Couldn't load the terrain (${res.status})`);
+  const buf = await res.arrayBuffer();
+  const view = new DataView(buf);
+  if (String.fromCharCode(...new Uint8Array(buf, 0, 4)) !== 'JVH1') throw new Error('Not a JetVibe heightmap');
+  const n = view.getUint32(4, true);
+  const lo = view.getFloat32(8, true), hi = view.getFloat32(12, true);
+  const raw = new Uint16Array(buf.slice(16, 16 + n * n * 2));
+  const map = new Float32Array(n * n);
+  const k = (hi - lo) / 65535;
+  for (let i = 0; i < map.length; i++) map[i] = lo + raw[i] * k;
+  MAP = map;
+  MAP_N = n;
 }
 
 // how high the ground is at (x, z); below 0 is under the water
 export function heightAt(x, z) {
-  const big = fbm(nBig, x * 0.00032, z * 0.00032, 3) * 0.5 + 0.5; // 0..1: lakes ... mountains
-  const ridge = 1 - Math.abs(nRidge(x * 0.0011, z * 0.0011)); // sharp mountain ridges
-  const detail = fbm(nDetail, x * 0.0024, z * 0.0024, 3);
-  const m = Math.max(0, big - 0.48) / 0.52; // how "mountain" this place is
-  return -70 + big * 190 + m * m * 1300 * (0.55 + 0.45 * ridge) + detail * (14 + m * 140);
+  const gx = x / MAP_CELL, gz = z / MAP_CELL;
+  const ix = Math.floor(gx), iz = Math.floor(gz);
+  const fx = gx - ix, fz = gz - iz;
+  const m = MAP_N - 1; // MAP_N is a power of two, so & wraps around (also for negative numbers)
+  const x0 = ix & m, x1 = (ix + 1) & m, r0 = (iz & m) * MAP_N, r1 = ((iz + 1) & m) * MAP_N;
+  const a = MAP[r0 + x0], b = MAP[r0 + x1], c = MAP[r1 + x0], d = MAP[r1 + x1];
+  return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
 }
 
 // the ground or the water, whichever is higher

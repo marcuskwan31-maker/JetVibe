@@ -22,8 +22,13 @@ Tick **Flight-sim controls** on the title screen if you want `S` / pulling back 
 
 ## How it works
 
-- `public/js/world.js` makes the world: the ground height comes from noise, so it never ends.
-  It's built in 1200 m squares (chunks) around the jet, with trees, villages, water, sky and clouds.
+- `tools/make-terrain.js` makes the terrain once and saves it as `public/terrain/heightmap.bin`:
+  ridged noise with domain warping, gullies that follow the slope, hydraulic erosion with 1.2 million
+  water droplets (sediment capacity, erosion and deposition), a 40 degree slope limit, and a long lake
+  along the start flight path so there's no rock in the way. The map wraps around, so the world never
+  ends. Run `node tools/make-terrain.js` again after changing it (takes about a minute).
+- `public/js/world.js` loads that file and builds the world from it in 1200 m squares (chunks)
+  around the jet, with trees, villages, water, sky and clouds.
 - `public/js/jet.js` is the jet's model and its flight physics (banking turns, speed from
   the throttle, climbing slows you down, diving speeds you up, too slow and the nose drops).
 - `public/js/audio.js` makes all the sound in code: the engine, the wind and the chill music.

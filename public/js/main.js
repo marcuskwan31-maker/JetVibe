@@ -1,6 +1,6 @@
 ﻿// JetVibe: fly a jet over an endless low-poly world. No missions, just vibes.
 import * as THREE from 'three';
-import { Terrain, heightAt, surfaceAt, makeWater, makeSky, Clouds, HORIZON, CHUNK } from './world.js';
+import { Terrain, loadHeightmap, heightAt, surfaceAt, makeWater, makeSky, Clouds, HORIZON, CHUNK } from './world.js';
 import { makeJetModel, Flight } from './jet.js';
 import { Sound } from './audio.js';
 
@@ -460,14 +460,19 @@ function frame() {
 window.JetVibe = { flight, terrain, get state() { return state; }, get crashTimer() { return crashTimer; } };
 applyQuality();
 if (isTouch) setupTouch();
-spawn(0, 0, Math.PI * 0.25);
-requestAnimationFrame(() => {
-  // build the world around the start before showing the title screen
-  setTimeout(() => {
-    while (terrain.update(flight.pos.x, flight.pos.z, 99) > 0);
-    state = 'menu';
-    $('btn-fly').disabled = false;
-    $('btn-fly').textContent = 'Fly';
-  }, 30);
-});
 frame();
+// load the terrain file, then build the world around the start before showing the title screen
+loadHeightmap()
+  .then(() => {
+    spawn(0, 0, Math.PI * 0.25);
+    setTimeout(() => {
+      while (terrain.update(flight.pos.x, flight.pos.z, 99) > 0);
+      state = 'menu';
+      $('btn-fly').disabled = false;
+      $('btn-fly').textContent = 'Fly';
+    }, 30);
+  })
+  .catch((err) => {
+    console.error(err);
+    $('btn-fly').textContent = "Couldn't load the world. Refresh to try again.";
+  });
