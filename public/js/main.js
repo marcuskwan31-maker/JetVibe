@@ -1,11 +1,12 @@
 // JetVibe: fly a jet over an endless low-poly world. No missions, just vibes.
 import * as THREE from 'three';
-import { Terrain, loadHeightmap, heightAt, surfaceAt, Clouds, CHUNK } from './world.js';
+import { Terrain, loadHeightmap, heightAt, surfaceAt, CHUNK } from './world.js';
 import { makeJetModel, Flight } from './jet.js';
 import { Sound } from './audio.js';
 import { makeEnvironment, makeSunMap } from './materials.js';
 import { Sea } from './sea.js';
 import { makeSky, Atmosphere, SUN_DIR, SUN_COLOR, SUN_INTENSITY, HORIZON_COLOR } from './atmosphere.js';
+import { CloudSystem } from './clouds.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -41,8 +42,8 @@ scene.environmentIntensity = 0.9;
 const sea = new Sea(scene, renderer);
 const atmo = new Atmosphere(renderer);
 const terrain = new Terrain(scene);
-const clouds = new Clouds(scene);
-clouds.mesh.material.fog = false; // (the fog is only for the water's mirror; clouds are high and far)
+const clouds = new CloudSystem(); // ray-marched inside the Atmosphere pass (and cheaply in the sky dome for the mirror)
+const wrappedCam = new THREE.Vector3();
 
 const jet = makeJetModel();
 scene.add(jet);
@@ -51,18 +52,19 @@ const sound = new Sound();
 
 // ---------- graphics quality (the GRAPHICS bars, or G) ----------
 // [screen sharpness, view distance in chunks, trees, shadows, water reflection sharpness,
-//  steps through the air, edge smoothing samples]
+//  steps through the air, edge smoothing samples, steps through the clouds, steps towards the sun]
 const QUALITY = [
-  [0.45, 2, 0.35, false, 0.25, 10, 0],
-  [0.6, 2, 0.55, false, 0.33, 14, 0],
-  [0.75, 3, 0.75, false, 0.4, 18, 0],
-  [0.9, 3, 0.9, true, 0.5, 24, 4],
-  [1, 4, 1, true, 0.6, 32, 4],
-  [1, 5, 1.15, true, 0.75, 40, 4],
+  [0.45, 2, 0.35, false, 0.25, 10, 0, 10, 2],
+  [0.6, 2, 0.55, false, 0.33, 14, 0, 14, 2],
+  [0.75, 3, 0.75, false, 0.4, 18, 0, 20, 3],
+  [0.9, 3, 0.9, true, 0.5, 24, 4, 32, 3],
+  [1, 4, 1, true, 0.6, 32, 4, 44, 4],
+  [1, 5, 1.15, true, 0.75, 40, 4, 60, 5],
 ];
 let quality = Number(localStorage.getItem('jetvibe_quality')) || (isTouch ? 2 : 4);
 function applyQuality() {
-  const [sharp, radius, trees, shadows, refl, steps, samples] = QUALITY[quality - 1];
+  const [sharp, radius, trees, shadows, refl, steps, samples, cSteps, cLight] = QUALITY[quality - 1];
+  clouds.setQuality(cSteps, cLight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * sharp);
   terrain.setQuality(radius, trees);
   sea.setQuality(refl);
@@ -446,7 +448,6 @@ function frame() {
   const p = flight.pos;
   terrain.update(p.x, p.z, 2);
   sky.position.copy(camera.position);
-  clouds.update(p.x, p.z, dt);
   sun.position.copy(p).addScaledVector(sunDir, 300);
   sun.target.position.copy(p);
   updateBoom(dt);
@@ -471,8 +472,11 @@ function frame() {
   // the sea: waves, wake and spray, then its mirrored reflection
   const flyingJet = jet.visible && crashTimer <= 0 && state !== 'paused';
   sea.update(state === 'paused' ? 0 : dt, camera, flyingJet ? flight.pos : null, flight.vel, heightAt);
+  const m = atmo.mapSize, c = camera.position;
+  wrappedCam.set(((c.x % m) + m) % m, c.y, ((c.z % m) + m) % m); // (the same as the air pass)
+  clouds.update(state === 'paused' ? 0 : dt, flyingJet ? flight.pos : null, c, wrappedCam);
   [scene.fog.near, scene.fog.far] = mirrorFog;
-  sea.renderReflection(renderer, scene, camera, clouds.mesh.material);
+  sea.renderReflection(renderer, scene, camera, (rc) => clouds.setMirror(rc));
   scene.fog.near = 1e8;
   scene.fog.far = 2e8;
   atmo.render(scene, camera); // the scene, then the air over it
@@ -480,13 +484,13 @@ function frame() {
 
 // ---------- go ----------
 // for testing in the browser console
-window.JetVibe = { flight, terrain, get state() { return state; }, get crashTimer() { return crashTimer; }, setOrbit(v) { orbit = v; }, renderer, scene, camera, jet, sea, atmo };
+window.JetVibe = { flight, terrain, get state() { return state; }, get crashTimer() { return crashTimer; }, setOrbit(v) { orbit = v; }, renderer, scene, camera, jet, sea, atmo, clouds };
 applyQuality();
 if (isTouch) setupTouch();
 frame();
 // load the terrain file, then build the world around the start before showing the title screen
-loadHeightmap()
-  .then((map) => {
+Promise.all([loadHeightmap(), clouds.load()])
+  .then(([map]) => {
     makeSunMap(heightAt, map.n / 2, map.cell * 2, map.maxH, sunDir); // where the mountains shade the ground
     atmo.setGround(heightAt, map.n, map.cell, map.maxH); // ...and the air (light shafts)
     sea.setGround(heightAt, map.n, map.cell); // how deep the water is everywhere

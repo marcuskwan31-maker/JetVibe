@@ -7,6 +7,7 @@
 //   - far away, everything fades into the colour of the sky
 import * as THREE from 'three';
 import * as S from './skymodel.js';
+import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 
 const v3 = (a) => `vec3(${a.map((x) => x.toFixed(9)).join(', ')})`;
 
@@ -42,6 +43,9 @@ for (let y = 0; y < LUT_H; y++) {
 }
 const AMBIENT = avg.map((c) => c / wsum);
 export const HORIZON_COLOR = new THREE.Color().setRGB(...hor);
+cloudUniforms.uCloudSun.value.set(...SUN_T).multiplyScalar(S.SUN_E);
+cloudUniforms.uCloudAmb.value.set(...AMBIENT);
+const IGN = 'fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) )'; // per-pixel jitter
 
 const SKY_GLSL = /* glsl */ `
   uniform sampler2D uSkyLut;
@@ -60,17 +64,28 @@ export function makeSky() {
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { uSkyLut: { value: lut }, uSunDir: { value: SUN_DIR }, uSunDisc: { value: sunDisc } },
+    uniforms: Object.assign({ uSkyLut: { value: lut }, uSunDir: { value: SUN_DIR }, uSunDisc: { value: sunDisc } }, cloudUniforms),
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       ${SKY_GLSL}
       uniform vec3 uSunDir;
       uniform vec3 uSunDisc;
+      uniform float uMirror;
+      uniform vec3 uCloudCam;
       varying vec3 vDir;
+      #define JV_SUNVIS( p ) 1.0
+      ${CLOUD_GLSL}
       void main() {
         vec3 d = normalize( vDir );
         vec3 c = jvSky( d );
         c += uSunDisc * smoothstep( 0.99994, 0.99997, dot( d, uSunDir ) ); // the sun itself
+        // in the water's mirror: the clouds, cheaply (the real ones are drawn by the air pass)
+        if ( uMirror > 0.5 && d.y > 0.0 ) {
+          vec3 Cc; float Tc, tc;
+          jvClouds( uCloudCam, d, 30000.0, jvHash( gl_FragCoord.xy ), 12, 2, false, Cc, Tc, tc );
+          Cc = mix( Cc, jvSky( d ) * ( 1.0 - Tc ), smoothstep( 9000.0, 24000.0, tc * length( d.xz ) ) );
+          c = c * Tc + Cc;
+        }
         gl_FragColor = vec4( c, 1.0 ); // linear light (the air pass tone maps it)
       }`,
   });
@@ -131,7 +146,12 @@ export class Atmosphere {
       uSteps: { value: this.steps },
       uFogD: { value: 1.5e-4 }, // height fog: density at sea level (per meter)...
       uFogH: { value: 320 }, // ...halving every ~220 m up
+      tCloud: { value: null }, // the clouds, marched at half the resolution: light + how much shows through
+      tCloudD: { value: null }, // ...how far away they are, and how far away the scene behind them is
+      uFullSize: { value: new THREE.Vector2(1, 1) },
+      uCloudDiv: { value: 2 }, // (1 = full size, for small screens and low graphics)
     };
+    Object.assign(this.uniforms, cloudUniforms);
     this.mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       depthTest: false,
@@ -153,6 +173,9 @@ export class Atmosphere {
         uniform int uSteps;
         uniform float uFogD;
         uniform float uFogH;
+        uniform sampler2D tCloud;
+        uniform sampler2D tCloudD;
+        uniform float uCloudDiv;
         varying vec2 vUv;
         ${SKY_GLSL}
         const vec3 BETA_R = ${v3(S.BETA_R)};
@@ -179,13 +202,45 @@ export class Atmosphere {
           float mu = dot( d, uSunDir );
           float pR = 0.0596831 * ( 1.0 + mu * mu );
           float pM = jvHG( mu, 0.6 );
-          float jit = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+          float jit = ${IGN};
+
+          // the clouds in front of what this pixel sees (marched at half the resolution by the cloud
+          // pass): blend the 4 nearest, but mostly the ones about as far away as what this pixel
+          // sees, so the edges of the jet and the mountains stay sharp
+          ivec2 csz = textureSize( tCloud, 0 );
+          vec2 hp = floor( gl_FragCoord.xy ) / uCloudDiv;
+          ivec2 c0 = ivec2( floor( hp ) );
+          vec2 cf = hp - vec2( c0 );
+          float myD = log( clamp( dist, 1.0, 60000.0 ) );
+          vec4 acc = vec4( 0.0 );
+          float wsum = 0.0, tcA = 0.0, tcW = 0.0;
+          for ( int k = 0; k < 4; k ++ ) {
+            ivec2 o = ivec2( k - 2 * ( k / 2 ), k / 2 );
+            ivec2 q = min( c0 + o, csz - 1 );
+            vec4 cl = texelFetch( tCloud, q, 0 );
+            vec2 cd = texelFetch( tCloudD, q, 0 ).xy;
+            float w = mix( 1.0 - cf.x, cf.x, float( o.x ) ) * mix( 1.0 - cf.y, cf.y, float( o.y ) );
+            w *= exp( - abs( log( max( cd.y, 1.0 ) ) - myD ) * 25.0 ) + 1e-4;
+            acc += cl * w;
+            wsum += w;
+            float wt = w * ( 1.0 - cl.a ) + 1e-6;
+            tcA += cd.x * wt;
+            tcW += wt;
+          }
+          acc /= max( wsum, 1e-8 );
+          vec3 Cc = acc.rgb;
+          float Tc = acc.a;
+          float tc = Tc > 0.999 ? 1e9 : tcA / tcW;
+
           vec3 T = vec3( 1.0 ), L = vec3( 0.0 );
+          vec3 Lc = vec3( 0.0 ), Tcl = vec3( 1.0 ); // the air between the camera and the clouds
+          bool got = false;
           float prev = 0.0;
           for ( int i = 0; i < 64; i ++ ) {
             if ( i >= uSteps ) break;
             float s = ( float( i ) + jit ) / float( uSteps );
             float t = D * s * s; // more steps close to the camera
+            if ( ! got && t >= tc ) { got = true; Lc = L; Tcl = T; }
             float dt = t - prev;
             prev = t;
             vec3 p = uCamPos + d * t;
@@ -203,9 +258,51 @@ export class Atmosphere {
             L += T * src * ( 1.0 - a ) / ext;
             T *= a;
           }
-          gl_FragColor = vec4( col * T + L, 1.0 );
+          if ( ! got ) { Lc = L; Tcl = T; }
+          // air in front of the clouds, the clouds, then the rest of the air and the scene behind
+          gl_FragColor = vec4( Lc + Tcl * Cc + Tc * ( L - Lc + T * col ), 1.0 );
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+        }`,
+    });
+    // the clouds, at half the resolution (one ray for every 2 x 2 pixels; full size on small screens)
+    this.cloudMat = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      uniforms: this.uniforms,
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDepth;
+        uniform sampler2D uShadowH;
+        uniform float uShadowOff;
+        uniform float uMapSize;
+        uniform mat4 uInvProj;
+        uniform mat4 uCamRot;
+        uniform vec3 uCamPos;
+        uniform vec3 uSunDir;
+        uniform vec2 uFullSize;
+        uniform float uCloudDiv;
+        layout( location = 0 ) out vec4 oCloud;
+        layout( location = 1 ) out vec4 oDist;
+        ${SKY_GLSL}
+        #define JV_SUNVIS( p ) smoothstep( - 25.0, 25.0, ( p ).y - texture2D( uShadowH, ( ( p ).xz + uShadowOff ) / uMapSize ).r )
+        ${CLOUD_GLSL}
+        void main() {
+          // this texel stands for the full-size pixel at (twice) its position
+          ivec2 fp = min( ivec2( gl_FragCoord.xy ) * int( uCloudDiv ), ivec2( uFullSize ) - 1 );
+          vec2 uv = ( vec2( fp ) + 0.5 ) / uFullSize;
+          float z = texelFetch( tDepth, fp, 0 ).r;
+          vec4 vp = uInvProj * vec4( uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0 );
+          vp.xyz /= vp.w;
+          vec3 d = normalize( mat3( uCamRot ) * vp.xyz );
+          float dist = z >= 1.0 ? 1e9 : length( vp.xyz );
+          // (jittered start: grain instead of banding)
+          vec3 Cc; float Tc, tc;
+          jvClouds( uCamPos, d, min( dist, 40000.0 ), jvHash( gl_FragCoord.xy ), uCloudSteps, uLightSteps, true, Cc, Tc, tc );
+          Cc = mix( Cc, jvSky( d ) * ( 1.0 - Tc ), smoothstep( 9000.0, 24000.0, tc * max( length( d.xz ), 0.05 ) ) ); // far clouds fade into the sky
+          oCloud = vec4( Cc, Tc );
+          oDist = vec4( min( tc, 60000.0 ), min( dist, 60000.0 ), 0.0, 1.0 );
         }`,
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat);
@@ -219,6 +316,7 @@ export class Atmosphere {
     if (this.rt) {
       this.rt.depthTexture.dispose();
       this.rt.dispose();
+      this.crt.dispose();
     }
     const halfOk = this.renderer.extensions.has('EXT_color_buffer_half_float') || this.renderer.extensions.has('EXT_color_buffer_float');
     this.rt = new THREE.WebGLRenderTarget(w, h, {
@@ -227,6 +325,15 @@ export class Atmosphere {
       depthTexture: new THREE.DepthTexture(w, h),
     });
     this.rtSamples = this.samples;
+    const div = w >= 1280 ? 2 : 1;
+    if (this.uniforms) this.uniforms.uCloudDiv.value = div; // (not made yet the very first time)
+    this.crt = new THREE.WebGLRenderTarget(Math.ceil(w / div), Math.ceil(h / div), {
+      count: 2,
+      type: halfOk ? THREE.HalfFloatType : THREE.FloatType,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      depthBuffer: false,
+    });
   }
 
   // mountains' shadow in the air (after the terrain loads)
@@ -261,6 +368,15 @@ export class Atmosphere {
     u.uCamPos.value.set(((c.x % m) + m) % m, c.y, ((c.z % m) + m) % m);
     u.uFar.value = this.far;
     u.uSteps.value = this.steps;
+    u.uFullSize.value.set(size.x, size.y);
+    // the clouds first (half size), then the air over everything, to the screen
+    this.quad.material = this.cloudMat;
+    r.setRenderTarget(this.crt);
+    r.render(this.quadScene, this.quadCam);
+    r.setRenderTarget(null);
+    u.tCloud.value = this.crt.textures[0];
+    u.tCloudD.value = this.crt.textures[1];
+    this.quad.material = this.mat;
     r.render(this.quadScene, this.quadCam);
   }
 }

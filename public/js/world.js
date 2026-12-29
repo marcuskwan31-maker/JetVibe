@@ -1,5 +1,6 @@
-// The endless low-poly world: terrain chunks with forests and little villages, water,
-// sky and clouds. Units are meters; the water is at y = 0.
+// The endless low-poly world: terrain chunks with forests and little villages (the water is
+// in sea.js, the sky and air in atmosphere.js, the clouds in clouds.js).
+// Units are meters; the water is at y = 0.
 import * as THREE from 'three';
 import { makeNoise, rng } from './noise.js';
 import { makeRockTexture, makeTerrainMaterial, addSunShadow } from './materials.js';
@@ -218,40 +219,3 @@ export class Terrain {
   }
 }
 
-// ---------- clouds (the sky and air are in atmosphere.js, the water in sea.js) ----------
-// puffy low-poly clouds that drift and wrap around the jet
-export class Clouds {
-  constructor(scene, count = 70) {
-    this.span = 9000;
-    this.mesh = new THREE.InstancedMesh(
-      new THREE.IcosahedronGeometry(1, 0),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true, emissive: 0x5d6670 }),
-      count * 5,
-    );
-    this.clusters = [];
-    const r = rng(31337);
-    for (let c = 0; c < count; c++) {
-      const puffs = [];
-      const size = 50 + r() * 90;
-      for (let k = 0; k < 5; k++) puffs.push([(k - 2) * size * 0.55 + (r() - 0.5) * size * 0.3, (r() - 0.3) * size * 0.25, (r() - 0.5) * size * 0.5, size * (0.45 + r() * 0.45)]);
-      this.clusters.push({ x: (r() - 0.5) * this.span, y: 900 + r() * 700, z: (r() - 0.5) * this.span, puffs });
-    }
-    scene.add(this.mesh);
-  }
-  update(px, pz, dt) {
-    const half = this.span / 2;
-    let i = 0;
-    for (const c of this.clusters) {
-      c.x += dt * 6; // a slow breeze
-      if (c.x - px > half) c.x -= this.span;
-      if (c.x - px < -half) c.x += this.span;
-      if (c.z - pz > half) c.z -= this.span;
-      if (c.z - pz < -half) c.z += this.span;
-      for (const [x, y, z, s] of c.puffs) {
-        m4.compose(v.set(c.x + x, c.y + y, c.z + z), q.identity(), sc.set(s, s * 0.6, s));
-        this.mesh.setMatrixAt(i++, m4);
-      }
-    }
-    this.mesh.instanceMatrix.needsUpdate = true;
-  }
-}

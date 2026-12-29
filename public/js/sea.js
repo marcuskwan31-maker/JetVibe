@@ -334,9 +334,9 @@ export class Sea {
   }
 
   // render the scene mirrored in the water (call right before the normal render).
-  // cloudMat: the clouds' material. The mirror sees their undersides, which get almost no
-  // light in the game, so there (only in the reflection) they glow light grey like real ones.
-  renderReflection(renderer, scene, camera, cloudMat = null) {
+  // onMirror(mirrorCamera) is called just before the mirror picture is drawn, and onMirror(null)
+  // just after (the clouds use it to be drawn from under the water).
+  renderReflection(renderer, scene, camera, onMirror = null) {
     camera.updateMatrixWorld();
     const cam = camera.position;
     if (cam.y < 0.3) return;
@@ -374,13 +374,12 @@ export class Sea {
     this.spray.points.visible = false;
     const autoShadow = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false; // reuse this frame's shadows
-    const cloudGlow = cloudMat ? cloudMat.emissive.getHex() : 0;
-    if (cloudMat) cloudMat.emissive.setHex(0x646c78);
+    if (onMirror) onMirror(rc);
     renderer.setRenderTarget(this.rt);
     renderer.clear();
     renderer.render(scene, rc);
     renderer.setRenderTarget(null);
-    if (cloudMat) cloudMat.emissive.setHex(cloudGlow);
+    if (onMirror) onMirror(null);
     renderer.shadowMap.autoUpdate = autoShadow;
     this.mesh.visible = true;
     this.spray.points.visible = true;
