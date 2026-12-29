@@ -28,7 +28,12 @@ Tick **Flight-sim controls** on the title screen if you want `S` / pulling back 
   along the start flight path so there's no rock in the way. The map wraps around, so the world never
   ends. Run `node tools/make-terrain.js` again after changing it (takes about a minute).
 - `public/js/world.js` loads that file and builds the world from it in 1200 m squares (chunks)
-  around the jet, with trees, villages, water, sky and clouds.
+  around the jet, with trees, villages, sky and clouds.
+- `public/js/sea.js` is the water: 64 waves of different lengths and directions, each moving at
+  the real speed for its length (deep water: speed = square root of g × length / 2π). The water
+  reflects a mirrored render of the scene, bent by the waves, more at low angles (Fresnel). It's
+  turquoise where it's shallow, foams at the shore and on the highest crests, and gets a wake
+  with spray when you fly low over it.
 - `public/js/materials.js` has the physically based materials. Terrain: rock texture projected from
   three sides (triplanar) in three sizes, layered strata, grass only on gentle slopes, snow only high
   up and never on steep rock, dark wet stone at the waterline. Jet: painted panel lines, rivets, bare

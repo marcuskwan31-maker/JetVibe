@@ -218,16 +218,7 @@ export class Terrain {
   }
 }
 
-// ---------- water, sky, clouds ----------
-export function makeWater() {
-  const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(30000, 30000).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0x1f86b8, roughness: 0.12, metalness: 0 }),
-  );
-  water.receiveShadow = true;
-  return water;
-}
-
+// ---------- sky, clouds (the water is in sea.js) ----------
 export const HORIZON = new THREE.Color(0xcfe8f5);
 export function makeSky() {
   const mat = new THREE.ShaderMaterial({

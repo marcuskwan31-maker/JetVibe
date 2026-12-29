@@ -1,9 +1,10 @@
 // JetVibe: fly a jet over an endless low-poly world. No missions, just vibes.
 import * as THREE from 'three';
-import { Terrain, loadHeightmap, heightAt, surfaceAt, makeWater, makeSky, Clouds, HORIZON, CHUNK } from './world.js';
+import { Terrain, loadHeightmap, heightAt, surfaceAt, makeSky, Clouds, HORIZON, CHUNK } from './world.js';
 import { makeJetModel, Flight } from './jet.js';
 import { Sound } from './audio.js';
 import { makeEnvironment, makeSunMap } from './materials.js';
+import { Sea } from './sea.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -32,8 +33,7 @@ const sky = makeSky();
 scene.add(sky);
 scene.environment = makeEnvironment(renderer, sky.material, sunDir);
 scene.environmentIntensity = 0.9;
-const water = makeWater();
-scene.add(water);
+const sea = new Sea(scene, renderer);
 const terrain = new Terrain(scene);
 const clouds = new Clouds(scene);
 
@@ -43,20 +43,21 @@ const flight = new Flight();
 const sound = new Sound();
 
 // ---------- graphics quality (the GRAPHICS bars, or G) ----------
-// [screen sharpness, view distance in chunks, trees, shadows]
+// [screen sharpness, view distance in chunks, trees, shadows, water reflection sharpness]
 const QUALITY = [
-  [0.45, 2, 0.35, false],
-  [0.6, 2, 0.55, false],
-  [0.75, 3, 0.75, false],
-  [0.9, 3, 0.9, true],
-  [1, 4, 1, true],
-  [1, 5, 1.15, true],
+  [0.45, 2, 0.35, false, 0.25],
+  [0.6, 2, 0.55, false, 0.33],
+  [0.75, 3, 0.75, false, 0.4],
+  [0.9, 3, 0.9, true, 0.5],
+  [1, 4, 1, true, 0.6],
+  [1, 5, 1.15, true, 0.75],
 ];
 let quality = Number(localStorage.getItem('jetvibe_quality')) || (isTouch ? 2 : 4);
 function applyQuality() {
-  const [sharp, radius, trees, shadows] = QUALITY[quality - 1];
+  const [sharp, radius, trees, shadows, refl] = QUALITY[quality - 1];
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * sharp);
   terrain.setQuality(radius, trees);
+  sea.setQuality(refl);
   const far = (radius + 0.3) * CHUNK;
   scene.fog.near = far * 0.25;
   scene.fog.far = far;
@@ -436,7 +437,6 @@ function frame() {
   // the world follows you
   const p = flight.pos;
   terrain.update(p.x, p.z, 2);
-  water.position.set(p.x, 0, p.z);
   sky.position.copy(camera.position);
   clouds.update(p.x, p.z, dt);
   sun.position.copy(p).addScaledVector(sunDir, 300);
@@ -460,12 +460,16 @@ function frame() {
   }
   if (hintTimer > 0 && (hintTimer -= dt) <= 0) $('hint').textContent = '';
 
+  // the sea: waves, wake and spray, then its mirrored reflection
+  const flyingJet = jet.visible && crashTimer <= 0 && state !== 'paused';
+  sea.update(state === 'paused' ? 0 : dt, camera, flyingJet ? flight.pos : null, flight.vel, heightAt);
+  sea.renderReflection(renderer, scene, camera, sky, clouds.mesh.material);
   renderer.render(scene, camera);
 }
 
 // ---------- go ----------
 // for testing in the browser console
-window.JetVibe = { flight, terrain, get state() { return state; }, get crashTimer() { return crashTimer; }, setOrbit(v) { orbit = v; }, renderer, scene, camera, jet };
+window.JetVibe = { flight, terrain, get state() { return state; }, get crashTimer() { return crashTimer; }, setOrbit(v) { orbit = v; }, renderer, scene, camera, jet, sea };
 applyQuality();
 if (isTouch) setupTouch();
 frame();
@@ -473,6 +477,7 @@ frame();
 loadHeightmap()
   .then((map) => {
     makeSunMap(heightAt, map.n, map.cell, map.maxH, sunDir); // where the mountains shade the ground
+    sea.setGround(heightAt, map.n, map.cell); // how deep the water is everywhere
     spawn(0, 0, Math.PI * 0.25);
     setTimeout(() => {
       while (terrain.update(flight.pos.x, flight.pos.z, 99) > 0);

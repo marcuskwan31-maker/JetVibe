@@ -137,7 +137,7 @@ const SUN_FRAG_PARS = /* glsl */ `
   varying vec3 vJvWorld;
 `;
 // darken only the sun's light where the mountains shadow it
-function sunLights() {
+export function sunLights() {
   return THREE.ShaderChunk.lights_fragment_begin.replace(
     'getDirectionalLightInfo( directionalLight, directLight );',
     'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= texture2D( uSunMap, vJvWorld.xz / uMapSize ).r;',
