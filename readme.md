@@ -29,6 +29,12 @@ Tick **Flight-sim controls** on the title screen if you want `S` / pulling back 
   ends. Run `node tools/make-terrain.js` again after changing it (takes about a minute).
 - `public/js/world.js` loads that file and builds the world from it in 1200 m squares (chunks)
   around the jet, with trees, villages, water, sky and clouds.
+- `public/js/materials.js` has the physically based materials. Terrain: rock texture projected from
+  three sides (triplanar) in three sizes, layered strata, grass only on gentle slopes, snow only high
+  up and never on steep rock, dark wet stone at the waterline. Jet: painted panel lines, rivets, bare
+  metal on worn edges and soot behind the engine, each with its own roughness, metalness and bump.
+  It also makes the environment map (the sky reflected in everything) and the mountain shadows.
+- Lighting: one sun with soft shadows, plus the environment map. No other lights.
 - `public/js/jet.js` is the jet's model and its flight physics (banking turns, speed from
   the throttle, climbing slows you down, diving speeds you up, too slow and the nose drops).
 - `public/js/audio.js` makes all the sound in code: the engine, the wind and the chill music.

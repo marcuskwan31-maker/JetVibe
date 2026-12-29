@@ -2,12 +2,12 @@
 // sky and clouds. Units are meters; the water is at y = 0.
 import * as THREE from 'three';
 import { makeNoise, rng } from './noise.js';
+import { makeRockTexture, makeTerrainMaterial, addSunShadow } from './materials.js';
 
 export const CHUNK = 1200; // meters per terrain chunk
 const SEG = 40; // squares per chunk side (30 m each)
 
 const nForest = makeNoise(2024);
-const nTint = makeNoise(555);
 
 // ---------- the terrain heightmap ----------
 // Made once by tools/make-terrain.js (ridged noise, gullies, hydraulic erosion, slope limit)
@@ -29,6 +29,7 @@ export async function loadHeightmap(url = 'terrain/heightmap.bin') {
   for (let i = 0; i < map.length; i++) map[i] = lo + raw[i] * k;
   MAP = map;
   MAP_N = n;
+  return { n, cell: MAP_CELL, minH: lo, maxH: hi };
 }
 
 // how high the ground is at (x, z); below 0 is under the water
@@ -46,20 +47,10 @@ export function heightAt(x, z) {
 export const surfaceAt = (x, z) => Math.max(0, heightAt(x, z));
 
 const C = (hex) => new THREE.Color(hex);
-const SAND = C(0xe9d9a1), GRASS1 = C(0x5cbf4a), GRASS2 = C(0x2f9a3e), ROCK = C(0x8c918d), ROCK2 = C(0x6f7572), SNOW = C(0xf4f8fc);
 const tmpC = new THREE.Color();
 
-function groundColor(h, steep, x, z) {
-  const tint = nTint(x * 0.004, z * 0.004);
-  const snowLine = 720 + tint * 90;
-  if (h > snowLine && steep < 0.85) return tmpC.copy(SNOW);
-  if (h < 5) return tmpC.copy(SAND);
-  if (steep > 0.55 || h > snowLine - 220) return tmpC.copy(ROCK).lerp(ROCK2, tint * 0.5 + 0.5);
-  return tmpC.copy(GRASS1).lerp(GRASS2, Math.min(1, Math.max(0, tint * 0.6 + 0.5 + h / 900)));
-}
-
-// shared looks
-const terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+// shared looks (physically based; see materials.js)
+const terrainMat = makeTerrainMaterial(makeRockTexture());
 const trunkGeo = new THREE.CylinderGeometry(0.6, 0.9, 4, 5).translate(0, 2, 0);
 const leafGeo = (() => {
   // two stacked cones = a pine tree
@@ -67,12 +58,12 @@ const leafGeo = (() => {
   const b = new THREE.ConeGeometry(3.2, 7, 6).translate(0, 12, 0);
   return mergeSimple([a, b]);
 })();
-const trunkMat = new THREE.MeshLambertMaterial({ color: 0x7a4a2a, flatShading: true });
-const leafMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }); // each tree has its own green
+const trunkMat = addSunShadow(new THREE.MeshStandardMaterial({ color: 0x6a4026, roughness: 0.9, flatShading: true }));
+const leafMat = addSunShadow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true })); // each tree has its own green
 const houseGeo = new THREE.BoxGeometry(10, 7, 12).translate(0, 3.5, 0);
 const roofGeo = new THREE.ConeGeometry(9, 6, 4).rotateY(Math.PI / 4).scale(1, 1, 1.25).translate(0, 10, 0);
-const houseMat = new THREE.MeshLambertMaterial({ flatShading: true });
-const roofMat = new THREE.MeshLambertMaterial({ flatShading: true });
+const houseMat = addSunShadow(new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true }));
+const roofMat = addSunShadow(new THREE.MeshStandardMaterial({ roughness: 0.6, flatShading: true }));
 const HOUSE_COLORS = [0xffffff, 0xf3e6c8, 0xffd9a0, 0xd8ecff].map(C);
 const ROOF_COLORS = [0xd8433b, 0x3b6fd8, 0xe0a52a, 0x2f8f6a, 0xd8433b].map(C);
 
@@ -106,22 +97,16 @@ function buildChunk(cx, cz, detail) {
   const plane = new THREE.PlaneGeometry(CHUNK, CHUNK, SEG, SEG).rotateX(-Math.PI / 2);
   const p0 = plane.attributes.position;
   for (let i = 0; i < p0.count; i++) p0.setY(i, heightAt(p0.getX(i) + ox, p0.getZ(i) + oz));
-  const geo = plane.toNonIndexed();
-  plane.dispose();
-  const pos = geo.attributes.position;
-  const colors = new Float32Array(pos.count * 3);
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i += 3) {
-    a.fromBufferAttribute(pos, i);
-    b.fromBufferAttribute(pos, i + 1);
-    c.fromBufferAttribute(pos, i + 2);
-    n.subVectors(c, b).cross(a.clone().sub(b)).normalize();
-    const h = (a.y + b.y + c.y) / 3;
-    const col = groundColor(h, 1 - Math.abs(n.y), (a.x + b.x + c.x) / 3 + ox, (a.z + b.z + c.z) / 3 + oz);
-    for (let k = 0; k < 3; k++) col.toArray(colors, (i + k) * 3);
+  // smooth normals straight from the heightmap (the material decides grass / rock / snow from them)
+  const nrm = plane.attributes.normal;
+  for (let i = 0; i < p0.count; i++) {
+    const x = p0.getX(i) + ox, z = p0.getZ(i) + oz;
+    const dx = (heightAt(x + 30, z) - heightAt(x - 30, z)) / 60, dz = (heightAt(x, z + 30) - heightAt(x, z - 30)) / 60;
+    const l = Math.hypot(dx, 1, dz);
+    nrm.setXYZ(i, -dx / l, 1 / l, -dz / l);
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
+  plane.computeBoundingSphere();
+  const geo = plane;
   const ground = new THREE.Mesh(geo, terrainMat);
   ground.receiveShadow = true;
   group.add(ground);
@@ -237,7 +222,7 @@ export class Terrain {
 export function makeWater() {
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(30000, 30000).rotateX(-Math.PI / 2),
-    new THREE.MeshPhongMaterial({ color: 0x38b2e8, specular: 0x4f7f9f, shininess: 40 }),
+    new THREE.MeshStandardMaterial({ color: 0x1f86b8, roughness: 0.12, metalness: 0 }),
   );
   water.receiveShadow = true;
   return water;
@@ -264,7 +249,7 @@ export class Clouds {
     this.span = 9000;
     this.mesh = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(1, 0),
-      new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, emissive: 0x9aa8b8 }),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true, emissive: 0x5d6670 }),
       count * 5,
     );
     this.clusters = [];

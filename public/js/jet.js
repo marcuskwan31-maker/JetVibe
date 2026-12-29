@@ -1,20 +1,24 @@
-﻿// The jet: a low-poly model and arcade flight physics.
+// The jet: a low-poly model and arcade flight physics.
 // The model points down -Z (forward), +Y is up, +X is the right wing.
 import * as THREE from 'three';
+import { makeJetMaterial, prepareJetGeometry } from './materials.js';
 
 const KTS = 0.5144; // 1 knot in meters per second
 
-function mat(color, extra = {}) {
-  return new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
-}
-
 export function makeJetModel() {
   const jet = new THREE.Group();
-  const white = mat(0xf2f4f7), red = mat(0xe8402f, { side: THREE.DoubleSide }), blue = mat(0x2f62e8, { side: THREE.DoubleSide }), dark = mat(0x2a2f3a), glass = new THREE.MeshPhongMaterial({ color: 0x223a55, shininess: 120, specular: 0xbfe3ff, flatShading: true });
+  // painted metal (panel lines, rivets, worn edges, engine soot: see materials.js)
+  const white = makeJetMaterial(0xf2f4f7, { rough: 0.34 });
+  const red = makeJetMaterial(0xc81e14, { rough: 0.38, side: THREE.DoubleSide });
+  const blue = makeJetMaterial(0x1d44c8, { rough: 0.38, side: THREE.DoubleSide });
+  const dark = makeJetMaterial(0x3a3d42, { rough: 0.45, metal: 0.85, wear: 0.3, soot: 1.4 }); // the engine nozzle
+  const glass = new THREE.MeshStandardMaterial({ color: 0x14243a, roughness: 0.05, metalness: 0.2, flatShading: true });
+  // each part is moved into place in its geometry, so the materials work in jet coordinates
   const add = (geo, m, x = 0, y = 0, z = 0) => {
-    const mesh = new THREE.Mesh(geo, m);
-    mesh.position.set(x, y, z);
+    const g = geo.clone().translate(x, y, z);
+    const mesh = new THREE.Mesh(m === glass ? g : prepareJetGeometry(g), m);
     mesh.castShadow = true;
+    mesh.receiveShadow = true;
     jet.add(mesh);
     return mesh;
   };
@@ -46,7 +50,7 @@ export function makeJetModel() {
   fin.lineTo(3.1, 2.8);
   fin.lineTo(2.1, 2.8);
   const finGeo = new THREE.ExtrudeGeometry(fin, { depth: 0.2, bevelEnabled: false }).rotateY(Math.PI / 2).translate(-0.1, 0, 0);
-  add(finGeo, blue, 0, 0.55, 2.6).rotation.y = Math.PI;
+  add(finGeo.clone().rotateY(Math.PI), blue, 0, 0.55, 2.6);
   const stab = new THREE.Shape();
   stab.moveTo(0, 0.9);
   stab.lineTo(2.6, -0.2);

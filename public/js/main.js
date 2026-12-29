@@ -1,8 +1,9 @@
-﻿// JetVibe: fly a jet over an endless low-poly world. No missions, just vibes.
+// JetVibe: fly a jet over an endless low-poly world. No missions, just vibes.
 import * as THREE from 'three';
 import { Terrain, loadHeightmap, heightAt, surfaceAt, makeWater, makeSky, Clouds, HORIZON, CHUNK } from './world.js';
 import { makeJetModel, Flight } from './jet.js';
 import { Sound } from './audio.js';
+import { makeEnvironment, makeSunMap } from './materials.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -10,20 +11,27 @@ const isTouch = matchMedia('(pointer: coarse)').matches;
 // ---------- renderer & scene ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(HORIZON, 800, 4000);
 const camera = new THREE.PerspectiveCamera(62, 1, 1, 25000);
 
-const sunDir = new THREE.Vector3(-0.45, 0.8, -0.35).normalize();
-scene.add(new THREE.HemisphereLight(0xe6f4ff, 0x5a8a50, 1.25));
-const sun = new THREE.DirectionalLight(0xfff3dd, 2.1);
-sun.shadow.mapSize.set(1024, 1024);
+// lighting: one sun (soft shadows: the jet's own shadow map, plus the mountains' shadows
+// worked out from the heightmap) and an environment map made from the sky
+const sunDir = new THREE.Vector3(-0.62, 0.62, -0.48).normalize(); // afternoon sun, about 38 degrees up
+const sun = new THREE.DirectionalLight(0xfff0dc, 3.2);
+sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 600 });
-sun.shadow.bias = -0.0005;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.03;
+sun.shadow.radius = 4;
 scene.add(sun, sun.target);
 
 const sky = makeSky();
 scene.add(sky);
+scene.environment = makeEnvironment(renderer, sky.material, sunDir);
+scene.environmentIntensity = 0.9;
 const water = makeWater();
 scene.add(water);
 const terrain = new Terrain(scene);
@@ -457,13 +465,14 @@ function frame() {
 
 // ---------- go ----------
 // for testing in the browser console
-window.JetVibe = { flight, terrain, get state() { return state; }, get crashTimer() { return crashTimer; } };
+window.JetVibe = { flight, terrain, get state() { return state; }, get crashTimer() { return crashTimer; }, setOrbit(v) { orbit = v; }, renderer, scene, camera, jet };
 applyQuality();
 if (isTouch) setupTouch();
 frame();
 // load the terrain file, then build the world around the start before showing the title screen
 loadHeightmap()
-  .then(() => {
+  .then((map) => {
+    makeSunMap(heightAt, map.n, map.cell, map.maxH, sunDir); // where the mountains shade the ground
     spawn(0, 0, Math.PI * 0.25);
     setTimeout(() => {
       while (terrain.update(flight.pos.x, flight.pos.z, 99) > 0);
