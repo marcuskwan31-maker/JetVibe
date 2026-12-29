@@ -23,6 +23,8 @@ button { font: inherit; cursor: pointer; }
 @keyframes blink { 50% { opacity: 0; } }
 .hint { position: absolute; top: max(22px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: rgba(20, 40, 70, 0.45); padding: 8px 16px; border-radius: 99px; font-size: 14px; font-weight: 700; transition: opacity 0.6s; white-space: nowrap; }
 .hint:empty { opacity: 0; }
+.rec { position: absolute; top: max(22px, env(safe-area-inset-top)); right: 20px; z-index: 5; display: flex; align-items: center; gap: 8px; background: rgba(20, 20, 30, 0.55); padding: 7px 14px; border-radius: 99px; font-size: 14px; font-weight: 800; letter-spacing: 1px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.rec i { width: 11px; height: 11px; border-radius: 50%; background: #ff3b3b; animation: blink 1s steps(2) infinite; }
 
 /* phones */
 .touch { position: absolute; inset: 0; pointer-events: none; }

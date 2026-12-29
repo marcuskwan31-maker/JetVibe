@@ -86,7 +86,7 @@ export function makeSky() {
           Cc = mix( Cc, jvSky( d ) * ( 1.0 - Tc ), smoothstep( 9000.0, 24000.0, tc * length( d.xz ) ) );
           c = c * Tc + Cc;
         }
-        gl_FragColor = vec4( c, 1.0 ); // linear light (the air pass tone maps it)
+        gl_FragColor = vec4( c, 1.0 ); // linear light (the film finish tone maps it)
       }`,
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(20000, 32, 16), mat);
@@ -150,6 +150,7 @@ export class Atmosphere {
       tCloudD: { value: null }, // ...how far away they are, and how far away the scene behind them is
       uFullSize: { value: new THREE.Vector2(1, 1) },
       uCloudDiv: { value: 2 }, // (1 = full size, for small screens and low graphics)
+      uSeed: { value: 0 }, // changes the jitter (recordings average several pictures, so the grain smooths out)
     };
     Object.assign(this.uniforms, cloudUniforms);
     this.mat = new THREE.ShaderMaterial({
@@ -176,6 +177,7 @@ export class Atmosphere {
         uniform sampler2D tCloud;
         uniform sampler2D tCloudD;
         uniform float uCloudDiv;
+        uniform float uSeed;
         varying vec2 vUv;
         ${SKY_GLSL}
         const vec3 BETA_R = ${v3(S.BETA_R)};
@@ -202,7 +204,7 @@ export class Atmosphere {
           float mu = dot( d, uSunDir );
           float pR = 0.0596831 * ( 1.0 + mu * mu );
           float pM = jvHG( mu, 0.6 );
-          float jit = ${IGN};
+          float jit = fract( ${IGN} + uSeed * 0.618034 );
 
           // the clouds in front of what this pixel sees (marched at half the resolution by the cloud
           // pass): blend the 4 nearest, but mostly the ones about as far away as what this pixel
@@ -260,9 +262,8 @@ export class Atmosphere {
           }
           if ( ! got ) { Lc = L; Tcl = T; }
           // air in front of the clouds, the clouds, then the rest of the air and the scene behind
+          // (still bright, linear light: the film finish in film.js tone maps it)
           gl_FragColor = vec4( Lc + Tcl * Cc + Tc * ( L - Lc + T * col ), 1.0 );
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
         }`,
     });
     // the clouds, at half the resolution (one ray for every 2 x 2 pixels; full size on small screens)
@@ -283,6 +284,7 @@ export class Atmosphere {
         uniform vec3 uSunDir;
         uniform vec2 uFullSize;
         uniform float uCloudDiv;
+        uniform float uSeed;
         layout( location = 0 ) out vec4 oCloud;
         layout( location = 1 ) out vec4 oDist;
         ${SKY_GLSL}
@@ -299,7 +301,7 @@ export class Atmosphere {
           float dist = z >= 1.0 ? 1e9 : length( vp.xyz );
           // (jittered start: grain instead of banding)
           vec3 Cc; float Tc, tc;
-          jvClouds( uCamPos, d, min( dist, 40000.0 ), jvHash( gl_FragCoord.xy ), uCloudSteps, uLightSteps, true, Cc, Tc, tc );
+          jvClouds( uCamPos, d, min( dist, 40000.0 ), jvHash( gl_FragCoord.xy + uSeed * vec2( 37.13, 17.71 ) ), uCloudSteps, uLightSteps, true, Cc, Tc, tc );
           Cc = mix( Cc, jvSky( d ) * ( 1.0 - Tc ), smoothstep( 9000.0, 24000.0, tc * max( length( d.xz ), 0.05 ) ) ); // far clouds fade into the sky
           oCloud = vec4( Cc, Tc );
           oDist = vec4( min( tc, 60000.0 ), min( dist, 60000.0 ), 0.0, 1.0 );
@@ -350,8 +352,8 @@ export class Atmosphere {
     this.far = far;
   }
 
-  // draw the scene, then the air over it, to the screen
-  render(scene, camera) {
+  // draw the scene, then the air over it, into 'target' (the film finish's picture)
+  render(scene, camera, target = null, seed = 0) {
     const r = this.renderer;
     const size = r.getDrawingBufferSize(new THREE.Vector2());
     if (this.rt.width !== size.x || this.rt.height !== size.y || this.rtSamples !== this.samples) this.makeTarget(size.x, size.y);
@@ -369,7 +371,8 @@ export class Atmosphere {
     u.uFar.value = this.far;
     u.uSteps.value = this.steps;
     u.uFullSize.value.set(size.x, size.y);
-    // the clouds first (half size), then the air over everything, to the screen
+    u.uSeed.value = seed;
+    // the clouds first (half size), then the air over everything
     this.quad.material = this.cloudMat;
     r.setRenderTarget(this.crt);
     r.render(this.quadScene, this.quadCam);
@@ -377,6 +380,8 @@ export class Atmosphere {
     u.tCloud.value = this.crt.textures[0];
     u.tCloudD.value = this.crt.textures[1];
     this.quad.material = this.mat;
+    r.setRenderTarget(target);
     r.render(this.quadScene, this.quadCam);
+    r.setRenderTarget(null);
   }
 }

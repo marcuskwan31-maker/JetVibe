@@ -7,6 +7,8 @@ import { makeEnvironment, makeSunMap } from './materials.js';
 import { Sea } from './sea.js';
 import { makeSky, Atmosphere, SUN_DIR, SUN_COLOR, SUN_INTENSITY, HORIZON_COLOR } from './atmosphere.js';
 import { CloudSystem } from './clouds.js';
+import { Film } from './film.js';
+import { Recorder } from './recorder.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -14,8 +16,7 @@ const isTouch = matchMedia('(pointer: coarse)').matches;
 // ---------- renderer & scene ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.35;
+renderer.toneMapping = THREE.NoToneMapping; // (the film finish in film.js does the exposure and tone curve)
 const scene = new THREE.Scene();
 // the air (haze, height fog, light shafts, fading into the sky) is drawn by the Atmosphere pass;
 // this simple fog is only switched on for the water's mirror picture
@@ -44,27 +45,32 @@ const atmo = new Atmosphere(renderer);
 const terrain = new Terrain(scene);
 const clouds = new CloudSystem(); // ray-marched inside the Atmosphere pass (and cheaply in the sky dome for the mirror)
 const wrappedCam = new THREE.Vector3();
+const film = new Film(renderer); // the last step: motion blur, bloom, tone curve, colour, grain
+const recorder = new Recorder();
 
 const jet = makeJetModel();
 scene.add(jet);
+film.track(jet); // (its own motion goes into the motion blur's velocity buffer)
 const flight = new Flight();
 const sound = new Sound();
 
 // ---------- graphics quality (the GRAPHICS bars, or G) ----------
 // [screen sharpness, view distance in chunks, trees, shadows, water reflection sharpness,
-//  steps through the air, edge smoothing samples, steps through the clouds, steps towards the sun]
+//  steps through the air, edge smoothing samples, steps through the clouds, steps towards the sun,
+//  motion blur samples, bloom sizes]
 const QUALITY = [
-  [0.45, 2, 0.35, false, 0.25, 10, 0, 10, 2],
-  [0.6, 2, 0.55, false, 0.33, 14, 0, 14, 2],
-  [0.75, 3, 0.75, false, 0.4, 18, 0, 20, 3],
-  [0.9, 3, 0.9, true, 0.5, 24, 4, 32, 3],
-  [1, 4, 1, true, 0.6, 32, 4, 44, 4],
-  [1, 5, 1.15, true, 0.75, 40, 4, 60, 5],
+  [0.45, 2, 0.35, false, 0.25, 10, 0, 10, 2, 0, 4],
+  [0.6, 2, 0.55, false, 0.33, 14, 0, 14, 2, 6, 5],
+  [0.75, 3, 0.75, false, 0.4, 18, 0, 20, 3, 8, 6],
+  [0.9, 3, 0.9, true, 0.5, 24, 4, 32, 3, 10, 6],
+  [1, 4, 1, true, 0.6, 32, 4, 44, 4, 12, 6],
+  [1, 5, 1.15, true, 0.75, 40, 4, 60, 5, 16, 6],
 ];
 let quality = Number(localStorage.getItem('jetvibe_quality')) || (isTouch ? 2 : 4);
 function applyQuality() {
-  const [sharp, radius, trees, shadows, refl, steps, samples, cSteps, cLight] = QUALITY[quality - 1];
+  const [sharp, radius, trees, shadows, refl, steps, samples, cSteps, cLight, blur, bloom] = QUALITY[quality - 1];
   clouds.setQuality(cSteps, cLight);
+  film.setQuality(blur, bloom);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * sharp);
   terrain.setQuality(radius, trees);
   sea.setQuality(refl);
@@ -129,11 +135,13 @@ function makeTrail() {
 const trails = [makeTrail(), makeTrail()];
 const tipWorld = new THREE.Vector3();
 const upWorld = new THREE.Vector3();
-function updateTrails(strength) {
+// (add = false: only move the newest point; recordings take several steps per video frame)
+function updateTrails(strength, add = true) {
   upWorld.set(0, 1, 0).applyQuaternion(jet.quaternion);
   trails.forEach((t, k) => {
     tipWorld.copy(jet.userData.tips[k]).applyMatrix4(jet.matrixWorld);
-    t.points.unshift({ p: tipWorld.clone(), up: upWorld.clone(), s: strength });
+    if (add || !t.points.length) t.points.unshift({ p: tipWorld.clone(), up: upWorld.clone(), s: strength });
+    else t.points[0] = { p: tipWorld.clone(), up: upWorld.clone(), s: strength };
     if (t.points.length > TRAIL_N) t.points.pop();
     const pos = t.mesh.geometry.attributes.position;
     const al = t.mesh.geometry.attributes.alpha;
@@ -225,6 +233,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
   if (e.code === 'KeyM') toggleSound();
   if (e.code === 'KeyG') setQuality(quality >= QUALITY.length ? 1 : quality + 1);
+  if (e.code === 'KeyR') toggleRecording();
   if (e.code === 'KeyC') {
     camMode = (camMode + 1) % CAMS.length;
     hint(CAMS[camMode].name);
@@ -401,13 +410,55 @@ function autopilot() {
   return { pitch: Math.max(-1, Math.min(1, (want - p.y) / 120 - f.y * 3)), roll: 0, yaw: 0, throttle: 0 };
 }
 
+// ---------- recording (R) ----------
+// Every video frame is the average of several pictures taken while the shutter is open (half
+// of the frame's time, like a film camera), so moving things get real motion blur. That's
+// slow, so while recording the game runs in slow motion; the video plays at normal speed.
+const REC_SAMPLES = 8;
+const REC_SHUTTER = 0.5;
+async function toggleRecording() {
+  if (recorder.busy) return;
+  if (recorder.active) {
+    $('rec').hidden = true;
+    const secs = await recorder.stop();
+    hint(secs > 0 ? `Saved your video (${secs.toFixed(1)} s)` : 'Stopped recording');
+    return;
+  }
+  if (state === 'loading') return;
+  if (!Recorder.supported() || !(await recorder.start(renderer.domElement))) {
+    hint("Recording doesn't work in this browser (try Chrome or Edge)", 3.5);
+    return;
+  }
+  $('rec').hidden = false;
+  hint('Recording: press R again to stop and save', 3);
+}
+function recordFrame() {
+  const frameT = 1 / 60, open = frameT * REC_SHUTTER;
+  for (let i = 0; i < REC_SAMPLES; i++) {
+    update(open / REC_SAMPLES, i === 0);
+    draw(1 + ((recorder.frames * REC_SAMPLES + i) % 997));
+    film.accumulate(i, REC_SAMPLES);
+  }
+  film.present(frameT, camera, atmo.rt.depthTexture, true);
+  recorder.addFrame(renderer.domElement);
+  update(frameT - open, false); // the shutter is closed for the rest of the frame
+  $('rec-time').textContent = recorder.seconds.toFixed(1);
+}
+
 const clock = new THREE.Clock();
 let hudTick = 0;
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.05);
   if (state === 'loading') return;
+  if (recorder.active && state !== 'paused') return recordFrame();
+  update(dt, true);
+  draw(0);
+  film.present(dt, camera, atmo.rt.depthTexture);
+}
 
+// move everything on by dt seconds. newFrame: false for the extra steps inside one video frame
+function update(dt, newFrame) {
   if (state === 'flying' || state === 'menu') {
     if (crashTimer > 0) {
       crashTimer -= dt;
@@ -451,7 +502,7 @@ function frame() {
   sun.position.copy(p).addScaledVector(sunDir, 300);
   sun.target.position.copy(p);
   updateBoom(dt);
-  if (crashTimer <= 0) updateTrails(Math.min(1, Math.max(0, (flight.speed - 380) / 300) + Math.abs(flight.pitch) * 0.7));
+  if (crashTimer <= 0) updateTrails(Math.min(1, Math.max(0, (flight.speed - 380) / 300) + Math.abs(flight.pitch) * 0.7), newFrame);
 
   if (state === 'menu') orbit += dt * 0.12;
   updateCamera(dt, state === 'menu' ? orbit : null);
@@ -475,16 +526,22 @@ function frame() {
   const m = atmo.mapSize, c = camera.position;
   wrappedCam.set(((c.x % m) + m) % m, c.y, ((c.z % m) + m) % m); // (the same as the air pass)
   clouds.update(state === 'paused' ? 0 : dt, flyingJet ? flight.pos : null, c, wrappedCam);
+}
+
+// draw the water's mirror, then the scene and the air over it into the film finish's picture
+// (seed: a different jitter for each picture of a recorded frame)
+function draw(seed) {
+  const target = film.begin();
   [scene.fog.near, scene.fog.far] = mirrorFog;
   sea.renderReflection(renderer, scene, camera, (rc) => clouds.setMirror(rc));
   scene.fog.near = 1e8;
   scene.fog.far = 2e8;
-  atmo.render(scene, camera); // the scene, then the air over it
+  atmo.render(scene, camera, target, seed);
 }
 
 // ---------- go ----------
 // for testing in the browser console
-window.JetVibe = { flight, terrain, get state() { return state; }, get crashTimer() { return crashTimer; }, setOrbit(v) { orbit = v; }, renderer, scene, camera, jet, sea, atmo, clouds };
+window.JetVibe = { flight, terrain, get state() { return state; }, get crashTimer() { return crashTimer; }, setOrbit(v) { orbit = v; }, renderer, scene, camera, jet, sea, atmo, clouds, film, recorder };
 applyQuality();
 if (isTouch) setupTouch();
 frame();

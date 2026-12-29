@@ -16,6 +16,7 @@ Made with [Three.js](https://threejs.org) (in `public/vendor`, so it doesn't nee
 | Camera (chase, far, cockpit) | `C` | |
 | Graphics quality | `G` or tap the GRAPHICS bars | tap the bars |
 | Sound on / off | `M` | 🔊 button |
+| Record a video (start / stop) | `R` | |
 | Pause | `Esc` or `P` | ❚❚ button |
 
 Tick **Flight-sim controls** on the title screen if you want `S` / pulling back to be nose up.
@@ -60,6 +61,18 @@ Tick **Flight-sim controls** on the title screen if you want `S` / pulling back 
   The clouds are marched at half the resolution (full size on small screens) in their own pass in
   `atmosphere.js`, then blended in with the air, so the jet and the mountains keep sharp edges.
   Higher graphics settings take more steps.
+- `public/js/film.js` is the film finish, the very last step before the screen. While you play,
+  motion blur comes from a velocity buffer: how far every pixel moved since the last frame
+  (the camera's motion worked out from the depth, plus the jet's own motion drawn on top, so
+  the jet stays sharp while the world rushes past). Then bloom only on really bright things
+  (the sun, its glints on the water), a filmic tone curve with a long soft shoulder so the sky
+  never clips to white, warm highlights and blue shadows, a light vignette, a touch of lens
+  fringing (red and blue split apart) towards the edges, and fine film grain.
+- Recording: press `R` to start and again to stop; the video downloads as a `.webm` file
+  (60 frames a second, no HUD, no sound; needs Chrome or Edge). Every video frame is the
+  average of 8 pictures taken while a 180 degree shutter is open, so moving things get real
+  motion blur. That's slow, so the game runs in slow motion while recording, but the video
+  plays at normal speed. `public/js/recorder.js` packs the video into the file itself.
 - `public/js/jet.js` is the jet's model and its flight physics (banking turns, speed from
   the throttle, climbing slows you down, diving speeds you up, too slow and the nose drops).
 - `public/js/audio.js` makes all the sound in code: the engine, the wind and the chill music.
