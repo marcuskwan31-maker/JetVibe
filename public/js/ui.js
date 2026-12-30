@@ -4,8 +4,9 @@ import { FLEET, byId, CLASSES, paintsFor, money } from './fleet.js';
 import { AIRPORTS, LANDMARKS } from './worlddata.js';
 import { TIMES } from './atmosphere.js';
 import { save, store, spend, earn, rank, onMoney, resetSave } from './save.js';
-import { contracts, KINDS, RACES, LANDINGS, airport, canUse, buildRace, raceTimes, fmtTime } from './missions.js';
+import { contracts, KINDS, RACES, LANDINGS, STRIKES, airport, canUse, buildRace, raceTimes, fmtTime } from './missions.js';
 import { BigMap } from './map.js';
+import { RANGES, ARMS } from './weapons.js';
 import { COLORS } from './net.js';
 
 const $ = (id) => document.getElementById(id);
@@ -66,7 +67,7 @@ export class UI {
       <nav>
         <button class="fly" data-go="free">Fly</button>
         <button data-go="contracts">Contracts <span>${esc(airport(save.home).name)}</span></button>
-        <button data-go="challenges">Challenges <span>${Object.keys(save.medals).length} of ${RACES.length + LANDINGS.length} medals</span></button>
+        <button data-go="challenges">Challenges <span>${Object.keys(save.medals).length} of ${RACES.length + LANDINGS.length + STRIKES.length} medals</span></button>
         <button data-go="hangar">Hangar <span>${save.owned.length} of ${FLEET.length} planes</span></button>
         <button data-go="room">Fly together ${net.active ? `<span>Room ${esc(net.code)}, ${net.players.length} pilots</span>` : ''}</button>
         <button data-go="settings">Settings</button>
@@ -107,7 +108,7 @@ export class UI {
     const spec = byId[save.plane], home = airport(save.home), here = canUse(spec, home);
     const list = (this.offers = here ? contracts(save.home, spec) : []);
     this.pick = Math.min(this.pick, Math.max(0, list.length - 1));
-    const body = `<p class="lead">Leaving from ${esc(home.name)} in the ${esc(spec.name)}. Land gently for a bonus.</p>` + (here ? list.map((o, i) => `<button class="row ${i === this.pick ? 'sel' : ''}" data-pick="${i}"><div class="t"><span>${esc(airport(o.to).name)}</span><em>${money(o.pay)}</em></div><div class="s">${KINDS[o.kind]}: ${esc(o.what)}</div><div class="m"><span>${o.km.toFixed(0)} km</span><span>${TIMES[o.time].name}</span>${o.via ? `<span class="warn">Over ${esc(o.via.name)}</span>` : ''}${o.rule && !o.via ? `<span class="warn">${o.rule}</span>` : ''}</div></button>`).join('') : `<p>The runway here is too short for this plane. Fly something smaller, or start from another airport.</p>`);
+    const body = `<p class="lead">Leaving from ${esc(home.name)} in the ${esc(spec.name)}. Land gently for a bonus.</p>` + (here ? list.map((o, i) => `<button class="row ${i === this.pick ? 'sel' : ''}" data-pick="${i}"><div class="t"><span>${esc(airport(o.to).name)}</span><em>${money(o.pay)}</em></div><div class="s">${KINDS[o.kind]}: ${esc(o.what)}</div><div class="m"><span>${o.km.toFixed(0)} km</span><span>${TIMES[o.time].name}</span>${o.via ? `<span class="warn">${o.need ? 'At' : 'Over'} ${esc(o.via.name)}</span>` : ''}${o.rule && !o.via ? `<span class="warn">${o.rule}</span>` : ''}</div></button>`).join('') : `<p>The runway here is too short for this plane. Fly something smaller, or start from another airport.</p>`);
     this.after = () => this.map((x, z) => {
       const i = list.findIndex((o) => Math.hypot(airport(o.to).x - x, airport(o.to).z - z) < 3500);
       if (i >= 0) (this.pick = i), this.redraw();
@@ -117,12 +118,12 @@ export class UI {
 
   // ---------- races and landings ----------
   challenges() {
-    const races = this.tab === 'races', L = races ? RACES : LANDINGS, spec = byId[save.plane];
+    const races = this.tab === 'races', shoot = this.tab === 'strikes', L = races ? RACES : shoot ? STRIKES : LANDINGS, spec = byId[save.plane];
     this.pick = Math.min(this.pick, L.length - 1);
     const d = L[this.pick];
     const rows = L.map((q, i) => {
-      const id = (races ? 'race-' : 'land-') + q.id, k = save.medals[id], best = save.best[races ? `${id}-${spec.id}` : id];
-      return `<button class="row ${i === this.pick ? 'sel' : ''}" data-pick="${i}"><div class="t"><span>${medal(k)}${esc(q.name)}</span><em>${money(q.pay)}</em></div><div class="s">${esc(q.about)}</div><div class="m"><span>${esc(races ? q.place : byId[q.plane].name)}</span>${races ? '' : `<span>${airport(q.at).name}</span><span>${TIMES[q.time].name}</span>`}${best ? `<span>Best ${races ? fmtTime(best, 1) : best + ' points'}</span>` : ''}</div></button>`;
+      const id = (races ? 'race-' : shoot ? 'strike-' : 'land-') + q.id, k = save.medals[id], best = save.best[races ? `${id}-${spec.id}` : id];
+      return `<button class="row ${i === this.pick ? 'sel' : ''}" data-pick="${i}"><div class="t"><span>${medal(k)}${esc(q.name)}</span><em>${money(q.pay)}</em></div><div class="s">${esc(q.about)}</div><div class="m"><span>${esc(races ? q.place : byId[q.plane].name)}</span>${races ? '' : `<span>${shoot ? RANGES.find((r) => r.id === q.range).name : airport(q.at).name}</span><span>${TIMES[q.time].name}</span>`}${best ? `<span>Best ${races || shoot ? fmtTime(best, 1) : best + ' points'}</span>` : ''}</div></button>`;
     }).join('');
     let extra = '';
     if (races) {
@@ -130,10 +131,11 @@ export class UI {
       extra = `<p class="lead">Medal times for the ${esc(spec.nick)}: <b class="gold">${fmtTime(t[0], 1)}</b>, <b class="silver">${fmtTime(t[1], 1)}</b>, <b class="bronze">${fmtTime(t[2], 1)}</b></p>`;
       this.after = () => this.map(null, { gates: b.gates });
     } else {
-      extra = '<p class="lead">The plane is lent to you, so this is a good way to try one before you buy it.</p>';
-      this.after = () => this.map(null, { sel: d.at });
+      extra = shoot ? `<p class="lead">The plane is lent to you. Hit every target in time: <b class="gold">${fmtTime(d.par[0])}</b>, <b class="silver">${fmtTime(d.par[1])}</b>, <b class="bronze">${fmtTime(d.par[2])}</b></p>` : '<p class="lead">The plane is lent to you, so this is a good way to try one before you buy it.</p>';
+      const r = shoot && RANGES.find((q) => q.id === d.range);
+      this.after = () => this.map(null, shoot ? { waypoint: { x: r.x, z: r.z } } : { sel: d.at });
     }
-    return this.sheet('Challenges', `<div class="tabs"><button data-tab="races" class="${races ? 'on' : ''}">Ring races</button><button data-tab="landings" class="${races ? '' : 'on'}">Landings</button></div>${extra}${rows}`, `${races ? '<button class="btn quiet" data-go="hangar">Change plane</button>' : ''}<button class="btn main big" data-do="go">Start</button>`, '<div class="side"><canvas></canvas></div>');
+    return this.sheet('Challenges', `<div class="tabs"><button data-tab="races" class="${races ? 'on' : ''}">Ring races</button><button data-tab="landings" class="${races || shoot ? '' : 'on'}">Landings</button><button data-tab="strikes" class="${shoot ? 'on' : ''}">Target practice</button></div>${extra}${rows}`, `${races ? '<button class="btn quiet" data-go="hangar">Change plane</button>' : ''}<button class="btn main big" data-do="go">Start</button>`, '<div class="side"><canvas></canvas></div>');
   }
 
   // ---------- hangar ----------
@@ -151,6 +153,7 @@ export class UI {
     else act = inUse ? '<button class="btn main big" data-go="free">Fly it</button>' : '<button class="btn main big" data-do="use">Use this plane</button>';
     const info = `<aside class="info"><h2>${esc(p.name)}</h2><p>${esc(p.about)}</p>
       ${stat('Top speed', Math.pow(p.fast / 1850, 0.55), `${p.fast} kts`)}${stat('Agility', p.turn[1] / 3.1, `${Math.round((p.turn[1] / 3.1) * 100)}%`)}${stat('Runway', p.runway / 1900, `${p.runway.toLocaleString('en-US')} m`)}${stat('Contract pay', Math.pow(p.pay / 12, 0.7), `×${p.pay}`)}
+      ${p.arms ? `<p class="armed">Carries ${Object.entries(p.arms).map(([k, n]) => `<b>${n}</b> ${ARMS[k].name.toLowerCase()}`).join(', ')} for target practice</p>` : ''}
       <dl class="facts"><dt>First flown in service</dt><dd>${p.year}</dd>${Object.entries(p.facts).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
       <div class="paints">${paints.map((q) => `<button class="paint ${q === now ? 'on' : ''} ${have(q) ? '' : 'locked'}" data-paint="${q.id}" title="${esc(q.name)}" style="background:linear-gradient(115deg, ${q.main} 0 46%, ${q.camo || q.a} 46% 74%, ${q.b} 74%)"></button>`).join('')}</div>
       <div class="paint-name"><span>${esc(now.name)}</span><span>${have(now) ? 'Yours' : money(now.price)}</span></div>${act}</aside>`;
@@ -179,7 +182,7 @@ export class UI {
     return this.sheet('Settings', `<div class="field"><span>Graphics</span><div class="seg">${[1, 2, 3, 4, 5, 6].map((i) => `<button data-q="${i}" class="${i === q ? 'on' : ''}">${i}</button>`).join('')}</div><small>Lower is faster. ${this.game.fps ? `Now running at ${this.game.fps} pictures a second.` : ''}</small></div>
       ${range('volume', 'Sound')}${range('music', 'Music')}${sw('voice', 'Spoken heights and warnings')}
       ${sw('invert', 'Flight-sim controls', 'S or stick back = nose up')}${sw('guide', 'Landing guide', 'Blue frames down to the runway, and what to do next')}${sw('assist', 'Landing help', 'Eases you onto the runway and softens the touchdown')}
-      <span class="cap">Keys</span><div class="keyhelp"><span><kbd>W</kbd> <kbd>S</kbd></span><span>Nose up, down (or arrow keys)</span><span><kbd>A</kbd> <kbd>D</kbd></span><span>Roll left, right. Steer on the ground</span><span><kbd>Q</kbd> <kbd>E</kbd></span><span>Rudder</span><span><kbd>Shift</kbd> <kbd>Ctrl</kbd></span><span>More, less throttle. Closed throttle = brakes on the ground</span><span><kbd>F</kbd></span><span>Guide me to the nearest runway</span><span><kbd>V</kbd></span><span>Free the mouse, or lock it again</span><span><kbd>C</kbd> <kbd>B</kbd></span><span>Next camera, cockpit. Move the mouse to look around</span><span><kbd>L</kbd></span><span>Landing gear by hand (it's automatic otherwise)</span><span><kbd>Tab</kbd></span><span>Map</span><span><kbd>H</kbd></span><span>Hide the instruments for screenshots</span><span><kbd>G</kbd> <kbd>M</kbd></span><span>Graphics quality, sound</span><span><kbd>R</kbd></span><span>Record a video</span><span><kbd>Esc</kbd></span><span>Pause</span></div>
+      <span class="cap">Keys</span><div class="keyhelp"><span><kbd>W</kbd> <kbd>S</kbd></span><span>Nose up, down (or arrow keys)</span><span><kbd>A</kbd> <kbd>D</kbd></span><span>Roll left, right. Steer on the ground</span><span><kbd>Q</kbd> <kbd>E</kbd></span><span>Rudder</span><span><kbd>Shift</kbd> <kbd>Ctrl</kbd></span><span>More, less throttle. Closed throttle = brakes on the ground</span><span><kbd>Space</kbd> <kbd>T</kbd></span><span>Fire, switch weapon (F-16, F-22 and B-2, at the target ranges)</span><span><kbd>F</kbd></span><span>Guide me to the nearest runway</span><span><kbd>V</kbd></span><span>Free the mouse, or lock it again</span><span><kbd>C</kbd> <kbd>B</kbd></span><span>Next camera, cockpit. Move the mouse to look around</span><span><kbd>L</kbd></span><span>Landing gear by hand (it's automatic otherwise)</span><span><kbd>Tab</kbd></span><span>Map</span><span><kbd>H</kbd></span><span>Hide the instruments for screenshots</span><span><kbd>G</kbd> <kbd>M</kbd></span><span>Graphics quality, sound</span><span><kbd>R</kbd></span><span>Record a video</span><span><kbd>Esc</kbd></span><span>Pause</span></div>
       <span class="cap">Progress</span><p class="lead">${save.landings} landings, ${save.contracts} contracts, ${Math.round(save.km).toLocaleString('en-US')} km flown, ${save.found.filter((f) => !f.startsWith('ap-')).length} of ${LANDMARKS.length} landmarks found.</p><button class="btn quiet" data-do="reset">${this.sure ? 'Press again to erase everything' : 'Start over'}</button>`, '', '', this.setFrom);
   }
 
@@ -234,7 +237,7 @@ export class UI {
       go: () => {
         if (this.screen === 'free') return g.startFree(s.from, s.time, s.start);
         if (this.screen === 'contracts') return g.startContract(this.offers[this.pick]);
-        if (this.screen === 'challenges') return this.tab === 'races' ? g.startRace(RACES[this.pick]) : g.startLanding(LANDINGS[this.pick]);
+        if (this.screen === 'challenges') return this.tab === 'races' ? g.startRace(RACES[this.pick]) : this.tab === 'strikes' ? g.startStrike(STRIKES[this.pick]) : g.startLanding(LANDINGS[this.pick]);
       },
       buy: () => {
         const p = byId[this.look];

@@ -62,6 +62,7 @@ export class Hud {
     }
     if (!f.onGround || f.speed > 30) this.path(W, H, f, s, k);
     if (s.target) this.target(W, H, s, k);
+    if (s.arms) this.arms(W, H, s, k);
     for (const n of s.names || []) this.name(W, H, n, s.camera);
     this.warnings(dt, W, H, f, s, k);
     if (s.advice) this.advice(W, H, s, k, small);
@@ -245,6 +246,30 @@ export class Hud {
     if (p.behind || p.x < 0 || p.x > W || p.y < 0 || p.y > H) return;
     this.text(n.name, p.x, p.y - 26, 15, n.color, 'center', 600);
     this.text(n.info, p.x, p.y - 11, 12.5, 'rgba(241,245,247,0.85)', 'center', 500);
+  }
+
+  // practice targets: a small box around each, the one you're locking onto, and where a bomb would land
+  arms(W, H, s, k) {
+    const a = s.arms, f = s.flight, L = a.lock, first = L ? L.t : a.near.reduce((m, t) => (!m || t.pos.distanceToSquared(f.pos) < m.pos.distanceToSquared(f.pos) ? t : m), null);
+    for (const t of a.near) {
+      const on = L && L.t === t, p = this.project(t.pos, s.camera);
+      if (p.behind || p.x < -40 || p.x > W + 40 || p.y < -40 || p.y > H + 40) continue;
+      const d = t.pos.distanceTo(f.pos), r = Math.max(9, Math.min(60, (t.size * H) / Math.max(60, t.pos.distanceTo(s.camera.position)))) * (on ? 1.25 + (1 - L.k) * 1.4 : 1), c = on ? (L.on ? RED : AMBER) : 'rgba(255,165,60,0.8)';
+      this.stroke(c, on ? 2.4 : 1.4, (g) => {
+        if (on && L.on) return g.moveTo(p.x, p.y - r * 1.3), g.lineTo(p.x + r * 1.3, p.y), g.lineTo(p.x, p.y + r * 1.3), g.lineTo(p.x - r * 1.3, p.y), g.closePath();
+        const e = r * 0.45;
+        for (const x of [-1, 1]) for (const y of [-1, 1]) g.moveTo(p.x + x * r, p.y + y * (r - e)), g.lineTo(p.x + x * r, p.y + y * r), g.lineTo(p.x + x * (r - e), p.y + y * r);
+      });
+      const label = d > 950 ? (d / 1000).toFixed(1) + ' km' : Math.round(d / 10) * 10 + ' m';
+      if (on) this.text(L.on ? 'LOCKED' : 'Locking', p.x, p.y - r * 1.3 - 13 * k, 16 * k, c, 'center', 700);
+      // (how far: only for one of them, or it's a pile of numbers)
+      if (t === first) this.text(label, p.x, p.y + r * (on ? 1.3 : 1) + 11 * k, 13 * k, c, 'center', 600);
+    }
+    if (a.kind === 'missile' || !a.aim || !a.near.length) return;
+    const p = this.project(a.aim.p, s.camera), c = a.aim.ok ? GUIDE : AMBER, y = Math.min(H - 150, p.y), low = p.behind || p.y > H - 150, x = p.behind ? W / 2 : clamp(p.x, 60, W - 60);
+    if (!low) this.stroke(c, 2, (g) => (g.moveTo(x + 8, y), g.arc(x, y, 8, 0, 7), g.moveTo(x - 1, y), g.lineTo(x + 1, y)));
+    else this.stroke(c, 2.2, (g) => (g.moveTo(x - 9, H - 160), g.lineTo(x, H - 151), g.lineTo(x + 9, H - 160)));
+    this.text(a.aim.ok ? 'DROP' : low ? 'Bombs land below' : '', x, (low ? H - 175 : y - 22) , (a.aim.ok ? 20 : 15) * k, c, 'center', 700);
   }
 
   // the landing helper: one thing to do, and a little picture of where the way down is

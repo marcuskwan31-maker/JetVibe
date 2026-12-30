@@ -260,14 +260,144 @@ def c172():
     body('spat_n', [(0.78, -1.08, 0.03, 0.03, 0.03), (0.9, -1.06, 0.1, 0.1, 0.1), (1.14, -1.06, 0.115, 0.13, 0.12), (1.4, -1.06, 0.08, 0.08, 0.08), (1.66, -1.06, 0.01, 0.01, 0.01)], 'paint', step=0.08, n=18)
     empty('eye', P(2.45, -0.0, 0.48)); light('beacon', P(7.9, 0, 1.71)); light('tail', P(8.0, 0, 0.25))
 
-dict(b737=b737, b787=b787, b747=b747, an225=an225, concorde=concorde, sr71=sr71, f22=f22, f16=f16, spitfire=spitfire, c172=c172)[WHO]()
+def b2():
+    # a flying wing has no separate body: the whole plane is one smooth sheet of points, worked out
+    # from its outline (every edge runs at the same angle) and how thick it is at each spot
+    CG[0] = 11.6; INFO.update(length=21.0, span=52.4)
+    K = 0.649; HS = 26.2; N1, T1, N2, OC = 3.9, 7.7, 16.1, 5.0  # notch, point, notch, chord of the outer wing
+    a1 = 21 - K * N1; a2 = a1 + K * (T1 - N1); a3 = a2 - K * (N2 - T1); OC = a3 - K * N2; X3 = (2 * K * HS - OC) / (2 * K)
+    def le(x): return K * abs(x)
+    def te(x):
+        x = abs(x)
+        if x < N1: return 21 - K * x
+        if x < T1: return a1 + K * (x - N1)
+        if x < N2: return a2 - K * (x - T1)
+        if x < X3: return K * x + OC
+        return 2 * K * HS - K * x
+    # further from an edge its corners fade out, so the skin stays smooth
+    def soft(f, x, d, sg):
+        w = max(0.0, sg * (f(x) - d)) * 0.62
+        return sum(f(min(HS, abs(x + w * (i / 6 - 1)))) for i in range(13)) / 13
+    def shape(x, d):
+        l = max(0.0, d - soft(le, x, d, -1)) * 0.84; t = max(0.0, soft(te, x, d, 1) - d) * 0.84; ax = abs(x)
+        big = math.exp(-(ax / 8.6) ** 2.2); H = 0.3 + 1.3 * big; wl = 1.6 + 5.2 * big; wt = 3.0 + 6.0 * big
+        q = min(1, l / wl); r = min(1, t / wt)
+        return H * math.sqrt(max(0, 1 - (1 - q) ** 2)) * (1 - (1 - r) ** 1.9), q * r
+    def hump(x, d):  # the cockpit
+        if d < 1.4 or d > 14.5: return 0
+        up = smooth((d - 1.4) / 3.9) if d < 5.3 else 1 - smooth((d - 5.3) / 9.2)
+        w = 1.9 + 0.5 * smooth((d - 2) / 6); return 0.98 * up * math.exp(-(abs(x) / w) ** 2.7)
+    def top(x, d): return shape(x, d)[0] + hump(x, d)
+    def bot(x, d): return -shape(x, d)[0] * 0.78
+    ctl = [('elevon1', 8.6, 11.9, 1.5), ('elevon2', 12.0, 15.5, 1.5), ('elevon3', 16.7, 19.3, 1.35), ('rudder', 19.4, 22.2, 1.35)]
+    def hinge(x):
+        x = abs(x)
+        for c in ctl:
+            if c[1] <= x <= c[2]: return te(x) - c[3]
+        return te(x)
+    base = sorted(set([0, N1, T1, N2, X3, HS] + [i * 0.42 for i in range(1, 62)] + [c[i] for c in ctl for i in (1, 2)]))
+    base = [x for i, x in enumerate(base) if x in (0, N1, T1, N2, X3, HS) or any(x in c for c in ctl) or all(abs(x - y) > 0.12 for y in (N1, T1, N2, X3, HS) + tuple(c[i] for c in ctl for i in (1, 2)))]
+    NC = 30
+    def column(x, d0, d1, close=True):
+        ts = [0.5 * (1 - math.cos(math.pi * i / NC)) for i in range(NC + 1)]
+        ds = [lerp(d0, d1, t) for t in ts]
+        return [P(d, x, top(x, d)) for d in reversed(ds)] + [P(d, x, bot(x, d)) for d in ds[1:]]
+    V = []; F = []; m = 2 * NC + 1
+    eps = 1e-4
+    xs = [-x for x in reversed(base[1:])] + base
+    cols = []
+    for x in xs:
+        s = 1 if x >= 0 else -1
+        ha, hb = hinge(max(0, abs(x) - eps)), hinge(min(HS, abs(x) + eps))
+        pair = [hb, ha] if s < 0 else [ha, hb]  # (a step where a rudder begins or ends)
+        cols.append((x, pair[0]))
+        if abs(pair[0] - pair[1]) > 0.05: cols.append((x, pair[1]))
+    for x, h in cols: V += column(x, le(x), max(h, le(x) + 1e-3))
+    for i in range(len(cols) - 1):
+        if cols[i][0] == cols[i + 1][0]:  # (only the little wall at the end of the gap)
+            x, (h0, h1) = cols[i][0], sorted((cols[i][1], cols[i + 1][1])); b = len(V)
+            for j in range(7): d = lerp(h0, h1, j / 6); V += [P(d, x, top(x, d)), P(d, x, bot(x, d))]
+            for j in range(6): F.append((b + j * 2, b + j * 2 + 1, b + j * 2 + 3, b + j * 2 + 2))
+            continue
+        for j in range(m):
+            k = (j + 1) % m; F.append((i * m + j, i * m + k, (i + 1) * m + k, (i + 1) * m + j))
+    obj('wing', V, F, 'paint', sharp=30)
+    for name, x0, x1, ch in ctl:
+        for s, n in ((1, 'R'), (-1, 'L')):
+            V = []; F = []; q = [lerp(x0 + 0.03, x1 - 0.03, i / 8) for i in range(9)]; mm = 13
+            for x in q:
+                hh = te(x) - ch + 0.03; ds = [lerp(hh, te(x), i / 6) for i in range(7)]
+                V += [P(d, s * x, top(x, d)) for d in reversed(ds)] + [P(d, s * x, bot(x, d)) for d in ds[1:]]
+            for i in range(8):
+                for j in range(mm):
+                    k = (j + 1) % mm; F.append((i * mm + j, i * mm + k, (i + 1) * mm + k, (i + 1) * mm + j))
+            F += [tuple(range(mm)), tuple(range(8 * mm, 9 * mm))]
+            p0, p1 = P(te(x0) - ch, s * x0, 0), P(te(x1) - ch, s * x1, 0); ax = (p1 - p0).normalized()
+            if ax.x < 0: ax = -ax
+            fw = Vector((0, 1, 0)); fw = (fw - ax * fw.dot(ax)).normalized(); Mx = Matrix((ax, fw, ax.cross(fw))).transposed().to_4x4(); Mx.translation = p0
+            obj('ctl_' + name + '_' + n, V, F, 'paint', matrix=Mx, sharp=30)
+    # a patch that lies on the skin: four corners (x, d), a little above it
+    def patch(name, c, mat_, off, face=top, n=8, k=None, sharp=60):
+        V = []; F = []
+        for i in range(n + 1):
+            for j in range(n + 1):
+                u, v = i / n, j / n; x = lerp(lerp(c[0][0], c[1][0], u), lerp(c[3][0], c[2][0], u), v); d = lerp(lerp(c[0][1], c[1][1], u), lerp(c[3][1], c[2][1], u), v)
+                V.append(P(d, x, face(x, d) + off))
+        for i in range(n):
+            for j in range(n): F.append((i * (n + 1) + j, i * (n + 1) + j + 1, (i + 1) * (n + 1) + j + 1, (i + 1) * (n + 1) + j))
+        return obj(name, V, F, mat_, matrix=k, sharp=sharp)
+    # the four big windows
+    for s in (1, -1):
+        patch('glass_front', [(s * 0.05, 3.05), (s * 0.95, 3.2), (s * 0.88, 4.3), (s * 0.05, 4.2)], 'glass', 0.022)
+        patch('glass_side', [(s * 1.06, 3.24), (s * 1.72, 3.95), (s * 1.45, 5.0), (s * 0.98, 4.34)], 'glass', 0.022)
+    XE = 4.55; W = 1.85
+    for s, n in ((1, 'R'), (-1, 'L')):
+        # the engines breathe through zigzag openings on top and blow out over a flat deck
+        def front(u): return 6.35 + 0.62 * (1 - abs(2 * abs(u) - 1)) + 0.35 * abs(u)
+        def back(u): return 14.7 - 0.9 * abs(u)
+        def roof(x, d, u, down=0.0):
+            t = (d - 6.3) / 8.4; hh = 0.98 * (1 - 0.72 * smooth((t - 0.3) / 0.7)) * (0.86 + 0.14 * smooth(t / 0.25)) - down
+            return top(x, min(d, 13.5)) + hh * (1 - abs(u) ** 3.4) ** 0.55 - 0.05
+        nu, nd = 26, 22; V = []; F = []; FM = []
+        for j in range(nd + 1):
+            for i in range(nu + 1):
+                u = -math.cos(math.pi * i / nu); d = lerp(front(u), back(u), j / nd); x = s * XE + u * W * (1 - 0.14 * j / nd); V.append(P(d, x, roof(x, d, u)))
+        g = nu + 1
+        for j in range(nd):
+            for i in range(nu): F.append((j * g + i, j * g + i + 1, (j + 1) * g + i + 1, (j + 1) * g + i)); FM.append(0)
+        for (e, dirn, deep, thick) in ((0, 1, 1.5, 0.09), (nd, -1, 0.9, 0.05)):  # the lip, the dark duct behind it and its back wall
+            b = len(V)
+            for q in (0.03, deep):
+                for i in range(nu + 1):
+                    u = -math.cos(math.pi * i / nu); d = (front(u) if e == 0 else back(u)) + dirn * q; x = s * XE + u * 0.965 * W * (1 - 0.14 * e / nd); V.append(P(d, x, roof(x, d, u, thick)))
+            for i in range(nu): F.append((e * g + i, e * g + i + 1, b + i + 1, b + i)); FM.append(0); F.append((b + i, b + i + 1, b + g + i + 1, b + g + i)); FM.append(1)
+            c = len(V)
+            for i in range(nu + 1): v = V[b + g + i]; V.append(Vector((v.x, v.y, min(v.z, top(v.x, CG[0] - v.y) - 0.1))))
+            for i in range(nu): F.append((b + g + i, b + g + i + 1, c + i + 1, c + i)); FM.append(1)
+        obj('eng_' + n, V, F, ('paint', 'dark'), sharp=40, face_mats=FM)
+        x0, x1 = s * XE - 1.42, s * XE + 1.42
+        patch('deck_' + n, [(x0, 13.4), (x1, 13.4), (s * XE + 1.15, 15.7), (s * XE - 1.15, 15.7)], 'hot', 0.02)
+        patch('mouth_' + n, [(s * (XE - 1.4), 5.3), (s * (XE + 1.4), 6.2), (s * (XE + 1.4), 7.8), (s * (XE - 1.4), 7.8)], 'dark', 0.02)
+        empty('exhaust_' + n, P(15.4, s * XE, top(XE, 15.4) + 0.15))
+        # the two bomb bays: doors that swing down, and a dark hole behind them
+        xb = s * 1.25; dk = [(xb - 0.98, 7.6), (xb + 0.98, 7.6), (xb + 0.98, 13.4), (xb - 0.98, 13.4)]
+        patch('bay_' + n, dk, 'dark', -0.02, bot)
+        for h, mid in ((0.98, 'o'), (-0.98, 'i')):
+            xh = xb + s * h; p0 = P(7.62, xh, bot(xh, 9) - 0.03); Mx = Matrix((Vector((0, 1, 0)), Vector((-1, 0, 0)), Vector((0, 0, 1)))).transposed().to_4x4(); Mx.translation = p0
+            patch('bay' + mid + '_' + n, [(xh, 7.62), (xb, 7.62), (xb, 13.38), (xh, 13.38)], 'paint', -0.045, bot, k=Mx).name = 'ctl_door' + ('A' if h * s > 0 else 'B') + mid + '_' + n
+        gear('main' + n, P(12.6, s * 6.1, -0.55), P(12.75, s * 6.1, -2.62), 0.56, 0.4, axles=(0.72, -0.72), across=(-0.42, 0.42), leg=0.17, fold='f', door=(2.6, s * 0.95))
+        light('nav' + n, P(17.6, s * 26.1, 0.0)); empty('tip_' + n, P(18.6, s * 24.6, 0)); light('land' + n, P(5.6, s * 0.25, -1.4))
+    gear('nose', P(5.1, 0, -0.75), P(5.35, 0, -2.75), 0.42, 0.28, across=(-0.26, 0.26), leg=0.12, fold='b', door=(1.6, 0.5))
+    empty('eye', P(4.35, -0.45, 1.62)); light('beacon', P(9.5, 0, 2.35)); light('tail', P(20.9, 0, 0.0))
+
+dict(b2=b2, b737=b737, b787=b787, b747=b747, an225=an225, concorde=concorde, sr71=sr71, f22=f22, f16=f16, spitfire=spitfire, c172=c172)[WHO]()
 fix_normals()
 bpy.context.view_layer.update()
 zs = [(o.matrix_world @ v.co).z for o in bpy.data.objects if o.type == 'MESH' for v in o.data.vertices]
 ROOT[0]['length'] = INFO['length']; ROOT[0]['span'] = INFO['span']; ROOT[0]['bottom'] = min(zs); ROOT[0]['cg'] = CG[0]
 if 'draft' in args:  # just a quick picture of the shape
-    preview(args[2], INFO['length'], (min(zs) + max(zs)) / 2); sys.exit()
+    preview(args[2], max(INFO['length'], INFO['span'] * 0.74), (min(zs) + max(zs)) / 2); sys.exit()
 bake_ao()
 export(os.path.join(OUT, WHO + '.glb'))
 print('PLANE', WHO, 'tris', tris(), 'bottom', round(min(zs), 2), 'top', round(max(zs) - min(zs), 2), 'KB', os.path.getsize(os.path.join(OUT, WHO + '.glb')) // 1024)
-if len(args) > 2: preview(args[2], INFO['length'], (min(zs) + max(zs)) / 2)
+if len(args) > 2: preview(args[2], max(INFO['length'], INFO['span'] * 0.74), (min(zs) + max(zs)) / 2)

@@ -69,6 +69,22 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .rec i { width: 10px; height: 10px; border-radius: 50%; background: var(--red); animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 
+/* the practice weapons */
+.arms { position: absolute; right: calc(var(--safe-r) + 78px); bottom: calc(var(--safe-b) + 34px); display: grid; gap: 6px; justify-items: end; }
+#btn-arm { position: relative; display: grid; grid-template-columns: auto auto auto; align-items: center; gap: 11px; height: 42px; padding: 0 12px; border-radius: 6px; background: rgba(9, 16, 23, 0.55); font: 600 18px var(--head); overflow: hidden; }
+#btn-arm b { font-size: 25px; font-variant-numeric: tabular-nums; }
+#btn-arm i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; }
+#btn-arm u { display: block; height: 100%; background: var(--sky); }
+#btn-arm:disabled { cursor: default; } #btn-arm:disabled kbd { display: none; }
+#btn-fire { display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 12px; border-radius: 6px; background: rgba(9, 16, 23, 0.55); touch-action: none; }
+#btn-fire svg { width: 24px; height: 24px; }
+#btn-fire.on { background: var(--amber); color: var(--ink); }
+.arms:not([hidden]) ~ .gear { display: flex; }
+.info .armed { font-size: 16px; margin-top: 8px; } .armed b { color: var(--amber); }
+.arms.empty b { color: var(--red); }
+.has-touch .arms { bottom: var(--safe-b); } .has-touch .arms kbd { display: none; }
+.has-touch #btn-fire { width: 78px; height: 78px; border-radius: 50%; justify-content: center; border: 1.5px solid rgba(238, 243, 246, 0.45); } .has-touch #btn-fire svg { width: 36px; height: 36px; }
+
 /* phones */
 .touch { position: absolute; inset: 0; }
 .stick { position: absolute; left: max(34px, env(safe-area-inset-left)); bottom: max(34px, env(safe-area-inset-bottom)); width: 148px; height: 148px; border-radius: 50%; background: rgba(9, 16, 23, 0.32); border: 1.5px solid rgba(238, 243, 246, 0.45); touch-action: none; }

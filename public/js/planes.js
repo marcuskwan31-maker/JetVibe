@@ -103,7 +103,7 @@ function bodyMaterial(kit, paint) {
   const key = kit.id + paint.id;
   if (paints.has(key)) return paints.get(key);
   const L = livery(kit, paint), col = (h) => new THREE.Color(h), cls = kit.spec.cls;
-  const matte = paint.metal ? 0 : cls === 'fighter' || cls === 'warbird' || kit.id === 'sr71' ? 1 : 0;
+  const matte = paint.metal ? 0 : cls === 'fighter' || cls === 'warbird' || cls === 'bomber' || kit.id === 'sr71' ? 1 : 0;
   const mat = new THREE.MeshPhysicalMaterial({ roughness: paint.metal ? 0.34 : matte ? 0.56 : 0.34, metalness: paint.metal ? 0.75 : matte ? 0.12 : 0.02, vertexColors: true, clearcoat: 0 });
   // panel lines every so many meters (small planes have small panels)
   const step = Math.max(0.55, Math.min(2.6, kit.length / 26));
@@ -287,7 +287,7 @@ export class PlaneModel {
       this.group.add(s);
     }
     // smoothed state
-    this.s = { gear: 1, flaps: 0, pitch: 0, roll: 0, yaw: 0, brake: 0, spin: 0, rpm: 0, fire: 0, t: Math.random() * 9 };
+    this.s = { gear: 1, flaps: 0, pitch: 0, roll: 0, yaw: 0, brake: 0, bay: 0, spin: 0, rpm: 0, fire: 0, t: Math.random() * 9 };
     this.setPaint(paint || paintsFor(kit.id)[0]);
     this.update(0, { gear: 1, flaps: 0, throttle: 0 });
   }
@@ -313,6 +313,7 @@ export class PlaneModel {
     s.roll += ((c.roll || 0) - s.roll) * k;
     s.yaw += ((c.yaw || 0) - s.yaw) * k;
     s.brake += ((c.brake || 0) - s.brake) * k;
+    s.bay = dt ? toward(s.bay, c.bay || 0, dt * 2.6) : c.bay || 0;
     const on = c.engine === undefined ? 1 : c.engine;
     s.rpm += ((0.28 + 0.72 * (c.throttle || 0)) * on - s.rpm) * (dt ? ease(1.6, dt) : 1);
     for (const n in P) {
@@ -326,6 +327,7 @@ export class PlaneModel {
         else if (w === 'stab') a = -s.pitch * 0.32 - side * s.roll * 0.12;
         else if (w.startsWith('elevon')) a = -s.pitch * 0.3 - side * s.roll * 0.26;
         else if (w === 'rudder') a = s.yaw * 0.36;
+        else if (w.startsWith('door')) a = s.bay * (w[4] === 'A' ? -1.5 : 1.5); // (the bomb bays)
         p.o.quaternion.copy(p.rest).multiply(q1.setFromAxisAngle(X, a));
       } else if (n.startsWith('gear_')) {
         const how = n[5], up = 1 - s.gear, e = up * up * (3 - 2 * up);

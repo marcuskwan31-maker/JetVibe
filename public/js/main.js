@@ -11,13 +11,13 @@ import { Scenery, nightGlow } from './scenery.js';
 import { Bridge } from './bridge.js';
 import { Film, exposure } from './film.js';
 import { Recorder } from './recorder.js';
-import { AIRPORTS, MAP_HALF } from './worlddata.js';
+import { AIRPORTS, MAP_HALF, rad } from './worlddata.js';
 import { byId, paintsFor, money } from './fleet.js';
 import { loadPlane, PlaneModel, cabinLight } from './planes.js';
 import { Flight, KTS } from './flight.js';
 import { PlaneShadow, Ribbon, Puffs } from './effects.js';
 import { save, store, earn } from './save.js';
-import { Contract, Race, LandingTest, Stunts, Markers, discover, firstVisit, gradeLanding, ends, bestEnd, airport, canUse } from './missions.js';
+import { Contract, Race, LandingTest, Strike, Stunts, Markers, discover, firstVisit, gradeLanding, ends, bestEnd, airport, canUse } from './missions.js';
 import { Hud } from './hud.js';
 import { makeMap, MiniMap, BigMap } from './map.js';
 import { Sound } from './audio.js';
@@ -27,6 +27,7 @@ import { Cockpit } from './cockpit.js';
 import { UI } from './ui.js';
 import { Landing } from './landing.js';
 import { nextTip, rotateTips } from './tips.js';
+import { Weapons, RANGES, ARMS } from './weapons.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -51,6 +52,7 @@ scene.add(sun, sun.target);
 const clouds = new CloudSystem(), sky = makeSky(), atmo = new Atmosphere(renderer), film = new Film(renderer), sea = new Sea(scene, renderer);
 scene.add(sky);
 const recorder = new Recorder(), sound = new Sound(), hud = new Hud($('hudc')), puffs = new Puffs(scene), markers = new Markers(scene), stunts = new Stunts(), landing = new Landing(isTouch);
+let weapons;
 const shadow = new PlaneShadow(renderer, scene, isTouch ? 256 : 512);
 const tips = [new Ribbon(scene, 70), new Ribbon(scene, 70)], trails = [new Ribbon(scene, 90), new Ribbon(scene, 90)];
 let ground, nearby, scenery, bridge, parked, traffic, others, cockpit;
@@ -164,6 +166,7 @@ async function usePlane(id, paint = paintFor(id)) {
   }
   spec = byId[id];
   flight.setPlane(spec, model.stand, kit.bottom);
+  weapons.setPlane(spec, model);
   sound.engine(spec.engine);
   game.model = model;
   game.spec = spec;
@@ -175,9 +178,9 @@ let mission = null, restart = null, crashT = 0, waypoint = null, hintT = 0, mapO
 const crashAt = V(), crashView = V();
 const game = {
   flight, camera, sound, spec, model, quality, fps: 0,
-  get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
+  get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
   top: (x, z) => scenery.solids.top(x, z),
-  toast, finish, setQuality, soundIcon, startFree, startContract, startRace, startLanding, toMenu, showPlane, previewTime, resume, again: () => restart && restart(), roomLeft,
+  toast, finish, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, toMenu, showPlane, previewTime, resume, again: () => restart && restart(), roomLeft,
   card: () => ({ name: save.settings.name || 'Pilot', plane: save.plane, paint: paintFor(save.plane).id }),
   cardChanged() {
     if (!canUse(byId[save.plane], airport(save.home))) save.home = 'HLD'; // (too big for the runway here)
@@ -212,6 +215,7 @@ const net = (game.net = new Net({
   event(id, e) {
     const p = net.players.find((q) => q.id === id), o = others.map.get(id);
     if (!p) return;
+    if (e.k === 'shot' || e.k === 'hit') return weapons.remote(e);
     if (e.k === 'join' && id !== net.id) toast(`${p.name} joined`, 'You can see them on the map');
     if (e.k === 'boom' && o) {
       puffs.explode(o.pos, e.n === 1, o.model ? o.model.kit.length / 18 : 1);
@@ -270,6 +274,7 @@ async function begin(setup) {
     flight.wind.set(0, 0, 0);
     stunts.reset();
     landing.reset();
+    weapons.reset();
     offered = false;
     $('toasts').innerHTML = '';
     await setup();
@@ -368,6 +373,17 @@ function startLanding(def) {
     flight.airTime = 30;
     if (def.wind) flight.wind.set(-e.dz, 0, e.dx).multiplyScalar(def.wind);
     hint(`Follow the blue frames down. ${spec.approach} kts is a good speed`, 6);
+  });
+}
+function startStrike(def) {
+  restart = () => startStrike(def);
+  return begin(async () => {
+    worldTime(def.time);
+    await usePlane(def.plane);
+    mission = new Strike(def, weapons);
+    const r = mission.range, a = rad(def.from), x = r.x + Math.sin(a) * def.km * 1000, z = r.z - Math.cos(a) * def.km * 1000, h = a + Math.PI;
+    flight.air(x, Math.max(surfaceAt(x, z), 0) + def.h, z, h, lerp(spec.slow, spec.fast, 0.5), 0.6);
+    hint(isTouch ? 'Fly to the targets and tap Fire' : 'Fly to the targets. Space fires', 6, spec.arms.bomb && !spec.arms.missile ? 'The ring on the ground shows where a bomb lands' : isTouch ? '' : 'T switches between missiles and bombs');
   });
 }
 // finished: r is what ui.result shows
@@ -506,6 +522,8 @@ addEventListener('keydown', (e) => {
   if (k === 'KeyB') setView(view === 2 ? 0 : 2);
   if (k === 'KeyV') freeMouse();
   if (k === 'KeyF') landHere();
+  if (k === 'KeyT') nextWeapon();
+  if (k === 'Space') fire();
   if (k === 'KeyH') (hidden = !hidden), ($('hud').style.opacity = hidden ? 0 : 1);
   if (k === 'KeyL' && !spec.fixedGear && !flight.onGround) {
     flight.manualGear = flight.gear > 0.5 ? 0 : 1;
@@ -647,7 +665,8 @@ function openMap(on) {
   if (!on) return clock.getDelta();
   bigMap ||= new BigMap($('big-map'), (x, z) => {
     if (mission) return;
-    const a = AIRPORTS.find((q) => Math.hypot(q.x - x, q.z - z) < 1800);
+    const a = AIRPORTS.find((q) => Math.hypot(q.x - x, q.z - z) < 1800), r = !a && RANGES.find((q) => Math.hypot(q.x - x, q.z - z) < 1500);
+    if (r) return (waypoint = { x: r.x, z: r.z, y: surfaceAt(r.x, r.z) + 60, label: r.name }), drawBigMap();
     waypoint = a ? { x: a.x, z: a.z, y: a.elev, label: a.id, airport: a } : { x, z, y: surfaceAt(x, z) + 40, label: 'Waypoint' };
     drawBigMap();
   });
@@ -662,7 +681,33 @@ function drawBigMap() {
   const t = target();
   bigMap.draw({ pos: flight.pos, hdg: flight.heading, waypoint: t || null, others: friends(), gates: mission && mission.gates, sel: t && t.airport && t.airport.id });
 }
+// (over the range the targets have their own marks)
+const atRange = () => weapons.near9?.length > 0 && !target()?.airport && RANGES.some((r) => target() && target().label === r.name && Math.hypot(r.x - flight.pos.x, r.z - flight.pos.z) < 7000);
 const target = () => (mission && !mission.over ? mission.target : waypoint);
+// Space or the Fire button: the practice weapons
+function fire() {
+  if (!spec.arms || crashT > 0 || mapOpen || busy) return;
+  const no = weapons.fire(game);
+  if (no) hint(no, 2.2);
+}
+function nextWeapon() {
+  if (!spec.arms) return;
+  if (weapons.switchTo()) hint(ARMS[weapons.now.kind].name, 1.6);
+}
+const trigger = { held: false };
+{
+  const b = $('btn-fire'), stop = () => ((trigger.held = false), b.classList.remove('on'));
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    trigger.held = true;
+    b.classList.add('on');
+    fire();
+  });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, stop);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  $('btn-arm').onclick = nextWeapon;
+}
 // F: show the way to the nearest runway this plane can use (F again: never mind)
 let offered = false;
 function landHere() {
@@ -701,7 +746,7 @@ function setView(i) {
 const size = () => Math.max(0.6, Math.max(model.kit.length, model.kit.span * 0.85) / 18);
 function chase(out) {
   const k = size(), far = view === 1 ? 2.1 : 1;
-  return out.set(0, 4.2 * k ** 0.92 * (far > 1 ? 2 : 1), 17 * k ** 0.95 * far * zoom);
+  return out.set(0, 4.2 * k ** 0.92 * (far > 1 ? 2 : 1) * (spec.high || 1), 17 * k ** 0.95 * far * zoom);
 }
 function snapCamera() {
   camPos.copy(chase(t1).applyQuaternion(flight.quat).add(flight.pos));
@@ -909,6 +954,7 @@ function fly1(dt) {
   flight.easy = save.settings.assist;
   if (save.settings.assist) input = landing.help(dt, flight, spec, input, mission && mission.type === 'landing' && mission.def.stars > 2 ? 0.6 : 1);
   flight.step(dt, input);
+  if (spec.arms && weapons.now && ARMS[weapons.now.kind].hold && (trigger.held || (keys.has('Space') && !mapOpen))) weapons.fire(game);
   // the edge of the map: turn back gently
   const edge = Math.max(Math.abs(flight.pos.x), Math.abs(flight.pos.z)) - (MAP_HALF - 1500);
   if (edge > 0) {
@@ -985,9 +1031,10 @@ function update(dt, newFrame = true) {
   const d = frozen ? 0 : dt;
   place();
   const f = flight, on = crashT <= 0;
-  model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, night: light.night, dist: camera.position.distanceTo(f.pos) });
+  model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, night: light.night, dist: camera.position.distanceTo(f.pos), bay: weapons.open > 0 && weapons.now && weapons.now.kind !== 'missile' ? 1 : 0 });
   if (state !== 'menu' || d) updateCamera(frozen ? 0 : dt);
   const inside = view === 2 && state !== 'menu' && on;
+  weapons.update(d, game, playing && on);
   puffs.update(d, camera);
   if (d && on && state === 'flying') updateTrails(d);
   others.update(dt, camera);
@@ -1029,6 +1076,13 @@ function panel() {
   put('gear', gear + (flight.onGround && flight.throttle < 0.04 ? '<span class="on">Brakes</span>' : '') + (flight.flaps ? `<span class="on">Flaps ${flight.flaps < 0.4 ? 1 : flight.flaps < 0.8 ? 2 : 'full'}</span>` : ''), (v) => ($('gear').innerHTML = v));
   const m = mission && !mission.over ? mission : null;
   const html = m ? `<h3>${esc(m.title)}</h3><dl>${m.lines(game).map(([a, b, c]) => `<dt>${esc(a)}</dt><dd class="${c || ''}">${esc(b)}</dd>`).join('')}</dl>` : '';
+  const w = weapons.now;
+  put('arms', w ? w.kind : '', (v) => (($('arms').hidden = !v), v && ($('arm-name').textContent = ARMS[v].name)));
+  if (w) {
+    put('ammo', w.n, (v) => (($('arm-n').textContent = v), $('arms').classList.toggle('empty', !v)));
+    put('load', w.n < w.max ? Math.round((1 - w.t / weapons.loadTime(w)) * 20) * 5 : 100, (v) => ($('arm-load').style.width = v + '%'));
+    put('two', weapons.bays.length, (v) => ($('btn-arm').disabled = v < 2));
+  }
   put('task', html, (v) => (($('task').hidden = !v), ($('task').innerHTML = v)));
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -1059,7 +1113,8 @@ function overlays(dt) {
   if (view === 2 && state !== 'menu' && crashT <= 0) cockpit.render(dt, { flight, spec, model, camera, target: target(), light, look });
   if (state !== 'flying' || $('hudc').hidden) return;
   hud.draw(dt, {
-    flight, spec, camera, target: (save.settings.guide && landing.mark) || target(), advice: save.settings.guide ? landing.advice : null, view: hidden || crashT > 0 || mapOpen ? 'clean' : ['chase', 'chase', 'cockpit', 'chase', 'free'][view], agl: flight.height, stunts, warning,
+    flight, spec, camera, target: (save.settings.guide && landing.mark) || (atRange() ? null : target()), advice: save.settings.guide ? landing.advice : null, view: hidden || crashT > 0 || mapOpen ? 'clean' : ['chase', 'chase', 'cockpit', 'chase', 'free'][view], agl: flight.height, stunts, warning,
+    arms: weapons.now && { lock: weapons.lock, aim: weapons.aim, near: weapons.near9 || [], kind: weapons.now.kind },
     glassCockpit: spec.cockpit === 'airliner',
     names: others.list().filter((o) => o.model && o.model.group.visible).map((o) => ({ pos: o.pos, name: o.name, color: o.color, info: o.d > 950 ? `${(o.d / 1000).toFixed(1)} km` : `${Math.round(o.d)} m` })),
   });
@@ -1135,6 +1190,7 @@ async function load() {
   scenery.group.traverse((o) => (o.castShadow = o.receiveShadow = false));
   bridge = new Bridge(heightAt);
   scene.add(bridge.group);
+  weapons = new Weapons(scene, { sound, puffs, film });
   sea.setGround(softHeightTexture());
   parked = new Parked(scene, scenery);
   parked.max = isTouch ? 3 : 6;

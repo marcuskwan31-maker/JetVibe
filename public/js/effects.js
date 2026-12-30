@@ -143,7 +143,7 @@ export class Ribbon {
 }
 
 // ---------- puffs: smoke, dust, spray, fire ----------
-const MAX = 420;
+const MAX = 640;
 export class Puffs {
   constructor(scene) {
     const g = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(2, 2);

@@ -267,10 +267,13 @@ export class Film {
   }
 
   // the plane: its own motion goes into the velocity buffer (it moves along with the camera).
-  // Only one thing is tracked at a time
+  // Only one plane is tracked at a time; also() adds other things that fly along (missiles, bombs)
   track(object) {
-    for (const g of this.ghosts) this.velScene.remove(g.ghost), g.ghost.material.dispose();
-    this.ghosts = [];
+    for (const g of this.ghosts) if (!g.keep) this.velScene.remove(g.ghost), g.ghost.material.dispose();
+    this.ghosts = this.ghosts.filter((g) => g.keep);
+    this.also(object, false);
+  }
+  also(object, keep = true) {
     object.traverse((o) => {
       if (!o.isMesh || o.userData.noTrack) return;
       const mat = new THREE.ShaderMaterial({
@@ -292,7 +295,7 @@ export class Film {
       ghost.matrixAutoUpdate = false;
       ghost.frustumCulled = false;
       this.velScene.add(ghost);
-      this.ghosts.push({ src: o, ghost, prev: new THREE.Matrix4(), has: false });
+      this.ghosts.push({ src: o, ghost, keep, prev: new THREE.Matrix4(), has: false });
     });
   }
 
@@ -424,7 +427,10 @@ export class Film {
       let vis = true;
       for (let o = g.src; o; o = o.parent) vis = vis && o.visible;
       g.ghost.visible = vis;
-      if (!vis) continue;
+      if (!vis) {
+        g.has = false;
+        continue;
+      }
       any = true;
       const u = g.ghost.material.uniforms;
       u.uModelRel.value.multiplyMatrices(toCam, g.src.matrixWorld);
@@ -451,7 +457,7 @@ export class Film {
     P.valid = true;
     for (const g of this.ghosts) {
       g.prev.copy(g.src.matrixWorld);
-      g.has = true;
+      g.has = !g.keep || g.src.visible;
     }
   }
 }

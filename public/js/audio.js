@@ -199,6 +199,22 @@ export class Sound {
     this.burst(this.noise, 1.9, 0.7, 2400, 260);
     this.burst(this.brown, 1.2, 1.2, 300, 60);
   }
+  // practice weapons: letting go, the lock, and the bang (which takes a moment to reach you)
+  shot(kind) {
+    if (!this.ctx) return;
+    if (kind === 'missile') this.burst(this.noise, 1.6, 0.42, 2600, 240, 'bandpass', 0.22), this.burst(this.brown, 1.3, 0.9, 700, 90, 'lowpass', 0.22);
+    this.burst(this.brown, 0.18, 0.8, 260, 80);
+  }
+  locked() {
+    this.beep(740, 0, 0.09, 0.09, 'square');
+  }
+  blast(dist, size, water) {
+    if (!this.ctx) return;
+    const near = Math.min(1, Math.sqrt(size) * 0.7) / (1 + dist / 700), at = Math.min(3, dist / 343);
+    if (near < 0.02) return;
+    this.burst(this.brown, 1.6 + size * 0.3, 2.1 * near, 1000 / (1 + dist / 1500), 45, 'lowpass', at);
+    this.burst(this.noise, water ? 1.5 : 0.7, 0.4 * near, 2600, 220, 'lowpass', at);
+  }
   // a height or a warning, spoken
   say(text, now = false) {
     if (!save.settings.voice || this.muted || this.silent || !window.speechSynthesis || !this.ctx) return;

@@ -41,7 +41,7 @@ export class Parked {
     for (let i = 0; i < gates.length && n < this.max; i++) {
       const [x, z, hdg, size] = gates[i];
       if (hash(i, a.id.charCodeAt(1)) < 0.2 || Math.hypot(x - busy.x, z - busy.z) < 60) continue;
-      const pool = a.military ? ['f16', 'f22', 'f16', 'sr71'] : GATE[size], id = pool[Math.floor(hash(i * 7, a.id.charCodeAt(0)) * pool.length)];
+      const pool = a.military ? ['f16', 'f22', 'f16', 'b2', 'sr71'] : GATE[size], id = pool[Math.floor(hash(i * 7, a.id.charCodeAt(0)) * pool.length)];
       n++;
       const kit = await loadPlane(id);
       if (this.at !== a) return;

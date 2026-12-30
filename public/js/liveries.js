@@ -122,12 +122,15 @@ const BODY = {
   spitfire: { fin: [7.3, 9.1, 0.2, 1.6], title: [5.05, 0.05, 0.55] },
   f16: { fin: [10.5, 15, 0.8, 3.2], title: [12.2, 2.2, 0.42] },
   f22: { fin: [12, 17, 0.5, 3], title: [13.9, 1.6, 0.42] },
+  b2: { fin: [18, 21, 0, 1], title: [10, 0, 0.4] },
   sr71: { fin: [22, 28, 0.6, 3.5], title: [24.7, 2.5, 0.42] },
 };
 
 const mixHex = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
 
 const LOOKS = {
+  // nothing but paint
+  none() {},
   // Halden Air: a dark tail that sweeps up out of the belly, with a bright edge
   rise(p, s, c, L, B) {
     const [f0, f1, fz, ft] = B.fin, zt = p.box.z1, zb = p.box.z0;

@@ -7,6 +7,7 @@ import { save, store, earn } from './save.js';
 import { surfaceAt, heightAt } from './ground.js';
 import { KTS } from './flight.js';
 import { SLOPE, aim } from './landing.js';
+import { RANGES } from './weapons.js';
 
 export const airport = (id) => AIRPORTS.find((a) => a.id === id);
 const km = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) / 1000;
@@ -80,7 +81,9 @@ export function contracts(fromId, spec) {
     if (spec.cls === 'heavy' || spec.cargo >= 20) kinds.push('cargo');
     if (spec.cargo >= 200) kinds.push('big', 'big');
     if (['fighter', 'warbird', 'supersonic'].includes(spec.cls)) kinds.push('fast', 'fast', 'patrol');
-    const kind = i === 0 && kinds.includes('fast') ? 'fast' : pick(kinds);
+    if (spec.cls === 'bomber') kinds.push('patrol', 'cargo', 'fast');
+    if (spec.arms) kinds.push('range');
+    const kind = i === 1 && spec.arms ? 'range' : i === 0 && kinds.includes('fast') ? 'fast' : pick(kinds);
     const time = pick(['day', 'day', 'day', 'morning', 'golden', 'golden', 'night']);
     let pay = 120 * d * spec.pay + 950 * Math.pow(spec.pay, 0.75), what = '', rule = '', limit = 0;
     const n = Math.round(spec.pax * (0.62 + r() * 0.38));
@@ -97,13 +100,15 @@ export function contracts(fromId, spec) {
     }
     if (kind === 'patrol') (what = 'low-level photo run'), (rule = 'Fly over the marked place on the way'), (pay *= 1.25);
     if (time === 'night') pay *= 1.2;
-    const via = kind === 'patrol' ? pick(LANDMARKS.filter((l) => km(l, from) + km(l, to) < d * 2.4 + 12)) || LANDMARKS[0] : null;
+    const need = kind === 'range' ? 3 + Math.floor(r() * 3) : 0;
+    const via = kind === 'range' ? RANGES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[0] : kind === 'patrol' ? pick(LANDMARKS.filter((l) => km(l, from) + km(l, to) < d * 2.4 + 12)) || LANDMARKS[0] : null;
+    if (need) (what = need + ' practice targets'), (rule = 'Hit ' + need + ' targets on the way'), (pay += need * 420);
     if (via) pay += 60 * (km(from, via) + km(via, to) - d) * spec.pay;
-    out.push({ id: `${fromId}-${to.id}-${save.flights}-${i}`, from: fromId, to: to.id, km: d, kind, what, rule, limit, time, via, pay: Math.round(pay / 50) * 50 });
+    out.push({ id: `${fromId}-${to.id}-${save.flights}-${i}`, from: fromId, to: to.id, km: d, kind, what, rule, limit, time, via, need, pay: Math.round(pay / 50) * 50 });
   }
   return out.sort((a, b) => a.pay - b.pay);
 }
-export const KINDS = { pax: 'Passengers', small: 'Charter', cargo: 'Freight', big: 'Oversize freight', vip: 'VIP', fast: 'Express', patrol: 'Recon' };
+export const KINDS = { pax: 'Passengers', small: 'Charter', cargo: 'Freight', big: 'Oversize freight', vip: 'VIP', fast: 'Express', patrol: 'Recon', range: 'Target practice' };
 export const fmtTime = (s, d = 0) => (s === Infinity || s == null ? '--:--' : `${Math.floor(s / 60)}:${(s % 60).toFixed(d).padStart(d ? 3 + d : 2, '0')}`);
 
 // ---------- races ----------
@@ -186,6 +191,7 @@ export class Contract {
     this.stage = 'takeoff';
     this.comfort = 100;
     this.overflown = !offer.via;
+    this.hits = 0;
     this.type = 'contract';
   }
   begin(g) {
@@ -194,6 +200,7 @@ export class Contract {
   lines(g) {
     const l = [];
     if (this.stage === 'takeoff') l.push(['Take off', `Full throttle, nose up at ${g.spec.rotate} kts`]);
+    else if (!this.overflown && this.need) l.push(['Targets hit', this.hits + ' / ' + this.need], ['At', this.via.name]);
     else if (!this.overflown) l.push(['Overfly', `${this.via.name}, below 600 m`]);
     else if (this.stage === 'fly') l.push(['Fly to', this.dest.name]);
     else l.push(['Landed', 'Brake to a stop']);
@@ -209,11 +216,16 @@ export class Contract {
     const f = g.flight;
     this.t += dt;
     if (this.kind === 'vip' && !f.onGround) this.comfort = Math.max(0, this.comfort - Math.max(0, Math.abs(f.bank) - 0.62) * 14 * dt - Math.max(0, Math.abs(f.g - 1) - 0.75) * 9 * dt);
-    if (!this.overflown && Math.hypot(f.pos.x - this.via.x, f.pos.z - this.via.z) < 900 && f.pos.y - surfaceAt(this.via.x, this.via.z) < 700) {
+    if (!this.overflown && !this.need && Math.hypot(f.pos.x - this.via.x, f.pos.z - this.via.z) < 900 && f.pos.y - surfaceAt(this.via.x, this.via.z) < 700) {
       this.overflown = true;
       g.toast('Photos taken', `Now on to ${this.dest.name}`);
     }
     if (this.stage === 'landed' && f.onGround && f.speed < 28) this.complete(g);
+  }
+  hit(t, g) {
+    this.hits++;
+    if (this.hits === this.need) (this.overflown = true), g.toast('Targets done', 'Now on to ' + this.dest.name, 'find');
+    else g.toast(t.name, this.hits < this.need ? 'Hit ' + this.hits + ' of ' + this.need : 'Direct hit');
   }
   event(e, g) {
     if (e.type === 'liftoff' && this.stage === 'takeoff') this.stage = 'fly';
@@ -352,6 +364,56 @@ export class LandingTest {
     save.flights++;
     const G = this.grade;
     g.finish({ ok: k >= 0, title: G.name, sub: this.def.name, rows, total, medal: k, score: s, record, detail: [['Touchdown', `${G.fpm} ft/min`], ['Off the centerline', G.off == null ? 'missed the runway' : `${G.off.toFixed(1)} m`], ['Past the threshold', G.along == null ? '' : `${Math.round(G.along)} m`]], again: true });
+  }
+}
+
+// ---------- target practice ----------  (the plane is lent to you)
+// what: which targets count; from: the side you come from (heading); par: gold, silver, bronze in seconds
+export const STRIKES = [
+  { id: 'first', name: 'First Shots', plane: 'f16', range: 'raven', what: ['stack', 'truck'], time: 'day', from: 60, km: 7, h: 650, stars: 1, pay: 4000, par: [105, 150, 230], about: 'Old containers and trucks in the desert, missiles and bombs under your wings.' },
+  { id: 'row', name: 'Barge Row', plane: 'f16', range: 'sound', what: ['barge', 'hulk'], time: 'golden', from: 300, km: 8, h: 700, stars: 2, pay: 7000, par: [100, 145, 220], about: 'Empty barges and a rusty old ship, out on the evening sea.' },
+  { id: 'drones', name: 'Drone Hunt', plane: 'f22', range: 'south', what: ['drone'], time: 'morning', from: 20, km: 9, h: 600, stars: 3, pay: 9000, par: [60, 90, 150], about: 'Orange drones that never fly straight. Nobody is on board, so no mercy.' },
+  { id: 'spirit', name: 'Night Spirit', plane: 'b2', range: 'raven', what: ['stack', 'truck', 'tower', 'dish'], time: 'night', from: 80, km: 9, h: 900, stars: 4, pay: 14000, par: [240, 330, 480], about: 'One flying wing, sixteen bombs, and a whole range to clear in the dark.' },
+];
+export class Strike {
+  constructor(def, weapons) {
+    this.def = def;
+    this.type = 'strike';
+    this.title = def.name;
+    this.range = RANGES.find((r) => r.id === def.range);
+    this.t = 0;
+    weapons.reset(true);
+    weapons.only = (t) => t.range === this.range && def.what.includes(t.kind);
+    this.list = weapons.list.filter(weapons.only);
+    this.hits = 0;
+  }
+  lines() {
+    const k = this.def.par.findIndex((t) => this.t < t);
+    return [['Time', fmtTime(this.t, 1)], ['Targets', this.hits + ' / ' + this.list.length], [['Gold', 'Silver', 'Bronze'][k] || 'No medal', k < 0 ? '' : fmtTime(this.def.par[k], 0), ['gold', 'silver', 'bronze'][k] || 'warn']];
+  }
+  get target() {
+    return { x: this.range.x, y: surfaceAt(this.range.x, this.range.z) + 60, z: this.range.z, label: this.range.name };
+  }
+  update(dt) {
+    this.t += dt;
+  }
+  event() {}
+  hit(t, g) {
+    this.hits++;
+    if (this.hits < this.list.length) return g.toast(t.name, this.hits + ' of ' + this.list.length);
+    const s = this.t, k = this.def.par.findIndex((x) => s <= x), id = 'strike-' + this.def.id, had = save.medals[id] ?? 9, W = [1, 0.6, 0.35], names = ['Gold', 'Silver', 'Bronze'], rows = [];
+    const record = !save.best[id] || s < save.best[id];
+    if (record) save.best[id] = s;
+    let total = 0;
+    if (k >= 0) {
+      const first = Math.round((this.def.pay * Math.max(0, W[k] - (W[had] || 0))) / 50) * 50, rep = Math.round((this.def.pay * W[k] * 0.14) / 50) * 50;
+      if (first) rows.push([names[k] + ' medal', first]);
+      rows.push(['Range money', rep]);
+      total = first + rep;
+      if (k < had) save.medals[id] = k;
+    } else rows.push(['No medal this time', 0]);
+    save.flights++;
+    g.finish({ ok: k >= 0, title: k >= 0 ? names[k] + ' medal' : 'Range clear', sub: this.def.name, rows, total, medal: k, time: s, record, times: this.def.par, again: true });
   }
 }
 

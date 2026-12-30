@@ -3,6 +3,11 @@
 import { AIRPORTS, TOWNS, ROADS, LANDMARKS, ISLANDS, MAP_HALF, MAP_SIZE, MAP_N, smoothLine, lineMeters, rad, hdgDir } from './worlddata.js';
 import { land } from './ground.js';
 import { save } from './save.js';
+import { RANGES } from './weapons.js';
+// a target range: a small bullseye
+const range = (g, x, y, r) => {
+  for (const [q, c] of [[1, '#c8432f'], [0.66, '#f1f1ec'], [0.33, '#c8432f']]) (g.fillStyle = c), g.beginPath(), g.arc(x, y, r * q, 0, 7), g.fill();
+};
 
 const FONT = '"Barlow Condensed", "Bahnschrift", "Arial Narrow", sans-serif';
 const N = 1024;
@@ -131,6 +136,10 @@ export class MiniMap {
       g.strokeText(a.id, x, y + 13 * dpr);
       g.fillStyle = '#fff';
       g.fillText(a.id, x, y + 13 * dpr);
+    }
+    for (const r of RANGES) {
+      const [x, y] = toScreen(r.x, r.z);
+      if (x > -9 && y > -9 && x < W + 9 && y < W + 9) range(g, x, y, 7 * dpr);
     }
     for (const o of s.others || []) {
       let [x, y] = toScreen(o.x, o.z);
@@ -283,6 +292,7 @@ export class BigMap {
         g.fill();
         if (known || this.zoom > 1.7) label(known ? l.name : '?', x, y - 11 * dpr, 12, known ? '#bfeef5' : 'rgba(255,255,255,0.7)');
       }
+      for (const r of RANGES) range(g, X(r.x), Y(r.z), 6 * dpr), label(r.name, X(r.x), Y(r.z) + 14 * dpr, 12, '#ffd2c4');
     }
     const route = (a, b, color, w, dash) => {
       // a gentle arc looks better than a straight line
