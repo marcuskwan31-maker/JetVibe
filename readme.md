@@ -1,7 +1,7 @@
 # JetVibe
 
 A chill 3D jet flying game. No missions, no rush: fly over an endless low-poly world of
-mountains, forests, lakes and little villages.
+mountains, fjords, forests and little villages.
 
 Made with [Three.js](https://threejs.org) (in `public/vendor`, so it doesn't need any other website).
 
@@ -12,7 +12,7 @@ Made with [Three.js](https://threejs.org) (in `public/vendor`, so it doesn't nee
 | Nose up / down | `W` / `S` (or arrows) | left stick up / down |
 | Roll left / right | `A` / `D` (or arrows) | left stick left / right |
 | Turn (rudder) | `Q` / `E` | |
-| Throttle up / down | `Shift` / `Ctrl` | right slider |
+| Throttle up / down | `Shift` / `Ctrl`, or hold the ▲ / ▼ buttons | right slider or ▲ / ▼ |
 | Camera (chase, far, cockpit) | `C` | |
 | Graphics quality | `G` or tap the GRAPHICS bars | tap the bars |
 | Sound on / off | `M` | 🔊 button |
@@ -24,10 +24,13 @@ Tick **Flight-sim controls** on the title screen if you want `S` / pulling back 
 ## How it works
 
 - `tools/make-terrain.js` makes the terrain once and saves it as `public/terrain/heightmap.bin`:
-  ridged noise with domain warping, gullies that follow the slope, hydraulic erosion with 1.2 million
-  water droplets (sediment capacity, erosion and deposition), a 40 degree slope limit, and a long lake
-  along the start flight path so there's no rock in the way. The map wraps around, so the world never
+  sharp ridged-noise mountains over the whole map (no flat open land), deep winding fjords cut
+  between them, gullies down the slopes, hydraulic erosion with 1.2 million water droplets
+  (sediment capacity, erosion and deposition), a 46 degree slope limit, and a clear fjord along the
+  start flight path that narrows between cliffs at the bridge. The map tiles, so the world never
   ends. Run `node tools/make-terrain.js` again after changing it (takes about a minute).
+- `public/js/bridge.js` is the red suspension bridge across the start fjord. It's solid: fly over
+  it or under the deck, but don't hit it.
 - `public/js/world.js` loads that file and builds the world from it in 1200 m squares (chunks)
   around the jet, with trees and villages.
 - `public/js/sea.js` is the water: 64 waves of different lengths and directions, each moving at
@@ -97,7 +100,7 @@ Tick **Flight-sim controls** on the title screen if you want `S` / pulling back 
   is drawn after everything else, so it's only worked out where it shows, and the water
   mirror's cloudy sky is a separate shader (cloud code slows a shader down even where it's
   skipped); trees and houses past the point where the air hides everything aren't drawn.
-- `public/js/jet.js` is the jet's model and its flight physics (banking turns, speed from
+- `public/js/jet.js` is the jet's model (a grey twin-engine stealth fighter) and its flight physics (banking turns, speed from
   the throttle, climbing slows you down, diving speeds you up, too slow and the nose drops).
 - `public/js/audio.js` makes all the sound in code: the engine, the wind and the chill music.
 - `public/js/main.js` runs the game: camera, controls, HUD, crashing and respawning.

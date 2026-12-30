@@ -9,6 +9,7 @@ import { makeSky, Atmosphere, SUN_DIR, SUN_COLOR, SUN_INTENSITY, HORIZON_COLOR }
 import { CloudSystem } from './clouds.js';
 import { Film } from './film.js';
 import { Recorder } from './recorder.js';
+import { Bridge } from './bridge.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -198,6 +199,19 @@ function updateBoom(dt) {
 }
 
 // ---------- start / respawn ----------
+// the direction closest to `want` with nothing in the way for 3 km (or the clearest one there
+// is), so you never start facing a cliff
+function openHeading(x, y, z, want) {
+  let best = want, far = -1;
+  for (let i = 0; i < 36; i++) {
+    const a = want + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * (Math.PI / 18); // 0, +10, -10, +20, ... degrees
+    let d = 0;
+    while (d < 3000 && surfaceAt(x - Math.sin(a) * d, z - Math.cos(a) * d) < y - 30) d += 50;
+    if (d >= 3000) return a;
+    if (d > far) (far = d), (best = a);
+  }
+  return best;
+}
 function spawn(nearX = 0, nearZ = 0, heading = null) {
   // somewhere over the water or a valley, with room to fly
   let best = null;
@@ -211,8 +225,9 @@ function spawn(nearX = 0, nearZ = 0, heading = null) {
     }
   }
   const [x, z] = best || [nearX, nearZ];
-  const y = Math.max(surfaceAt(x, z), surfaceAt(x, z - 600)) + 160;
-  flight.reset(x, y, z, heading === null ? Math.random() * Math.PI * 2 : heading);
+  let y = Math.max(surfaceAt(x, z), surfaceAt(x, z - 600)) + 160;
+  if (bridge && bridge.distance(x, z) < 1500) y = Math.max(y, 260); // above the towers, not inside one
+  flight.reset(x, y, z, openHeading(x, y, z, heading === null ? Math.random() * Math.PI * 2 : heading));
   flight.throttle = 0.6;
   clearTrails();
 }
@@ -226,6 +241,25 @@ $('opt-invert').onchange = (e) => {
   localStorage.setItem('jetvibe_invert', invert ? '1' : '0');
 };
 const touch = { pitch: 0, roll: 0, throttle: null };
+// throttle buttons on the screen: hold one to speed up or slow down (like Shift / Ctrl)
+let thrButton = 0;
+for (const [id, dir] of [['thr-up', 1], ['thr-down', -1]]) {
+  const b = $(id);
+  const stop = () => {
+    if (thrButton === dir) thrButton = 0;
+    b.classList.remove('on');
+  };
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    thrButton = dir;
+    b.classList.add('on');
+  });
+  b.addEventListener('pointerup', stop);
+  b.addEventListener('pointercancel', stop);
+  b.addEventListener('lostpointercapture', stop);
+  b.addEventListener('contextmenu', (e) => e.preventDefault()); // (a long press on phones)
+}
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -248,7 +282,8 @@ function readInput() {
   pitch += touch.pitch;
   const roll = (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + touch.roll;
   const yaw = (down('KeyE') ? 1 : 0) - (down('KeyQ') ? 1 : 0);
-  let throttle = (down('ShiftLeft', 'ShiftRight') ? 1 : 0) - (down('ControlLeft', 'ControlRight') ? 1 : 0);
+  let throttle = (down('ShiftLeft', 'ShiftRight') ? 1 : 0) - (down('ControlLeft', 'ControlRight') ? 1 : 0) + thrButton;
+  if (thrButton) touch.throttle = null; // the buttons take over from the slider
   if (touch.throttle !== null) {
     flight.throttle = touch.throttle;
     throttle = 0;
@@ -260,6 +295,7 @@ function readInput() {
 // phones: a stick for steering and a throttle slider
 function setupTouch() {
   $('touch').hidden = false;
+  $('hud').classList.add('has-touch');
   const stick = $('stick'), knob = $('stick-knob');
   let stickId = null;
   const moveStick = (e) => {
@@ -372,6 +408,7 @@ refreshSound();
 // ---------- game state ----------
 let state = 'loading'; // loading -> menu -> flying <-> paused
 let crashTimer = 0;
+let bridge = null; // made once the terrain has loaded
 const crashAt = new THREE.Vector3(), crashView = new THREE.Vector3();
 let orbit = 0;
 
@@ -470,18 +507,21 @@ function update(dt, newFrame) {
       }
     } else {
       flight.step(dt, state === 'menu' ? autopilot() : readInput());
-      // crash: touched the ground or the water
+      // crash: touched the ground, the water or the bridge
       const surf = surfaceAt(flight.pos.x, flight.pos.z);
-      if (flight.pos.y < surf + 1) {
+      const hitBridge = bridge !== null && bridge.hitsPath(flight.pos, flight.vel, dt);
+      if (flight.pos.y < surf + 1 || hitBridge) {
         if (state === 'menu') spawn(flight.pos.x, flight.pos.z);
         else {
-          crashAt.copy(flight.pos).setY(surf + 1); // the explosion is on the ground / water
-          explode(crashAt, heightAt(flight.pos.x, flight.pos.z) < 0);
+          const splash = !hitBridge && heightAt(flight.pos.x, flight.pos.z) < 0;
+          crashAt.copy(flight.pos);
+          if (!hitBridge) crashAt.setY(surf + 1); // the explosion is on the ground / water
+          explode(crashAt, splash);
           crashView.copy(camera.position).sub(flight.pos).setY(0).setLength(45).setY(22); // behind and above
           sound.boom();
           crashTimer = 2.2;
           jet.visible = false;
-          hint(heightAt(flight.pos.x, flight.pos.z) < 0 ? 'SPLASH!' : 'BOOM!', 2);
+          hint(splash ? 'SPLASH!' : 'BOOM!', 2);
         }
       }
     }
@@ -506,6 +546,7 @@ function update(dt, newFrame) {
 
   if (state === 'menu') orbit += dt * 0.12;
   updateCamera(dt, state === 'menu' ? orbit : null);
+  if (bridge) bridge.update(camera.position);
   if (state !== 'paused') sound.update(flight.throttle, flight.speed);
 
   // HUD numbers (10 times a second so they're readable)
@@ -513,6 +554,9 @@ function update(dt, newFrame) {
   if (hudTick <= 0 && state === 'flying') {
     hudTick = 0.1;
     $('speed').textContent = Math.round(flight.speed);
+    const thrPct = `${Math.round(flight.throttle * 100)}%`;
+    $('thr-level').style.height = thrPct;
+    $('throttle-fill').style.height = thrPct;
     const agl = Math.max(0, p.y - surfaceAt(p.x, p.z)) * 3.281;
     $('alt').textContent = agl >= 10000 ? `${(agl / 1000).toFixed(1)}K` : Math.round(agl);
     const fallingFast = flight.vel.y < -25 && (p.y - surfaceAt(p.x, p.z)) / -flight.vel.y < 3.5;
@@ -546,7 +590,7 @@ function draw(seed) {
 
 // ---------- go ----------
 // for testing in the browser console
-window.JetVibe = { flight, terrain, get state() { return state; }, get crashTimer() { return crashTimer; }, setOrbit(v) { orbit = v; }, renderer, scene, camera, jet, sea, atmo, clouds, film, recorder };
+window.JetVibe = { flight, terrain, get state() { return state; }, get crashTimer() { return crashTimer; }, setOrbit(v) { orbit = v; }, get bridge() { return bridge; }, renderer, scene, camera, jet, sea, atmo, clouds, film, recorder };
 applyQuality();
 if (isTouch) setupTouch();
 frame();
@@ -556,6 +600,8 @@ Promise.all([loadHeightmap(), clouds.load()])
     makeSunMap(heightAt, map.n / 2, map.cell * 2, map.maxH, sunDir); // where the mountains shade the ground
     atmo.setGround(heightAt, map.n, map.cell, map.maxH); // ...and the air (light shafts)
     sea.setGround(heightAt, map.n, map.cell); // how deep the water is everywhere
+    bridge = new Bridge(heightAt); // the big red bridge across the start fjord
+    scene.add(bridge.group);
     spawn(0, 0, Math.PI * 0.25);
     setTimeout(() => {
       while (terrain.update(flight.pos.x, flight.pos.z, 99) > 0);

@@ -2,12 +2,13 @@
 //   node tools/make-terrain.js [previewFolder]
 //
 // Steps:
-//   1. ridged multifractal noise with domain warping (sharp mountain ridges that bend naturally)
+//   1. ridged multifractal noise with domain warping (sharp mountain ridges that bend naturally),
+//      with deep winding fjords cut between the mountains
 //   2. gullies that follow the slope (stripes that run downhill, deeper where it's steep)
 //   3. hydraulic erosion: water droplets that pick up sediment (up to their capacity),
 //      carry it downhill and drop it where they slow down
 //   4. thermal erosion: no slope is steeper than TALUS_DEG
-//   5. the start flight path is kept low and free of rock (a long lake between the mountains)
+//   5. the start flight path is kept low and free of rock (a long fjord that narrows at the bridge)
 //
 // The map tiles seamlessly (it wraps around), so the game world never ends.
 // File: "JVH1" | uint32 size | float32 minH | float32 maxH | size*size uint16 heights (row = z).
@@ -20,7 +21,7 @@ const N = 1024; // cells per side (must be a power of two)
 const CELL = 30; // meters per cell (the game's terrain mesh uses the same spacing)
 const SIZE = N * CELL; // 30.72 km
 const DROPLETS = 1200000;
-const TALUS_DEG = 40;
+const TALUS_DEG = 46;
 const SEED = 20261228;
 
 const t0 = Date.now();
@@ -102,6 +103,7 @@ log('1/5 ridged noise + domain warping');
 let rMin = Infinity, rMax = -Infinity;
 const R = new Float32Array(N * N);
 const MASK = new Float32Array(N * N);
+const HILLS = new Float32Array(N * N);
 for (let y = 0; y < N; y++) {
   for (let x = 0; x < N; x++) {
     const u = x / N, v = y / N;
@@ -112,14 +114,31 @@ for (let y = 0; y < N; y++) {
     R[y * N + x] = r;
     if (r < rMin) rMin = r;
     if (r > rMax) rMax = r;
-    MASK[y * N + x] = fbm(wu, wv, 3, 4, SEED + 31) * 0.5 + 0.5; // where the mountain ranges are
+    MASK[y * N + x] = fbm(wu, wv, 3, 4, SEED + 31) * 0.5 + 0.5; // where the tallest ranges are
+    HILLS[y * N + x] = 260 * Math.max(0, fbm(wu, wv, 10, 5, SEED + 41) + 0.55); // rolling foothills, so no valley is flat
   }
 }
 for (let i = 0; i < N * N; i++) {
   const r = (R[i] - rMin) / (rMax - rMin); // 0..1
-  const m = smoothstep(0.44, 0.66, MASK[i]);
-  const low = -160 + MASK[i] * 330; // lowlands and lakes
-  H[i] = low + r * 170 * (1 - m) + m * Math.pow(r, 1.35) * 1650;
+  // mountains everywhere (no flat open land); MASK only decides how tall they get
+  const tall = smoothstep(0.3, 0.72, MASK[i]);
+  H[i] = 60 + HILLS[i] + Math.pow(r, 1.1) * (750 + 850 * tall);
+}
+
+// ---------- fjords: winding sea channels with steep walls between the mountains ----------
+// They follow the lines where a smooth noise crosses zero, so they wind, branch and join up.
+const FJORD_W = 0.028; // half-width of the water, in noise units (about 450 m)
+const FJORD = new Float32Array(N * N);
+for (let y = 0; y < N; y++) {
+  for (let x = 0; x < N; x++) {
+    const u = x / N, v = y / N;
+    const wu = u + 0.03 * fbm(u, v, 4, 3, SEED + 52), wv = v + 0.03 * fbm(u, v, 4, 3, SEED + 53);
+    const f = Math.abs(fbm(wu, wv, 3, 3, SEED + 51));
+    // deep (like real fjords), so rock that slides off the walls stays under water;
+    // walls rise at 30-60 degrees (rocky spurs and coves along the shore)
+    const steep = 15000 * (1 + 0.75 * fbm(u, v, 40, 3, SEED + 54));
+    FJORD[y * N + x] = Math.max(-260, -30 - Math.max(0, FJORD_W - f) * 20000) + Math.max(0, f - FJORD_W) * steep;
+  }
 }
 
 // ---------- the start flight path (also used in step 5) ----------
@@ -128,7 +147,10 @@ for (let i = 0; i < N * N; i++) {
 const DIR = [-Math.SQRT1_2, -Math.SQRT1_2];
 const PATH_FROM = -3000, PATH_TO = 14000;
 const HALF = 260; // always clear this far each side of the line (m)
-function pathCap(wx, wz) {
+// The bridge crosses the start fjord here (public/js/bridge.js uses the same numbers).
+// Around it the fjord narrows to BRIDGE_WATER each side, between tall cliffs.
+const BRIDGE_T = 2600, BRIDGE_WATER = 480;
+function pathDist(wx, wz) {
   let best = Infinity, bestT = 0;
   for (let ox = -1; ox <= 1; ox++) {
     for (let oz = -1; oz <= 1; oz++) {
@@ -138,20 +160,45 @@ function pathCap(wx, wz) {
       if (d < best) (best = d), (bestT = t);
     }
   }
-  // a natural lake: it gets wider and narrower, and the shore wiggles (but never comes
+  return [best, bestT];
+}
+function pathCap(wx, wz) {
+  const [best, bestT] = pathDist(wx, wz);
+  // a natural fjord: it gets wider and narrower, and the shore wiggles (but never comes
   // closer than HALF to the line)
   const u = wx / SIZE, v = wz / SIZE;
-  const width = 380 + 800 * (0.5 + 0.5 * Math.sin(bestT / 1700 + 1.3) * Math.cos(bestT / 2900));
-  const wiggle = 360 * Math.max(-1, Math.min(1, 1.6 * fbm(u, v, 10, 3, SEED + 77)));
-  return -22 + Math.max(0, best - HALF - width + wiggle) * 0.42; // banks rise at about 23 degrees
+  const near = smoothstep(1400, 500, Math.abs(bestT - BRIDGE_T)); // 1 at the bridge
+  const width = (180 + 520 * (0.5 + 0.5 * Math.sin(bestT / 1700 + 1.3) * Math.cos(bestT / 2900))) * (1 - near) + (BRIDGE_WATER - HALF) * near;
+  const wiggle = 300 * Math.max(-1, Math.min(1, 1.6 * fbm(u, v, 10, 3, SEED + 77))) * (1 - near);
+  // walls about 45 degrees, cliffs at the bridge; rocky (spurs, ledges and bumps), not smooth
+  const steep = (1.0 + 0.7 * near) * (1 + 0.6 * fbm(u, v, 40, 3, SEED + 78));
+  const wall = Math.max(0, best - HALF - width + wiggle);
+  return -22 + wall * steep + (140 * fbm(u, v, 56, 4, SEED + 79) + 60 * (ridged(u, v, 130, 3, SEED + 80) - 0.3)) * smoothstep(0, 160, wall);
+}
+// tall headlands on both sides of the bridge (so its ends sit on rock)
+for (let y = 0; y < N; y++) {
+  for (let x = 0; x < N; x++) {
+    const [d, t] = pathDist(x * CELL, y * CELL);
+    const k = Math.exp(-(((t - BRIDGE_T) / 900) ** 2)) * smoothstep(BRIDGE_WATER - 100, BRIDGE_WATER + 300, d) * smoothstep(2600, 1400, d);
+    const i = y * N + x;
+    H[i] += 380 * k; // (added on, so the headlands keep their ridges)
+    // and no side fjord cuts through them
+    FJORD[i] += 5000 * Math.exp(-(((t - BRIDGE_T) / 1300) ** 2)) * smoothstep(BRIDGE_WATER - 60, BRIDGE_WATER + 250, d) * smoothstep(3800, 2400, d);
+  }
 }
 const smin = (a, b, k) => {
   const h = Math.max(k - Math.abs(a - b), 0) / k;
   return Math.min(a, b) - (h * h * k) / 4;
 };
-const CAP = new Float32Array(N * N);
-for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) CAP[y * N + x] = pathCap(x * CELL, y * CELL);
-for (let i = 0; i < N * N; i++) H[i] = smin(H[i], CAP[i] + 40, 80); // rough valley first; erosion shapes it
+const CAP = new Float32Array(N * N), NEAR = new Float32Array(N * N);
+for (let y = 0; y < N; y++) {
+  for (let x = 0; x < N; x++) {
+    CAP[y * N + x] = pathCap(x * CELL, y * CELL);
+    NEAR[y * N + x] = smoothstep(1600, 800, Math.abs(pathDist(x * CELL, y * CELL)[1] - BRIDGE_T)); // the bridge's cliffs
+  }
+}
+// rough valleys first; erosion shapes them (only the start fjord is cut clean again in step 5)
+for (let i = 0; i < N * N; i++) H[i] = smin(H[i], Math.min(CAP[i], FJORD[i]), 80);
 
 // ---------- 2. gullies that follow the slope ----------
 log('2/5 gullies');
@@ -252,6 +299,7 @@ log(`3/5 hydraulic erosion (${DROPLETS.toLocaleString()} droplets)`);
       py = wrapP(py + dy);
       sample(px, py);
       const dh = gH - height;
+      if (gH * SCALE < -5) break; // reached the sea: its mud sinks into the deep water (fjords stay open)
       const capacity = Math.max(-dh * speed * water * CAPACITY, MIN_CAPACITY);
       if (sediment > capacity || dh > 0) {
         // drop sediment: fill the hole it went into, or what it can't carry any more
@@ -314,7 +362,9 @@ log(`4/5 limiting slopes to ${TALUS_DEG} degrees`);
 
 // ---------- 5. keep the start flight path free of rock ----------
 log('5/5 flight path');
-for (let i = 0; i < N * N; i++) H[i] = smin(H[i], CAP[i], 40);
+// (only the water and the foot of the walls; higher up, the eroded rock stays as it is, except
+// for the steep cliffs at the bridge)
+for (let i = 0; i < N * N; i++) H[i] = smin(H[i], CAP[i] + Math.max(0, CAP[i] - 30) * 2 * (1 - NEAR[i]), 40);
 
 // ---------- stats ----------
 let minH = Infinity, maxH = -Infinity, water = 0, steep = 0, maxSlope = 0;
@@ -391,7 +441,9 @@ if (previewDir) {
       const v = H[y * N + x];
       const nx = (H[idx(x - 1, y)] - H[idx(x + 1, y)]) / (2 * CELL), ny = (H[idx(x, y - 1)] - H[idx(x, y + 1)]) / (2 * CELL);
       const shade = Math.max(0.25, Math.min(1.2, (nx * -0.6 + ny * -0.6 + 1) / Math.hypot(nx, ny, 1) * 0.9));
-      let c = v < 0 ? [56, 178, 232] : v < 5 ? [233, 217, 161] : v > 760 ? [244, 248, 252] : v > 480 ? [140, 145, 141] : [80, 175, 70];
+      // like the game: grass and snow only on gentle slopes, rock on steep ones
+      const sl = Math.hypot(nx, ny);
+      let c = v < 0 ? [56, 178, 232] : sl > 0.5 ? [140, 145, 141] : v > 800 ? [244, 248, 252] : v < 600 ? [80, 175, 70] : [140, 145, 141];
       if (v >= 0) c = c.map((k) => Math.min(255, k * shade));
       rgb[(y * N + x) * 3] = c[0];
       rgb[(y * N + x) * 3 + 1] = c[1];

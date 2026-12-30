@@ -26,6 +26,21 @@ button { font: inherit; cursor: pointer; }
 .rec { position: absolute; top: max(22px, env(safe-area-inset-top)); right: 20px; z-index: 5; display: flex; align-items: center; gap: 8px; background: rgba(20, 20, 30, 0.55); padding: 7px 14px; border-radius: 99px; font-size: 14px; font-weight: 800; letter-spacing: 1px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .rec i { width: 11px; height: 11px; border-radius: 50%; background: #ff3b3b; animation: blink 1s steps(2) infinite; }
 
+/* throttle buttons */
+.thr-btns { position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.thr-btns button { width: 64px; height: 64px; border-radius: 18px; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(40, 70, 100, 0.45); color: #fff; font-size: 24px; backdrop-filter: blur(4px); touch-action: none; }
+.thr-btns button.on { background: rgba(255, 210, 80, 0.6); transform: scale(0.95); }
+.thr-btns span { font-size: 12px; font-weight: 800; letter-spacing: 1px; text-shadow: 0 2px 8px rgba(0, 40, 80, 0.35); }
+.thr-meter { position: relative; width: 16px; height: 96px; border-radius: 8px; background: rgba(255, 255, 255, 0.22); overflow: hidden; }
+.thr-meter i { position: absolute; left: 0; right: 0; bottom: 0; background: #ffd23f; }
+/* phones: next to the throttle slider (which already shows the level) */
+.has-touch .thr-btns { right: calc(max(30px, env(safe-area-inset-right)) + 82px); bottom: 40px; }
+.has-touch .thr-meter, .has-touch .thr-btns span { display: none; }
+/* narrow (upright) phones: above the slider, so they don't cover the speed and height */
+@media (max-width: 600px) {
+  .has-touch .thr-btns { right: max(30px, env(safe-area-inset-right)); bottom: 272px; }
+}
+
 /* phones */
 .touch { position: absolute; inset: 0; pointer-events: none; }
 .stick { position: absolute; left: max(30px, env(safe-area-inset-left)); bottom: 120px; width: 150px; height: 150px; border-radius: 50%; background: rgba(255, 255, 255, 0.12); border: 2px solid rgba(255, 255, 255, 0.35); }
@@ -40,6 +55,10 @@ button { font: inherit; cursor: pointer; }
   .stick { bottom: 70px; width: 120px; height: 120px; }
   .throttle { height: 160px; bottom: 20px; }
   .hud-bottom { left: 50%; transform: translateX(-50%); bottom: 8px; }
+  .thr-btns { gap: 5px; bottom: 12px; }
+  .thr-btns button { width: 50px; height: 50px; font-size: 19px; }
+  .thr-meter { height: 56px; }
+  .has-touch .thr-btns { bottom: 20px; }
   .gfx { justify-content: center; }
 }
 
