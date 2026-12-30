@@ -8,7 +8,7 @@ const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3
 // ---------- the plane's shadow ----------
 // The plane is drawn as a black shape seen from the sun; that picture is laid over the ground
 // where the sun would throw it. (Cheaper than a shadow map for the whole world, and as sharp.)
-const GRID = 14;
+const GRID = 14, ball = new THREE.Sphere();
 export class PlaneShadow {
   constructor(renderer, scene, size = 512) {
     this.renderer = renderer;
@@ -17,6 +17,7 @@ export class PlaneShadow {
     this.black = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
     this.scene = new THREE.Scene();
     this.scene.overrideMaterial = this.black;
+    this.scene.matrixWorldAutoUpdate = false; // (the plane is up to date already)
     const g = new THREE.PlaneGeometry(1, 1, GRID, GRID);
     this.pos = g.attributes.position;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
@@ -31,13 +32,19 @@ export class PlaneShadow {
     scene.add(this.mesh);
   }
   // model: the PlaneModel; ground(x, z): height
-  update(model, ground, strength = 1, near = 3) {
+  // frustum: what the camera sees (no work for a shadow that's out of sight)
+  update(model, ground, strength = 1, near = 3, frustum = null) {
     this.mesh.material.uniforms.uNear.value = near;
     const g = model.group, p = g.position, L = light.dir, m = this.mesh;
     const agl = p.y - Math.max(0, ground(p.x, p.z));
     m.visible = g.visible && strength > 0.01 && agl < 1500 && L.y > 0.05;
     if (!m.visible) return;
     const R = Math.max(model.kit.length, model.kit.span) * 0.62;
+    if (frustum && agl < 400) {
+      ball.center.copy(p).addScaledVector(L, -agl / L.y);
+      ball.radius = ((R * 1.6) / L.y) * (1 + agl / 60);
+      if (!(m.visible = frustum.intersectsSphere(ball))) return;
+    }
     // look at the plane from the sun
     const c = this.cam;
     c.left = c.bottom = -R;
@@ -75,7 +82,9 @@ export class PlaneShadow {
         const t = (v3.y - y) / L.y;
         x = v3.x - L.x * t;
         z = v3.z - L.z * t;
+        const was = y;
         y = Math.max(0, ground(x, z));
+        if (Math.abs(y - was) < 0.01) break;
       }
       this.pos.setXYZ(k, x - p.x, y - p.y, z - p.z);
       far = Math.max(far, Math.hypot(x - p.x, z - p.z));

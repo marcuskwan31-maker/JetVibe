@@ -28,6 +28,7 @@ import { UI } from './ui.js';
 import { Landing } from './landing.js';
 import { nextTip, rotateTips } from './tips.js';
 import { Weapons, RANGES, ARMS } from './weapons.js';
+import { glue, freeze, warm, asScene, FINE } from './speed.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -40,9 +41,11 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: !isTouc
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NoToneMapping; // (film.js does the exposure and tone curve)
 const scene = new THREE.Scene();
+scene.matrixWorldAutoUpdate = false; // (once a frame, in draw(), instead of for every picture)
 // the air is drawn by the Atmosphere pass; this simple fog is only for the water's mirror picture
 scene.fog = new THREE.Fog(0xffffff, 1e8, 2e8);
 const camera = new THREE.PerspectiveCamera(60, 1, 3, 90000);
+camera.layers.enable(FINE);
 const sun = new THREE.DirectionalLight();
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0006;
@@ -77,7 +80,9 @@ function applyQuality() {
   film.setQuality(blur, bloom);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * sharp * smooth.k);
   sea.setQuality(refl);
-  atmo.setQuality(steps, samples, FAR);
+  // clouds and air for every 2 x 2 pixels, except on small screens that can keep up
+  const wide = innerWidth * Math.min(window.devicePixelRatio || 1, 2) * sharp;
+  atmo.setQuality(steps, samples, FAR, wide >= 1280 || (wide >= 800 && smooth.k < 0.95));
   if (nearby) (nearby.treeFar = trees), (nearby.treeAmount = amount);
   if (renderer.shadowMap.enabled !== shadows) {
     renderer.shadowMap.enabled = sun.castShadow = shadows;
@@ -254,10 +259,11 @@ async function settle(ms = 3500) {
   await wait(120);
   // (the bar follows the work, and the tip gets time to be read)
   let most = 1, p = 0;
-  for (let k = 0; (k = performance.now() - t) < ms && (nearby.waiting > 3 || k < 1500); await wait(60)) {
+  for (let k = 0; (k = performance.now() - t) < ms && (nearby.waiting > (running ? 3 : 16) || k < 1500); await wait(60)) {
     most = Math.max(most, nearby.waiting);
     p = Math.max(p, Math.min(1 - nearby.waiting / most, k / 1500));
     $('fade-bar').style.width = 6 + p * 94 + '%';
+    if (!running) nearby.update(0.06, camera, flight.vel, 3), progress(84 + p * 12); // (while loading there are no frames yet to do it)
   }
   $('fade-bar').style.width = '100%';
 }
@@ -1090,14 +1096,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 // draw the water's mirror, then the scene and the air over it into the film finish's picture
 // (seed: a different jitter for each picture of a recorded frame)
 function draw(seed) {
-  shadow.update(model, heightAt, crashT > 0 ? 0 : shade(), camera.near);
+  scene.updateMatrixWorld();
+  shadow.update(model, heightAt, crashT > 0 ? 0 : shade(), camera.near, ground.frustum);
   const t = film.begin();
   scene.fog.near = 20000;
   scene.fog.far = 60000;
   if (camera.position.y < 1600) sea.renderReflection(renderer, scene, camera, (rc) => {
     clouds.setMirror(rc);
     sky.useMirror(!!rc);
-  });
+  }, !seed && camera.position.y > 45 && flight.pos.y > 45);
   scene.fog.near = 1e8;
   scene.fog.far = 2e8;
   atmo.render(scene, camera, t, seed);
@@ -1156,9 +1163,14 @@ function recordFrame() {
 }
 
 const clock = new THREE.Clock();
-let fN = 0, fT = 0;
+let fN = 0, fT = 0, drawn = 0, running = false;
 function frame() {
   requestAnimationFrame(frame);
+  // nothing moves while it's paused, and nobody watches the hangar behind another window:
+  // draw less often and keep the computer cool
+  const rest = state === 'paused' && !net.active ? 120 : state === 'menu' && !document.hasFocus() ? 45 : 0, now = performance.now();
+  if (rest && now - drawn < rest) return;
+  drawn = now;
   const raw = clock.getDelta(), dt = Math.min(raw, 0.05);
   if (state === 'loading') return;
   if ((fT += raw), ++fN === 30) (game.fps = Math.round(30 / fT)), (fN = fT = 0);
@@ -1173,7 +1185,21 @@ function frame() {
 // ---------- loading ----------
 const progress = (p) => ($('load-bar').style.width = p + '%');
 let stopTips;
+// the shaders: the full-screen steps don't need any files, so they start right away
+function warmFilm() {
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), f = film, linear = film.begin();
+  return warm(renderer, [[asScene(atmo.cloudMat), cam, atmo.crt], [asScene(sky.material), cam, linear], ...[atmo.mat, f.camVelMat, f.blurMat, f.downMat, f.upMat].map((m) => [asScene(m), cam, linear]), [asScene(f.finishMat), cam, null]]);
+}
+function warmWorld() {
+  scene.updateMatrixWorld();
+  const jobs = warm(renderer, [[scene, camera, atmo.rt]]);
+  sky.useMirror(true);
+  const mirror = warm(renderer, [[scene, camera, sea.rt]]);
+  sky.useMirror(false);
+  return Promise.all([jobs, mirror, warm(renderer, [[film.velScene, camera, film.vel]])]);
+}
 async function load() {
+  const film1 = warmFilm(), rock = makeRockTexture();
   const tex = (u) => new THREE.TextureLoader().loadAsync(u);
   let done = 0;
   stopTips = rotateTips($('load-text'));
@@ -1182,14 +1208,16 @@ async function load() {
   progress(52);
   await wait(20);
   trees.flipY = false;
-  ground = new Ground(scene, color, makeRockTexture());
+  ground = new Ground(scene, color, await rock);
   nearby = new Nearby(renderer, scene, ground, trees, isTouch ? 1 : 2);
   progress(62);
   await wait(20);
   scenery = new Scenery(scene);
   scenery.group.traverse((o) => (o.castShadow = o.receiveShadow = false));
+  glue(scenery.group, new Set([...scenery.spinners, ...scenery.movers.map((m) => m.g)]));
   bridge = new Bridge(heightAt);
   scene.add(bridge.group);
+  freeze(bridge.group);
   weapons = new Weapons(scene, { sound, puffs, film });
   sea.setGround(softHeightTexture());
   parked = new Parked(scene, scenery);
@@ -1204,8 +1232,9 @@ async function load() {
   applyQuality();
   progress(84);
   await usePlane(save.plane);
-  await toMenu('home');
-  progress(94);
+  await Promise.all([toMenu('home'), warmWorld(), film1]);
+  progress(97);
+  await wait(20);
   for (let i = 0; i < 2; i++) update(0.016), draw(0), film.present(0.016, camera, atmo.rt.depthTexture);
   progress(100);
   stopTips();
@@ -1216,7 +1245,7 @@ async function load() {
 const usePlaneEarly = () => loadPlane(save.plane);
 if (isTouch) setupTouch();
 soundIcon();
-load().then(frame).catch((e) => {
+load().then(() => ((running = true), frame())).catch((e) => {
   console.error(e);
   stopTips();
   $('load-text').textContent = "Couldn't load the world. Refresh the page to try again.";

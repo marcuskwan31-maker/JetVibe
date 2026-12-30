@@ -8,6 +8,9 @@ import { light } from './atmosphere.js';
 import { Ribbon } from './effects.js';
 import { KTS } from './flight.js';
 import { COLORS } from './net.js';
+import { freeze, trim } from './speed.js';
+
+const perPixel = (camera) => (2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, innerHeight);
 
 const hash = (a, b) => {
   let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263);
@@ -51,6 +54,7 @@ export class Parked {
       m.update(0, { gear: 1, flaps: 0, throttle: 0, engine: 0, night: 0 });
       for (const k in m.lamps) m.lamps[k].visible = false;
       this.scene.add(m.group);
+      freeze(m.group);
       this.list.push({ model: m, x, z });
     }
   }
@@ -66,7 +70,11 @@ export class Parked {
       if (best && best !== this.at) this.fill(best, pos).catch(() => {});
       else if (!best && this.at) this.clear();
     }
-    for (const p of this.list) p.model.group.visible = camera.position.distanceTo(p.model.group.position) < 5500;
+    const px = perPixel(camera);
+    for (const p of this.list) {
+      const d = camera.position.distanceTo(p.model.group.position);
+      if ((p.model.group.visible = d < 5500)) trim(p.model.meshes, d, px);
+    }
   }
   hits(p, r) {
     for (const o of this.list) {
@@ -98,6 +106,7 @@ export class Traffic {
     return out.set(cx + dx * Math.cos(an) - dz * Math.sin(an) * w, 0, cz + dz * Math.cos(an) + dx * Math.sin(an) * w);
   }
   update(dt, camera) {
+    const px = perPixel(camera);
     for (const t of this.list) {
       const g = t.m.group, L = Math.hypot(t.b.x - t.a.x, t.b.z - t.a.z);
       t.u = (t.u + (dt * t.speed) / (L * 2.6)) % 1;
@@ -113,7 +122,7 @@ export class Traffic {
       const d = camera.position.distanceTo(g.position);
       g.visible = d < 16000;
       t.d = d;
-      if (g.visible) t.m.update(dt, { gear: t.small ? 1 : 0, flaps: 0, throttle: 0.6, night: light.night, dist: d });
+      if (g.visible) t.m.update(dt, { gear: t.small ? 1 : 0, flaps: 0, throttle: 0.6, night: light.night, dist: d }), trim(t.m.meshes, d, px);
       if (t.trail) {
         g.updateMatrixWorld();
         t.trail.forEach((r, k) => r.update(dt, v.set((k ? 1 : -1) * t.m.kit.span * 0.16, 0, t.m.kit.length * 0.35).applyMatrix4(g.matrixWorld), light.night ? 0.05 : 0.3, 1.2, 0.35, 14, camera, 50));
@@ -174,7 +183,7 @@ export class Others {
     o.last = now;
   }
   update(dt, camera) {
-    const now = performance.now();
+    const now = performance.now(), px = perPixel(camera);
     for (const o of this.map.values()) {
       if (!o.snaps.length || !o.model) continue;
       const t = now - o.offset - 170, S = o.snaps;
@@ -196,7 +205,7 @@ export class Others {
       g.quaternion.copy(o.quat);
       g.visible = !o.s.c && now - o.last < 6000 && d < 20000;
       o.d = d;
-      if (g.visible) o.model.update(dt, { gear: o.s.g, flaps: o.s.f, throttle: o.s.th, roll: o.s.r, pitch: o.s.p, night: light.night, dist: d });
+      if (g.visible) o.model.update(dt, { gear: o.s.g, flaps: o.s.f, throttle: o.s.th, roll: o.s.r, pitch: o.s.p, night: light.night, dist: d }), trim(o.model.meshes, d, px);
     }
   }
   list() {

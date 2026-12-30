@@ -104,7 +104,8 @@ const VERT_BEGIN = /* glsl */ `
   for ( int i = 0; i < ${N_MESH}; i ++ ) {
     vec4 w = JV_WA[ i ];
     vec2 b = JV_WB[ i ];
-    float fade = smoothstep( jvSpacing * 3.0, jvSpacing * 6.0, b.y ) * jvShoal; // too short for the mesh: skip
+    if ( b.y <= jvSpacing * 3.0 ) break; // too short for the mesh here, and the rest are even shorter
+    float fade = smoothstep( jvSpacing * 3.0, jvSpacing * 6.0, b.y ) * jvShoal;
     float th = w.z * dot( w.xy, jvP ) + jvPh( i );
     transformed.xz += w.xy * ( b.x * cos( th ) * fade );
     transformed.y += w.w * sin( th ) * fade;
@@ -185,6 +186,8 @@ const FRAG_MAIN = /* glsl */ `
   vec3 jvNW = normalize( vec3( - jvSlope.x * jvShoal, 1.0 - jvPinch * jvShoal, - jvSlope.y * jvShoal ) );
 
   // foam
+  float jvFoam = 0.0;
+  if ( jvFp < 6.0 ) { // (far away it's too small to see)
   float jvN1 = jvVNoise( jvW * 0.5 + uTime * vec2( 0.31, 0.12 ) );
   float jvN2 = jvVNoise( jvW * 2.0 - uTime * vec2( 0.2, 0.47 ) );
   float jvNoise = jvN1 * 0.65 + jvN2 * 0.35;
@@ -193,8 +196,9 @@ const FRAG_MAIN = /* glsl */ `
   float jvSurf = smoothstep( 0.45, 0.9, sin( jvDepth * 1.6 - uTime * 1.5 + jvN1 * 5.0 ) ) * ( 1.0 - smoothstep( 1.0, 6.0, jvDepth ) );
   float jvFoamShore = max( 1.0 - smoothstep( 0.4, 2.4, jvDepth + ( jvNoise - 0.5 ) * 1.4 ), jvSurf * 0.85 );
   float jvFoamWake = smoothstep( 0.25, 0.75, jvWake * ( 0.55 + jvNoise ) );
-  float jvFoam = clamp( max( max( jvFoamCrest, jvFoamShore * smoothstep( 0.15, 0.55, jvNoise ) ), jvFoamWake ), 0.0, 1.0 );
-  jvFoam *= 1.0 - smoothstep( 1.5, 6.0, jvFp ); // far away it's too small to see
+  jvFoam = clamp( max( max( jvFoamCrest, jvFoamShore * smoothstep( 0.15, 0.55, jvNoise ) ), jvFoamWake ), 0.0, 1.0 );
+  jvFoam *= 1.0 - smoothstep( 1.5, 6.0, jvFp );
+  }
 
   // water color: deep blue, turquoise when shallow, a hint of sand at the very edge
   vec3 jvWater = mix( ${col(0x06304a)}, ${col(0x1bb5a8)} * 0.7, exp( - jvDepth / 5.0 ) );
@@ -253,8 +257,29 @@ export class Sea {
     mat.customProgramCacheKey = () => 'jv-sea';
     this.mesh = new THREE.Mesh(makeSeaGeometry(), mat);
     this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = true;
+    this.mesh.renderOrder = 0.7; // after everything solid, so it's only worked out where you can see water
     scene.add(this.mesh);
+
+    // is there any water in the picture? The graphics card counts the sea's pixels; the answer
+    // comes a frame or two later. Without water the mirror isn't drawn.
+    const gl = renderer.getContext(), q = gl.createQuery && gl.createQuery();
+    this.seen = 9; // frames to go on drawing it
+    this.asked = false;
+    if (q) {
+      this.mesh.onBeforeRender = () => {
+        if (this.asked && gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) {
+          this.asked = false;
+          this.seen = gl.getQueryParameter(q, gl.QUERY_RESULT) ? 9 : Math.max(0, this.seen - 1);
+        }
+        this.asking = !this.asked;
+        if (this.asking) gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, q);
+      };
+      this.mesh.onAfterRender = () => {
+        if (this.asking) gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE), (this.asked = true);
+        this.asking = false;
+      };
+    }
+    this.last = { pos: new THREE.Vector3(1e9, 0, 0), quat: new THREE.Quaternion(), fov: 0, n: 0 };
 
     this.wake = []; // { x, z, t, s }
     this.wakeClock = 0;
@@ -324,10 +349,19 @@ export class Sea {
   // render the scene mirrored in the water (call right before the normal render).
   // onMirror(mirrorCamera) is called just before the mirror picture is drawn, and onMirror(null)
   // just after (the clouds use it to be drawn from under the water).
-  renderReflection(renderer, scene, camera, onMirror = null) {
+  // calm: nothing is close to the water, so every other frame is enough (each bit of water still
+  // finds the right place in the older picture)
+  renderReflection(renderer, scene, camera, onMirror = null, calm = false) {
     camera.updateMatrixWorld();
-    const cam = camera.position;
+    const cam = camera.position, L = this.last, moved = L.pos.distanceTo(cam);
     if (cam.y < 0.3) return;
+    if (moved > 200) this.seen = 9;
+    if (!this.seen) return;
+    if (calm && ++L.n % 2 && moved < 15 && L.quat.angleTo(camera.quaternion) < 0.02 && Math.abs(L.fov - camera.fov) < 0.3) return;
+    L.n = 0;
+    L.fov = camera.fov;
+    L.pos.copy(cam);
+    L.quat.copy(camera.quaternion);
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     const w = Math.max(16, Math.round(size.x * this.reflScale)), h = Math.max(16, Math.round(size.y * this.reflScale));
     if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h);
