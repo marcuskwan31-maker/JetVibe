@@ -233,6 +233,7 @@ export class PlaneModel {
     this.parts = {};
     this.bodies = [];
     this.flames = [];
+    this.discs = [];
     this.lamps = {};
     const hold = (key, target) => {
       const g = kit.geos[key];
@@ -273,7 +274,7 @@ export class PlaneModel {
         d.position.copy(this.parts[n].base);
         d.position.z -= 0.05;
         d.userData.noTrack = true;
-        this.disc = d;
+        this.discs.push(d);
         this.group.add(d);
       }
     }
@@ -348,8 +349,8 @@ export class PlaneModel {
       }
     }
     s.spin += dt * s.rpm * 26;
-    if (this.disc) {
-      this.disc.visible = s.rpm > 0.2;
+    if (this.discs.length) {
+      for (const d of this.discs) d.visible = s.rpm > 0.2;
       discMat.uniforms.uA.value = Math.min(1, s.rpm * 1.6);
       discMat.uniforms.uT.value = s.t;
     }

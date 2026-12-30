@@ -2,7 +2,8 @@
 
 A 3D flying game in the browser. Fly real planes over the Halden Isles, a 65 km map with 16
 airports, fjords, a city, a volcano and a desert. Take contracts, race through gates, practise
-difficult landings, hit targets on the ranges, buy bigger planes, and fly with friends.
+difficult landings, put out forest fires, hit targets on the ranges, buy bigger planes, and fly with
+friends.
 
 Made with [Three.js](https://threejs.org) and [PeerJS](https://peerjs.com). Everything the game needs
 is in `public`; only flying together uses other services (PeerJS's free server and public STUN
@@ -16,6 +17,7 @@ servers, so the players' browsers can find each other).
 | F-16 Fighting Falcon | Fighter | yours from the start |
 | Spitfire Mk IX | Warbird | $30,000 |
 | Boeing 737-800 | Airliner | $90,000 |
+| Canadair CL-415 | Water bomber | $140,000 |
 | F-22 Raptor | Fighter | $320,000 |
 | Boeing 787-9 | Airliner | $340,000 |
 | Boeing 747-400 | Heavy transport | $560,000 |
@@ -34,6 +36,9 @@ Every plane has its own handling and paint schemes. The airline names on them ar
 - **Target practice**: the F-16, F-22 and B-2 carry practice bombs. Three challenges, plus
   contracts, at three ranges far away from the towns (red and white targets on the map). They only
   work on the practice targets, never near towns and airports.
+- **Firefighting**: touch the sea gently in the CL-415 to fill its tank, then fly low over the flames and
+  pour. Four challenges (the plane is lent), contracts, and in free flight with your own CL-415 there is
+  always a forest burning somewhere.
 - **Stunts**: low passes, rolls, loops, near misses, flying under the red bridge. The same trick over
   and over pays less each time.
 - **Discoveries**: find the landmarks, and land at every airport.
@@ -53,6 +58,7 @@ Progress is saved in your browser.
 | Free the mouse, or lock it again | `V` | |
 | Guide me to the nearest runway | `F` | landing button |
 | Drop a bomb / switch size | `Space` / `T` | the round button / the weapon's name |
+| Pour water (CL-415) | hold `Space` | hold the round button |
 | Look around, zoom | move the mouse, scroll | drag |
 | Map and waypoints | `Tab` | map button |
 | Landing gear by hand (normally automatic) | `L` | |
@@ -102,7 +108,7 @@ work, because the game uses JavaScript modules.) Vercel serves the same folder o
 | `fleet.js`, `flight.js` | the planes' numbers, and how they fly and roll |
 | `planes.js`, `liveries.js`, `cockpit.js` | the plane models, their paint, the four kinds of cockpit |
 | `missions.js`, `save.js` | contracts, races, landings, target challenges, stunts; what the game remembers |
-| `landing.js`, `weapons.js`, `tips.js` | the landing guide and help; bombs and targets; tips for the loading screens |
+| `landing.js`, `weapons.js`, `fires.js`, `tips.js` | the landing guide and help; bombs and targets; forest fires, smoke and water; tips for the loading screens |
 | `net.js`, `traffic.js` | flying together; parked planes and other air traffic |
 | `worlddata.js` | where every island, airport, town, road and landmark is |
 | `ground.js`, `groundpaint.js`, `groundworker.js`, `nearby.js`, `worldnoise.js` | the land, its colours and its trees |

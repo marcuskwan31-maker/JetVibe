@@ -8,6 +8,7 @@ import { surfaceAt, heightAt } from './ground.js';
 import { KTS } from './flight.js';
 import { SLOPE, aim } from './landing.js';
 import { RANGES } from './weapons.js';
+import { SITES } from './fires.js';
 
 export const airport = (id) => AIRPORTS.find((a) => a.id === id);
 const km = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) / 1000;
@@ -83,7 +84,8 @@ export function contracts(fromId, spec) {
     if (['fighter', 'warbird', 'supersonic'].includes(spec.cls)) kinds.push('fast', 'fast', 'patrol');
     if (spec.cls === 'bomber') kinds.push('patrol', 'cargo', 'fast');
     if (spec.arms) kinds.push('range');
-    const kind = i === 1 && spec.arms ? 'range' : i === 0 && kinds.includes('fast') ? 'fast' : pick(kinds);
+    if (spec.cls === 'fire') kinds.push('small', 'cargo', 'fire', 'fire');
+    const kind = i === 1 && spec.arms ? 'range' : i === 1 && spec.tank ? 'fire' : i === 0 && kinds.includes('fast') ? 'fast' : pick(kinds);
     const time = pick(['day', 'day', 'day', 'morning', 'golden', 'golden', 'night']);
     let pay = 120 * d * spec.pay + 950 * Math.pow(spec.pay, 0.75), what = '', rule = '', limit = 0;
     const n = Math.round(spec.pax * (0.62 + r() * 0.38));
@@ -100,15 +102,16 @@ export function contracts(fromId, spec) {
     }
     if (kind === 'patrol') (what = 'low-level photo run'), (rule = 'Fly over the marked place on the way'), (pay *= 1.25);
     if (time === 'night') pay *= 1.2;
-    const need = kind === 'range' ? 3 + Math.floor(r() * 3) : 0;
-    const via = kind === 'range' ? RANGES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[0] : kind === 'patrol' ? pick(LANDMARKS.filter((l) => km(l, from) + km(l, to) < d * 2.4 + 12)) || LANDMARKS[0] : null;
-    if (need) (what = need + ' practice targets'), (rule = 'Hit ' + need + ' targets on the way'), (pay += need * 420);
+    const need = kind === 'range' ? 3 + Math.floor(r() * 3) : kind === 'fire' ? 3 + Math.floor(r() * 4) : 0;
+    const via = kind === 'fire' ? SITES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[Math.floor(r() * 2)] : kind === 'range' ? RANGES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[0] : kind === 'patrol' ? pick(LANDMARKS.filter((l) => km(l, from) + km(l, to) < d * 2.4 + 12)) || LANDMARKS[0] : null;
+    if (kind === 'fire') (what = `a forest fire, ${need} hot spots`), (rule = 'Put out the fire on the way'), (pay += need * 900);
+    else if (need) (what = need + ' practice targets'), (rule = 'Hit ' + need + ' targets on the way'), (pay += need * 420);
     if (via) pay += 60 * (km(from, via) + km(via, to) - d) * spec.pay;
     out.push({ id: `${fromId}-${to.id}-${save.flights}-${i}`, from: fromId, to: to.id, km: d, kind, what, rule, limit, time, via, need, pay: Math.round(pay / 50) * 50 });
   }
   return out.sort((a, b) => a.pay - b.pay);
 }
-export const KINDS = { pax: 'Passengers', small: 'Charter', cargo: 'Freight', big: 'Oversize freight', vip: 'VIP', fast: 'Express', patrol: 'Recon', range: 'Target practice' };
+export const KINDS = { pax: 'Passengers', small: 'Charter', cargo: 'Freight', big: 'Oversize freight', vip: 'VIP', fast: 'Express', patrol: 'Recon', range: 'Target practice', fire: 'Firefighting' };
 export const fmtTime = (s, d = 0) => (s === Infinity || s == null ? '--:--' : `${Math.floor(s / 60)}:${(s % 60).toFixed(d).padStart(d ? 3 + d : 2, '0')}`);
 
 // ---------- races ----------
@@ -196,10 +199,12 @@ export class Contract {
   }
   begin(g) {
     this.start = ends(airport(this.from)).filter((e) => e.len >= g.spec.runway);
+    if (this.kind === 'fire') this.fires = g.fires.light(this.via, this.need);
   }
   lines(g) {
     const l = [];
     if (this.stage === 'takeoff') l.push(['Take off', `Full throttle, nose up at ${g.spec.rotate} kts`]);
+    else if (this.fires && !this.overflown) l.push(['Still burning', `${this.fires.left} of ${this.need}`], ['Water', `${Math.round(this.fires.water * 100)}%`, this.fires.water < 0.12 ? 'warn' : '']);
     else if (!this.overflown && this.need) l.push(['Targets hit', this.hits + ' / ' + this.need], ['At', this.via.name]);
     else if (!this.overflown) l.push(['Overfly', `${this.via.name}, below 600 m`]);
     else if (this.stage === 'fly') l.push(['Fly to', this.dest.name]);
@@ -209,6 +214,7 @@ export class Contract {
     return l;
   }
   get target() {
+    if (this.fires && !this.overflown) return this.fires.goal();
     if (!this.overflown) return { x: this.via.x, z: this.via.z, y: surfaceAt(this.via.x, this.via.z) + 60, label: this.via.name };
     return { x: this.dest.x, z: this.dest.z, y: this.dest.elev, label: this.dest.id, airport: this.dest };
   }
@@ -221,6 +227,13 @@ export class Contract {
       g.toast('Photos taken', `Now on to ${this.dest.name}`);
     }
     if (this.stage === 'landed' && f.onGround && f.speed < 28) this.complete(g);
+  }
+  doused(left, g) {
+    if (left) return g.toast('Fire out', `${left} still burning`);
+    this.overflown = true;
+    save.saved = (save.saved || 0) + 1;
+    g.toast(`${this.via.name} is safe`, `Now on to ${this.dest.name}`, 'find');
+    g.sound.chime(5);
   }
   hit(t, g) {
     this.hits++;
@@ -413,6 +426,55 @@ export class Strike {
     } else rows.push(['No medal this time', 0]);
     save.flights++;
     g.finish({ ok: k >= 0, title: k >= 0 ? names[k] + ' medal' : 'Range clear', sub: this.def.name, rows, total, medal: k, time: s, record, times: this.def.par, again: true });
+  }
+}
+
+// ---------- firefighting ----------  (the plane is lent to you)
+// site: where it burns (fires.js); n: burning spots; spread: a new one every so many seconds;
+// from, km, h: where you start; tank: how full; par: gold, silver, bronze in seconds
+export const FIRES = [
+  { id: 'smoke', name: 'First Smoke', plane: 'cl415', site: 'pine', n: 4, time: 'day', from: 200, km: 3.4, h: 230, tank: 1, stars: 1, pay: 4500, par: [140, 230, 400], about: 'A small fire close to the sea, and a full tank. Come in low and hold the button over the flames.' },
+  { id: 'woods', name: 'Westmoor Woods', plane: 'cl415', site: 'west', n: 8, time: 'golden', from: 250, km: 4, h: 260, tank: 0, stars: 2, pay: 8500, par: [320, 470, 760], about: 'The tank is empty and the sea is right in front of you. Touch the water, fill up, and save the woods.' },
+  { id: 'volcano', name: 'Under the Volcano', plane: 'cl415', site: 'ember', n: 7, spread: 70, time: 'morning', from: 290, km: 4.5, h: 280, tank: 0.5, stars: 3, pay: 13000, par: [350, 520, 850], about: 'Mount Ember has set the forest alight, and the fire is spreading.' },
+  { id: 'inferno', name: 'Fjord Inferno', plane: 'cl415', site: 'fjord', n: 10, spread: 60, time: 'night', from: 25, km: 5, h: 330, tank: 0, stars: 4, pay: 20000, par: [420, 640, 1000], about: 'Night, steep cliffs, and a whole hillside burning above the water.' },
+];
+export class FireFight {
+  constructor(def, fires) {
+    this.def = def;
+    this.type = 'fire';
+    this.title = def.name;
+    this.site = SITES.find((s) => s.id === def.site);
+    this.t = 0;
+    this.fires = fires.light(this.site, def.n, { spread: def.spread });
+    fires.water = def.tank;
+  }
+  lines() {
+    const k = this.def.par.findIndex((t) => this.t < t), F = this.fires;
+    return [['Time', fmtTime(this.t, 1)], ['Still burning', String(F.left)], ['Water', `${Math.round(F.water * 100)}%`, F.water < 0.12 ? 'warn' : ''], [['Gold', 'Silver', 'Bronze'][k] || 'No medal', k < 0 ? '' : fmtTime(this.def.par[k], 0), ['gold', 'silver', 'bronze'][k] || 'warn']];
+  }
+  get target() {
+    return this.fires.goal();
+  }
+  update(dt) {
+    this.t += dt;
+  }
+  event() {}
+  doused(left, g) {
+    if (left) return g.toast('Fire out', `${left} still burning`);
+    const s = this.t, k = this.def.par.findIndex((x) => s <= x), id = 'fire-' + this.def.id, had = save.medals[id] ?? 9, W = [1, 0.6, 0.35], names = ['Gold', 'Silver', 'Bronze'], rows = [];
+    const record = !save.best[id] || s < save.best[id];
+    if (record) save.best[id] = s;
+    let total = 0;
+    if (k >= 0) {
+      const first = Math.round((this.def.pay * Math.max(0, W[k] - (W[had] || 0))) / 50) * 50, rep = Math.round((this.def.pay * W[k] * 0.14) / 50) * 50;
+      if (first) rows.push([names[k] + ' medal', first]);
+      rows.push(['Fire service pay', rep]);
+      total = first + rep;
+      if (k < had) save.medals[id] = k;
+    } else rows.push(['Fire service pay', (total = 500)]);
+    save.flights++;
+    save.saved = (save.saved || 0) + 1;
+    g.finish({ ok: true, title: k >= 0 ? names[k] + ' medal' : 'The fire is out', sub: this.def.name, rows, total, medal: k, time: s, record, times: this.def.par, again: true });
   }
 }
 

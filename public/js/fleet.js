@@ -10,6 +10,7 @@
 //   runway       the shortest runway it may use (m)
 //   pay          what it earns per km and unit of work, compared to a small plane
 //   high         looks down on it more from behind (a flying wing is only a line from the back)
+//   hull, tank   a flying boat: how deep its belly is (m) and how much water it scoops up (t), see fires.js
 //   arms         practice bombs and how many it carries (weapons.js), only for the target ranges
 export const CLASSES = {
   light: { name: 'Light aircraft', short: 'Light' },
@@ -19,6 +20,7 @@ export const CLASSES = {
   heavy: { name: 'Heavy transport', short: 'Heavy' },
   supersonic: { name: 'Supersonic', short: 'Supersonic' },
   bomber: { name: 'Stealth bomber', short: 'Bomber' },
+  fire: { name: 'Water bomber', short: 'Firefighter' },
 };
 
 export const FLEET = [
@@ -45,6 +47,12 @@ export const FLEET = [
     about: 'The workhorse of the short hop. Opens up passenger contracts at nearly every airport on the islands.',
     facts: { 'Length': '39.5 m', 'Wingspan': '35.8 m', 'Real cruise': '453 kts', 'Seats': '189' },
     slow: 122, fast: 478, stall: 108, rotate: 130, approach: 140, turn: [0.5, 0.95, 0.2], ease: 3.2, push: 15, thrust: 5.2, runway: 1150, pax: 189, cargo: 20, pay: 4.2,
+  },
+  {
+    id: 'cl415', name: 'Canadair CL-415', nick: 'SuperScooper', maker: 'Canadair', year: 1994, cls: 'fire', price: 140000, cockpit: 'airliner', engine: 'turboprop', engines: 2,
+    about: 'A flying boat that fights forest fires. It touches the sea, scoops up six tonnes of water in seconds and drops it on the flames.',
+    facts: { 'Length': '19.8 m', 'Wingspan': '28.6 m', 'Real cruise': '180 kts', 'Water tank': '6.1 t' },
+    slow: 66, fast: 236, stall: 60, rotate: 76, approach: 86, turn: [0.85, 1.35, 0.32], ease: 5, push: 14, thrust: 4.6, runway: 700, grass: true, hull: 1.64, tank: 6.1, pax: 8, cargo: 3, pay: 3.4,
   },
   {
     id: 'f22', name: 'F-22 Raptor', nick: 'Raptor', maker: 'Lockheed Martin', year: 2005, cls: 'fighter', price: 320000, cockpit: 'fighter', engine: 'burner', engines: 2,
@@ -125,6 +133,11 @@ export const PAINTS = {
     { id: 'spirit', name: 'Spirit Grey', price: 0, main: '#3b4046', wing: '#3b4046', belly: '#3b4046', engine: '#3b4046', a: '#22262b', b: '#5d646c', title: 'HV', look: 'none' },
     { id: 'night', name: 'Midnight', price: 30000, main: '#17191d', wing: '#17191d', belly: '#17191d', engine: '#17191d', a: '#22262b', b: '#c8a25a', title: 'HV', look: 'none' },
     { id: 'arctic', name: 'Arctic Test', price: 45000, main: '#c9d0d4', wing: '#c9d0d4', belly: '#a9b2b8', engine: '#c9d0d4', camo: '#8d9aa4', scale: 0.09, hard: 1, a: '#4b5259', b: '#6fd0ff', title: 'HV', look: 'none' },
+  ],
+  cl415: [
+    { id: 'super', name: 'Fire Service', price: 0, main: '#f0b310', wing: '#f0b310', belly: '#e3a60c', engine: '#f0b310', a: '#c4201b', b: '#20262c', title: 'HALDEN FIRE', look: 'scoop' },
+    { id: 'coast', name: 'Coast Rescue', price: 9000, main: '#eceeee', wing: '#eceeee', belly: '#d9dcde', engine: '#d4481e', a: '#d4481e', b: '#1d3557', title: 'COAST RESCUE', look: 'scoop' },
+    { id: 'deep', name: 'Deep Blue', price: 14000, main: '#17456e', wing: '#17456e', belly: '#c9d0d4', engine: '#17456e', a: '#f0b310', b: '#eceeee', title: 'WATER BOMBER', look: 'scoop' },
   ],
   light: [
     { id: 'blue', name: 'Club Blue', price: 0, main: '#e9ecee', wing: '#e4e7e9', belly: '#d8dcdf', engine: '#e9ecee', a: '#1c4f8c', b: '#3c8fd0', title: 'HV-172', look: 'club' },
