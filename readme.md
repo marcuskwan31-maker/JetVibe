@@ -39,11 +39,15 @@ Every plane has its own handling and paint schemes. The airline names on them ar
 - **Firefighting**: touch the sea gently in the CL-415 to fill its tank, then fly low over the flames and
   pour. Four challenges (the plane is lent), contracts, and in free flight with your own CL-415 there is
   always a forest burning somewhere.
+- **Daily challenge**: a new one every day, the same for everyone. Any medal wins the prize, and each day in
+  a row makes it bigger.
+- **Badges**: 26 of them in the logbook, each with prize money.
 - **Stunts**: low passes, rolls, loops, near misses, flying under the red bridge. The same trick over
   and over pays less each time.
 - **Discoveries**: find the landmarks, and land at every airport.
 
-Progress is saved in your browser.
+In ring races your best run flies along as a see-through ghost plane (it can be turned off in the
+settings). Progress is saved in your browser.
 
 ## Controls
 
@@ -107,7 +111,8 @@ work, because the game uses JavaScript modules.) Vercel serves the same folder o
 | `ui.js`, `hud.js`, `map.js` | menus, flight instruments, maps |
 | `fleet.js`, `flight.js` | the planes' numbers, and how they fly and roll |
 | `planes.js`, `liveries.js`, `cockpit.js` | the plane models, their paint, the four kinds of cockpit |
-| `missions.js`, `save.js` | contracts, races, landings, target challenges, stunts; what the game remembers |
+| `missions.js`, `save.js` | contracts, races, landings, target and fire challenges, stunts; what the game remembers |
+| `logbook.js`, `ghost.js` | badges and the challenge of the day; your best run in a race, recorded and shown again |
 | `landing.js`, `weapons.js`, `fires.js`, `tips.js` | the landing guide and help; bombs and targets; forest fires, smoke and water; tips for the loading screens |
 | `net.js`, `traffic.js` | flying together; parked planes and other air traffic |
 | `worlddata.js` | where every island, airport, town, road and landmark is |

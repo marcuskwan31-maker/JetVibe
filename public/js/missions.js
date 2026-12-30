@@ -276,11 +276,14 @@ export class Race {
     this.t = 0;
     this.running = false;
     this.missed = 0;
+    this.splits = []; // (the time at each gate)
+    this.ghost = null; // (your best run: ghost.js)
+    this.gap = null;
     this.prev = new THREE.Vector3();
   }
   lines() {
     const left = this.times.find((t) => this.t < t), k = this.times.indexOf(left);
-    return [['Time', fmtTime(this.t, 1)], ['Gate', `${this.i} / ${this.gates.length}`], [['Gold', 'Silver', 'Bronze'][k] || 'No medal', left ? fmtTime(left, 1) : '', ['gold', 'silver', 'bronze'][k] || 'warn'], ...(this.missed ? [['Missed', `${this.missed} (+${this.missed * 4} s)`, 'warn']] : [])];
+    return [['Time', fmtTime(this.t, 1)], ['Gate', `${this.i} / ${this.gates.length}`], [['Gold', 'Silver', 'Bronze'][k] || 'No medal', left ? fmtTime(left, 1) : '', ['gold', 'silver', 'bronze'][k] || 'warn'], ...(this.ghost ? [['Your best', this.gap === null ? fmtTime(this.ghost.t, 1) : `${Math.abs(this.gap).toFixed(1)} s ${this.gap <= 0 ? 'ahead' : 'behind'}`, this.gap === null ? '' : this.gap <= 0 ? 'ahead' : 'warn']] : []), ...(this.missed ? [['Missed', `${this.missed} (+${this.missed * 4} s)`, 'warn']] : [])];
   }
   get target() {
     const g = this.gates[Math.min(this.i, this.gates.length - 1)];
@@ -304,6 +307,8 @@ export class Race {
     if (!this.running) this.running = true;
     if (!hit) this.missed++, (this.t += 4), g.toast('Missed a gate', '+4 seconds');
     else g.sound.chime(this.i);
+    this.splits.push(this.t);
+    if (this.ghost && this.i) this.gap = this.t - this.ghost.s[this.i];
     this.i++;
     if (this.i >= this.gates.length) this.complete(g);
   }
@@ -312,6 +317,7 @@ export class Race {
     const t = this.t, k = this.times.findIndex((x) => t <= x), id = 'race-' + this.def.id, had = save.medals[id] ?? 9;
     const best = save.best[id + '-' + g.spec.id], record = !best || t < best;
     if (record) save.best[id + '-' + g.spec.id] = t;
+    g.ghost.done(this);
     const worth = [1, 0.6, 0.35][k] || 0, before = [1, 0.6, 0.35][had] || 0;
     const rows = [], names = ['Gold', 'Silver', 'Bronze'];
     let total = 0;
@@ -339,12 +345,16 @@ export class LandingTest {
   // which runway end: the one with the clearest way in
   end(spec) {
     const list = ends(this.a).filter((e) => e.len >= Math.min(spec.runway, this.a.len));
-    const rough = (e) => {
-      let m = 0;
-      for (let d = 200; d < this.def.km * 1000 + 800; d += 200) m = Math.max(m, surfaceAt(e.x - e.dx * d, e.z - e.dz * d) - (this.a.elev + d * 0.0524));
-      return m;
-    };
-    return list.sort((p, q) => rough(p) - rough(q))[0];
+    return list.sort((p, q) => this.rough(p) - this.rough(q))[0];
+  }
+  // how far the ground sticks out into the way down
+  rough(e) {
+    let m = 0;
+    for (let d = 200; d < this.def.km * 1000 + 800; d += 200) m = Math.max(m, surfaceAt(e.x - e.dx * d, e.z - e.dz * d) - (this.a.elev + d * 0.0524));
+    return m;
+  }
+  clear(spec) {
+    return this.rough(this.end(spec)) <= 0;
   }
   lines(g) {
     const f = g.flight;
@@ -504,6 +514,7 @@ export class Stunts {
     if (once) {
       this.mult = Math.min(5, this.mult + 0.5);
       this.names[name] = (this.names[name] || 0) + 1;
+      (save.tricks ||= {})[name] = (save.tricks[name] || 0) + 1;
       g.sound.tick();
     }
     this.last = name;

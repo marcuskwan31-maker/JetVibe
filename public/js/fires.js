@@ -30,6 +30,19 @@ export const SITES = [
 const MAX = 20, SMOKES = 13, FLAMES = 9;
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 
+// soft blotches (random heights on a 32 x 32 grid, blended), made once: working them out for every
+// dot of every puff of smoke is slow
+function blotches(cells = 32, size = 256) {
+  const h = Float32Array.from({ length: cells * cells }, () => Math.random()), d = new Uint8Array(size * size), at = (x, y) => h[(y % cells) * cells + (x % cells)], ease = (t) => t * t * (3 - 2 * t);
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const x = (i * cells) / size, y = (j * cells) / size, X = Math.floor(x), Y = Math.floor(y), u = ease(x - X), w = ease(y - Y);
+    d[j * size + i] = 255 * ((at(X, Y) * (1 - u) + at(X + 1, Y) * u) * (1 - w) + (at(X, Y + 1) * (1 - u) + at(X + 1, Y + 1) * u) * w);
+  }
+  const t = new THREE.DataTexture(d, size, size, THREE.RedFormat);
+  Object.assign(t, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true });
+  return t;
+}
+
 export class Fires {
   constructor(scene, { sound, puffs }) {
     Object.assign(this, { sound, puffs });
@@ -65,7 +78,7 @@ export class Fires {
     g.setAttribute('aHeat', this.heat);
     g.setAttribute('aKind', new THREE.InstancedBufferAttribute(kind, 2));
     g.instanceCount = n;
-    this.u = { uT: { value: 0 }, uSun: { value: new THREE.Vector3(1, 1, 1) }, uNight: { value: 0 }, tDepth: { value: null }, uProj: { value: new THREE.Vector2() }, uHaze: { value: light.horizon } };
+    this.u = { uT: { value: 0 }, uSun: { value: new THREE.Vector3(1, 1, 1) }, uNight: { value: 0 }, tDepth: { value: null }, uProj: { value: new THREE.Vector2() }, uHaze: { value: light.horizon }, tBlot: { value: blotches() } };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, depthTest: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: this.u,
       vertexShader: /* glsl */ `
@@ -102,9 +115,8 @@ export class Fires {
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
-        varying vec2 vU; varying vec4 vD; varying vec3 vF; uniform vec3 uSun, uHaze; uniform sampler2D tDepth; uniform vec2 uProj;
-        float h( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5 ); }
-        float n( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h( i ), h( i + vec2( 1, 0 ) ), f.x ), mix( h( i + vec2( 0, 1 ) ), h( i + vec2( 1, 1 ) ), f.x ), f.y ); }
+        varying vec2 vU; varying vec4 vD; varying vec3 vF; uniform vec3 uSun, uHaze; uniform sampler2D tDepth, tBlot; uniform vec2 uProj;
+        float n( vec2 p ) { return texture2D( tBlot, p / 32.0 ).r; }
         void main() {
           float r = length( vU ); if ( r > 1.0 ) discard;
           // what's in front of it hides it, softly

@@ -31,6 +31,8 @@ import { keepOffline } from './install.js';
 import { picture } from './picture.js';
 import { Weapons, RANGES, ARMS } from './weapons.js';
 import { Fires } from './fires.js';
+import { Ghost } from './ghost.js';
+import { newBadges, winDaily, newDay, daily } from './logbook.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -55,7 +57,7 @@ scene.add(sun, sun.target);
 const clouds = new CloudSystem(), sky = makeSky(), atmo = new Atmosphere(renderer), film = new Film(renderer), sea = new Sea(scene, renderer);
 scene.add(sky);
 const recorder = new Recorder(), sound = new Sound(), hud = new Hud($('hudc')), puffs = new Puffs(scene), markers = new Markers(scene), stunts = new Stunts(), landing = new Landing(isTouch);
-let weapons, fires;
+let weapons, fires, ghost;
 const shadow = new PlaneShadow(renderer, scene, isTouch ? 256 : 512);
 const tips = [new Ribbon(scene, 70), new Ribbon(scene, 70)], trails = [new Ribbon(scene, 90), new Ribbon(scene, 90)];
 let ground, nearby, scenery, bridge, parked, traffic, others, cockpit;
@@ -188,9 +190,9 @@ let mission = null, restart = null, crashT = 0, waypoint = null, hintT = 0, mapO
 const crashAt = V(), crashView = V();
 const game = {
   flight, camera, sound, spec, model, quality, fps: 0,
-  get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
+  get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get ghost() { return ghost; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
   top: (x, z) => scenery.solids.top(x, z),
-  toast, hint, finish, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, toMenu, showPlane, previewTime, resume, again: () => restart && restart(), roomLeft,
+  toast, hint, finish, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startDaily, toMenu, showPlane, previewTime, resume, again: () => restart && restart(), roomLeft,
   card: () => ({ name: save.settings.name || 'Pilot', plane: save.plane, paint: paintFor(save.plane).id }),
   cardChanged() {
     if (!canUse(byId[save.plane], airport(save.home))) save.home = 'HLD'; // (too big for the runway here)
@@ -287,6 +289,7 @@ async function begin(setup) {
     landing.reset();
     weapons.reset();
     fires.reset();
+    ghost.clear();
     offered = false;
     $('toasts').innerHTML = '';
     await setup();
@@ -359,12 +362,13 @@ function startContract(o) {
     startHint();
   });
 }
-function startRace(def) {
-  restart = () => startRace(def);
+function startRace(def, plane = save.plane, time = save.settings.time) {
+  restart = () => startRace(def, plane, time);
   return begin(async () => {
-    worldTime(save.settings.time);
-    await usePlane(save.plane);
+    worldTime(time);
+    await usePlane(plane);
     mission = new Race(def, spec, game.top);
+    ghost.start(mission, model.kit, save.settings.ghost);
     const g = mission.gates[0], v = Math.min(spec.fast * 0.7, def.top * 0.85), back = v * KTS * 5 + 250;
     const x = g.x - Math.sin(g.hdg) * back, z = g.z + Math.cos(g.hdg) * back;
     let y = g.y;
@@ -409,9 +413,32 @@ function startFire(def) {
     hint(def.tank ? (isTouch ? 'Fly low over the fire and hold the round button' : 'Fly low over the fire and hold Space to drop water') : 'Fly down to the sea and touch the water gently to fill the tank', 7, 'Lower is better: from high up most of the water blows away');
   });
 }
+// the challenge of the day (logbook.js)
+async function startDaily(d = daily()) {
+  if (busy) return;
+  newDay();
+  await { race: () => startRace(d.def, d.plane, d.time), landing: () => startLanding(d.def), strike: () => startStrike(d.def), fire: () => startFire(d.def) }[d.kind]();
+  if (mission) mission.daily = d;
+  restart = () => startDaily(d);
+}
+// new badges: on the bill at the end of a mission (r), or as a message while you fly
+function badges(r) {
+  const list = newBadges(), sum = list.reduce((s, b) => s + b.pay, 0);
+  if (!list.length) return;
+  if (r) return r.rows.push(...(list.length > 3 ? [[`${list.length} new badges`, sum]] : list.map((b) => ['Badge: ' + b.name, b.pay]))), void (r.total += sum);
+  earn(sum);
+  toast(list.length > 1 ? `${list.length} new badges` : `Badge: ${list[0].name}`, `${list.length > 1 ? list.slice(0, 3).map((b) => b.name).join(', ') + (list.length > 3 ? ' and more' : '') : list[0].about}   +${money(sum)}`, 'pay');
+  sound.chime(6);
+}
 // finished: r is what ui.result shows
 function finish(r) {
   if (mission) mission.over = true;
+  if (mission && mission.daily) {
+    r.daily = true;
+    const n = r.medal >= 0 && winDaily(mission.daily);
+    if (n) r.rows.push(['Daily challenge', n]), (r.total += n);
+  }
+  if (r.rows) badges(r);
   if (r.total) earn(r.total);
   store(true);
   r.ok ? sound.win() : sound.lose();
@@ -436,6 +463,7 @@ async function toMenu(screen = 'home') {
     mission = null;
     crashT = 0;
     fires.reset();
+    ghost.clear();
     markers.hide();
     clearTrails();
     if (!canUse(byId[save.plane], airport(save.home))) save.home = 'HLD';
@@ -948,7 +976,7 @@ function collisions(dt) {
 }
 
 // ---------- every frame ----------
-let warning = '', called = 9, alarmT = 0, sendT = 0, gearWas = 1;
+let badgeT = 4, warning = '', called = 9, alarmT = 0, sendT = 0, gearWas = 1;
 const CALLS = [500, 200, 100, 50, 40, 30, 20, 10];
 function callouts(agl) {
   // heights read out on the way down to a runway
@@ -1023,6 +1051,7 @@ function fly1(dt) {
   if (hit) return crash(hit);
   if (mission && !mission.over) mission.update(dt, game);
   if (!mission) fires.patrol(dt, game);
+  if ((badgeT -= dt) < 0) (badgeT = 1.5), (!mission || !mission.over) && badges();
   if (!mission || mission.type === 'contract') stunts.update(dt, game);
   if (!mission || mission.type === 'contract') discover(game);
 
@@ -1064,6 +1093,7 @@ function update(dt, newFrame = true) {
   place();
   const f = flight, on = crashT <= 0;
   model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, night: light.night, dist: camera.position.distanceTo(f.pos), bay: weapons.open > 0 ? 1 : 0 });
+  if (state === 'flying') ghost.update(d, on && mission && mission.type === 'race' && !mission.over ? mission : null, f, model.group.quaternion);
   if (state !== 'menu' || d) updateCamera(frozen ? 0 : dt);
   const inside = view === 2 && state !== 'menu' && on;
   weapons.update(d, game, playing && on);
@@ -1156,7 +1186,7 @@ function overlays(dt) {
     flight, spec, camera, target: (save.settings.guide && landing.mark) || (atRange() ? null : target()), advice: save.settings.guide ? landing.advice : null, view: hidden || crashT > 0 || mapOpen ? 'clean' : ['chase', 'chase', 'cockpit', 'chase', 'free'][view], agl: flight.height, stunts, warning,
     arms: fires.has ? { aim: fires.aim && Math.hypot(fires.aim.p.x - (target()?.x ?? 1e9), fires.aim.p.z - (target()?.z ?? 0)) < 2500 ? fires.aim : null, near: fires.near, below: 'Water lands below' } : weapons.now && { aim: weapons.aim, near: weapons.near9 || [], kind: weapons.now.kind },
     glassCockpit: spec.cockpit === 'airliner',
-    names: others.list().filter((o) => o.model && o.model.group.visible).map((o) => ({ pos: o.pos, name: o.name, color: o.color, info: o.d > 950 ? `${(o.d / 1000).toFixed(1)} km` : `${Math.round(o.d)} m` })),
+    names: [...(ghost.shown && mission && !mission.over ? [{ pos: ghost.pos, name: 'Your best', color: '#8fe3ee', info: '' }] : []), ...others.list().filter((o) => o.model && o.model.group.visible).map((o) => ({ pos: o.pos, name: o.name, color: o.color, info: o.d > 950 ? `${(o.d / 1000).toFixed(1)} km` : `${Math.round(o.d)} m` }))],
   });
   if ((tick -= dt) > 0) return;
   tick = 0.1;
@@ -1263,6 +1293,7 @@ async function load() {
   scene.add(bridge.group);
   weapons = new Weapons(scene, { sound, puffs, film });
   fires = new Fires(scene, { sound, puffs });
+  ghost = new Ghost(scene);
   sea.setGround(softHeightTexture());
   parked = new Parked(scene, scenery);
   parked.max = isTouch ? 3 : 6;

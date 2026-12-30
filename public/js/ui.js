@@ -8,6 +8,7 @@ import { contracts, KINDS, RACES, LANDINGS, STRIKES, FIRES, airport, canUse, bui
 import { BigMap } from './map.js';
 import { RANGES, ARMS } from './weapons.js';
 import { SITES } from './fires.js';
+import { BADGES, hasBadge, badgeCount, medals, MEDALS_ALL, places, airports, daily, daysInRow, doneToday, prizeNow } from './logbook.js';
 import { COLORS } from './net.js';
 import { canInstall, installName, installHelp, install, onInstall } from './install.js';
 
@@ -73,8 +74,10 @@ export class UI {
       <nav>
         <button class="fly" data-go="free">Fly</button>
         <button data-go="contracts">Contracts <span>${esc(airport(save.home).name)}</span></button>
-        <button data-go="challenges">Challenges <span>${Object.keys(save.medals).filter((k) => k !== 'strike-drones').length} of ${RACES.length + LANDINGS.length + STRIKES.length + FIRES.length} medals</span></button>
+        <button data-go="challenges">Challenges <span>${medals()} of ${MEDALS_ALL} medals</span></button>
+        <button data-go="today">Daily challenge <span>${doneToday() ? 'Done. A new one tomorrow' : esc(daily().title)}</span></button>
         <button data-go="hangar">Hangar <span>${save.owned.length} of ${FLEET.length} planes</span></button>
+        <button data-go="logbook">Logbook <span>${badgeCount()} of ${BADGES.length} badges</span></button>
         <button data-go="room">Fly together ${net.active ? `<span>Room ${esc(net.code)}, ${net.players.length} pilots</span>` : ''}</button>
         <button data-go="settings">Settings</button>
         <button data-do="install" ${canInstall() ? '' : 'hidden'}>${installName} <span>Play without internet</span></button>
@@ -145,6 +148,28 @@ export class UI {
     return this.sheet('Challenges', `<div class="tabs"><button data-tab="races" class="${races ? 'on' : ''}">Ring races</button><button data-tab="landings" class="${this.tab === 'landings' ? 'on' : ''}">Landings</button><button data-tab="strikes" class="${shoot ? 'on' : ''}">Target practice</button><button data-tab="fires" class="${burn ? 'on' : ''}">Firefighting</button></div>${extra}${rows}`, `${races ? '<button class="btn quiet" data-go="hangar">Change plane</button>' : ''}<button class="btn main big" data-do="go">Start</button>`, '<div class="side"><canvas></canvas></div>');
   }
 
+  // ---------- the challenge of the day ----------
+  today() {
+    const d = daily(), n = daysInRow(), done = doneToday(), spec = byId[d.plane];
+    const race = d.kind === 'race' && buildRace(d.def, this.game.top), par = race ? raceTimes(d.def, race.len, spec) : d.def.par, r = d.kind === 'strike' ? RANGES.find((q) => q.id === d.def.range) : d.kind === 'fire' && SITES.find((q) => q.id === d.def.site);
+    this.after = () => this.map(null, race ? { gates: race.gates } : r ? { waypoint: { x: r.x, z: r.z } } : { sel: d.def.at });
+    const goal = par ? `<b class="gold">${fmtTime(par[0])}</b> <b class="silver">${fmtTime(par[1])}</b> <b class="bronze">${fmtTime(par[2])}</b>` : '<b class="gold">90</b> <b class="silver">75</b> <b class="bronze">55</b> points';
+    return this.sheet('Daily challenge', `<img class="day-plane" src="planes/${d.plane}.webp" alt=""><h3 class="day-title">${esc(d.title)}</h3><p class="lead">${esc(d.about)} The plane is lent to you.</p>
+      <dl class="facts day"><dt>Kind</dt><dd>${d.kindName}</dd><dt>Plane</dt><dd>${esc(spec.name)}</dd><dt>Time of day</dt><dd>${TIMES[d.time].name}</dd>${d.def.wind ? `<dt>Crosswind</dt><dd>${Math.round(d.def.wind * 1.94)} kts</dd>` : ''}<dt>Medals</dt><dd>${goal}</dd><dt>Prize for any medal</dt><dd><b class="warn">${done ? 'Won today' : money(prizeNow(d))}</b></dd></dl>
+      <span class="cap">Days in a row</span><div class="days">${[1, 2, 3, 4, 5, 6, 7].map((i) => `<i class="${i <= n ? 'on' : ''}">${i}</i>`).join('')}</div><p class="lead">${done ? 'You did it. Come back tomorrow for a new one.' : n ? 'Win today to keep going.' : 'Everyone gets the same challenge, and a new one comes every day.'} Each day in a row adds $2,000 to the prize.</p>`, `<button class="btn main big" data-do="go">${done ? 'Fly it again' : 'Start'}</button>`, '<div class="side"><canvas></canvas></div>');
+  }
+
+  // ---------- logbook ----------
+  logbook() {
+    const num = (n) => Math.round(n).toLocaleString('en-US');
+    const facts = [['Landings', num(save.landings)], ['Best landing', save.bestLanding ? save.bestLanding + ' points' : 'none yet'], ['Contracts', num(save.contracts)], ['Distance flown', num(save.km) + ' km'], ['Top speed', num(save.topSpeed) + ' kts'], ['Medals', `${medals()} of ${MEDALS_ALL} (${medals(0)} gold)`], ['Landmarks', `${places()} of ${LANDMARKS.length}`], ['Airports visited', `${airports()} of ${AIRPORTS.length}`], ['Practice targets hit', num(save.hits || 0)], ['Forest fires put out', num(save.saved || 0)], ['Earned so far', money(save.earned)], ['Crashes', num(save.crashes)]];
+    const rows = [...BADGES].sort((a, b) => hasBadge(b) - hasBadge(a)).map((b) => {
+      const has = hasBadge(b), now = Math.min(b.goal, b.now());
+      return `<div class="row badge ${has ? 'has' : ''}"><div class="t"><span>${medal(has ? 0 : 9)}${esc(b.name)}</span><em>${has ? '' : money(b.pay)}</em></div><div class="s">${esc(b.about)}</div>${has || b.goal === 1 ? '' : `<div class="bar"><i style="width:${Math.round((now / b.goal) * 100)}%"></i></div><div class="m"><span>${num(now)} of ${num(b.goal)}</span></div>`}</div>`;
+    }).join('');
+    return this.sheet('Logbook', `<dl class="facts book">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><span class="cap">Badges, ${badgeCount()} of ${BADGES.length}</span>${rows}`);
+  }
+
   // ---------- hangar ----------
   hangar() {
     const show = (this.look ||= save.plane), p = byId[show], owned = save.owned.includes(show), inUse = save.plane === show;
@@ -196,7 +221,7 @@ export class UI {
     const range = (id, name) => `<div class="field"><label for="${id}">${name}</label><input type="range" id="${id}" data-set="${id}" min="0" max="1" step="0.05" value="${s[id]}"></div>`;
     return this.sheet('Settings', `<div class="field"><span>Graphics</span><div class="seg">${[1, 2, 3, 4, 5, 6].map((i) => `<button data-q="${i}" class="${i === q ? 'on' : ''}">${i}</button>`).join('')}</div><small>Lower is faster. ${this.game.fps ? `Now running at ${this.game.fps} pictures a second.` : ''}</small></div>
       ${range('volume', 'Sound')}${range('music', 'Music')}${sw('voice', 'Spoken heights and warnings')}
-      ${sw('invert', 'Flight-sim controls', 'S or stick back = nose up')}${sw('guide', 'Landing guide', 'Blue frames down to the runway, and what to do next')}${sw('assist', 'Landing help', 'Eases you onto the runway and softens the touchdown')}
+      ${sw('invert', 'Flight-sim controls', 'S or stick back = nose up')}${sw('ghost', 'Ghost plane', 'In ring races your best run flies along')}${sw('guide', 'Landing guide', 'Blue frames down to the runway, and what to do next')}${sw('assist', 'Landing help', 'Eases you onto the runway and softens the touchdown')}
       <span class="cap">Keys</span><div class="keyhelp"><span><kbd>W</kbd> <kbd>S</kbd></span><span>Nose up, down (or arrow keys)</span><span><kbd>A</kbd> <kbd>D</kbd></span><span>Roll left, right. Steer on the ground</span><span><kbd>Q</kbd> <kbd>E</kbd></span><span>Rudder</span><span><kbd>Shift</kbd> <kbd>Ctrl</kbd></span><span>More, less throttle. Closed throttle = brakes on the ground</span><span><kbd>Space</kbd> <kbd>T</kbd></span><span>Drop a bomb, switch size (F-16, F-22 and B-2, at the target ranges). Hold it to drop water (CL-415)</span><span><kbd>F</kbd></span><span>Guide me to the nearest runway</span><span><kbd>V</kbd></span><span>Free the mouse, or lock it again</span><span><kbd>C</kbd> <kbd>B</kbd></span><span>Next camera, cockpit. Move the mouse to look around</span><span><kbd>L</kbd></span><span>Landing gear by hand (it's automatic otherwise)</span><span><kbd>Tab</kbd></span><span>Map</span><span><kbd>H</kbd></span><span>Hide the instruments for screenshots</span><span><kbd>G</kbd> <kbd>M</kbd></span><span>Graphics quality, sound</span><span><kbd>R</kbd></span><span>Record a video</span><span><kbd>Esc</kbd></span><span>Pause</span></div>
       <span class="cap">Progress</span><p class="lead">${save.landings} landings, ${save.contracts} contracts, ${Math.round(save.km).toLocaleString('en-US')} km flown, ${save.found.filter((f) => !f.startsWith('ap-')).length} of ${LANDMARKS.length} landmarks found.</p><button class="btn quiet" data-do="reset">${this.sure ? 'Press again to erase everything' : 'Start over'}</button>`, '', '', this.setFrom);
   }
@@ -216,7 +241,7 @@ export class UI {
     return `<div class="dim"></div><div class="dialog">${r.medal >= 0 ? `<div class="big-medal ${MEDALS[r.medal]}"></div>` : ''}<h2>${esc(r.title)}</h2><p class="sub">${esc(r.sub)}${r.record ? '. New record!' : ''}</p>
       ${stats.length ? `<div class="bill soft">${stats.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
       ${r.rows ? `<div class="bill">${r.rows.map(([k, n], i) => `<div style="animation-delay:${0.15 + i * 0.12}s"><span>${esc(k)}</span>${neg(n)}</div>`).join('')}<div class="sum" style="animation-delay:${0.2 + r.rows.length * 0.12}s"><span>Total</span><b>${money(Math.max(0, r.total))}</b></div></div>` : ''}
-      <div class="stack">${r.again ? '<button class="btn main big" data-do="again">Try again</button><button class="btn" data-go="challenges">More challenges</button>' : r.crash ? '<button class="btn main big" data-do="again">Try again</button>' : '<button class="btn main big" data-go="contracts">Next contract</button><button class="btn" data-do="stay">Keep flying</button>'}<button class="btn quiet" data-do="quit">Main menu</button></div></div>`;
+      <div class="stack">${r.again ? `<button class="btn main big" data-do="again">Try again</button><button class="btn" data-go="${r.daily ? 'today' : 'challenges'}">${r.daily ? 'Daily challenge' : 'More challenges'}</button>` : r.crash ? '<button class="btn main big" data-do="again">Try again</button>' : '<button class="btn main big" data-go="contracts">Next contract</button><button class="btn" data-do="stay">Keep flying</button>'}<button class="btn quiet" data-do="quit">Main menu</button></div></div>`;
   }
 
   // ---------- clicks ----------
@@ -228,7 +253,7 @@ export class UI {
     g.sound.click();
     if (d.go) {
       if (d.go === 'pause') return this.show('pause');
-      if (g.state !== 'menu' && ['contracts', 'challenges', 'home', 'hangar', 'free'].includes(d.go)) return g.toMenu(d.go);
+      if (g.state !== 'menu' && ['contracts', 'challenges', 'home', 'hangar', 'free', 'today'].includes(d.go)) return g.toMenu(d.go);
       if (d.go === 'hangar') (this.look = save.plane), (this.tryPaint = null);
       if (d.go !== this.screen) this.pick = 0;
       this.sure = false;
@@ -250,6 +275,7 @@ export class UI {
     }
     const act = {
       go: () => {
+        if (this.screen === 'today') return g.startDaily();
         if (this.screen === 'free') return g.startFree(s.from, s.time, s.start);
         if (this.screen === 'contracts') return g.startContract(this.offers[this.pick]);
         if (this.screen === 'challenges') return this.tab === 'races' ? g.startRace(RACES[this.pick]) : this.tab === 'strikes' ? g.startStrike(STRIKES[this.pick]) : this.tab === 'fires' ? g.startFire(FIRES[this.pick]) : g.startLanding(LANDINGS[this.pick]);

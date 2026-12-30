@@ -1,9 +1,10 @@
 // What the game remembers between visits (in this browser): money, planes, records, settings.
 const KEY = 'jetvibe_save_v2';
+export const GHOSTS = 'jetvibe_ghosts'; // (the best race runs, see ghost.js)
 const FRESH = () => ({
   v: 2, money: 4000, earned: 0, plane: 'f16', owned: ['f16', 'c172'], paint: {}, paints: [], home: 'HLD',
   flights: 0, landings: 0, best: {}, medals: {}, found: [], km: 0, crashes: 0, bestLanding: 0, contracts: 0, topSpeed: 0, seen: {}, day: '',
-  settings: { quality: 0, invert: false, volume: 0.8, music: 0.5, voice: true, guide: true, assist: true, time: 'day', camera: 0, name: '' },
+  settings: { quality: 0, invert: false, volume: 0.8, music: 0.5, voice: true, guide: true, assist: true, ghost: true, time: 'day', camera: 0, name: '' },
 });
 
 export const save = load();
@@ -68,5 +69,8 @@ export function resetSave() {
   const keep = save.settings;
   for (const k in save) delete save[k];
   Object.assign(save, FRESH(), { settings: keep });
+  try {
+    localStorage.removeItem(GHOSTS);
+  } catch (e) {}
   store(true);
 }

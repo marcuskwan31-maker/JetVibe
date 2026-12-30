@@ -1,0 +1,127 @@
+// The logbook: badges for what you've done, and a new challenge every day (the same for everyone).
+import { AIRPORTS, LANDMARKS } from './worlddata.js';
+import { FLEET, byId } from './fleet.js';
+import { save, store } from './save.js';
+import { RACES, LANDINGS, STRIKES, FIRES, airport, canUse, LandingTest } from './missions.js';
+import { SITES } from './fires.js';
+import { TIMES } from './atmosphere.js';
+
+// ---------- badges ----------
+export const places = () => save.found.filter((f) => !f.startsWith('ap-')).length;
+export const airports = () => AIRPORTS.filter((a) => save.found.includes('ap-' + a.id)).length;
+export const MEDALS_ALL = RACES.length + LANDINGS.length + STRIKES.length + FIRES.length;
+const KNOWN = new Set([...RACES.map((d) => 'race-' + d.id), ...LANDINGS.map((d) => 'land-' + d.id), ...STRIKES.map((d) => 'strike-' + d.id), ...FIRES.map((d) => 'fire-' + d.id)]);
+// how many medals (best: only this kind; 0 is gold)
+export const medals = (best) => Object.entries(save.medals).filter(([k, v]) => KNOWN.has(k) && (best === undefined || v === best)).length;
+const trick = (name) => (save.tricks || {})[name] || 0;
+// [id, name, what to do, prize, how far you are, how far you have to get]
+export const BADGES = [
+  ['wheels', 'Wheels Down', 'Land a plane', 1000, () => save.landings, 1],
+  ['regular', 'Regular', 'Land 25 times', 3000, () => save.landings, 25],
+  ['captain', 'Old Hand', 'Land 100 times', 10000, () => save.landings, 100],
+  ['feather', 'Feather Touch', 'Get 95 points for a landing', 5000, () => save.bestLanding, 95],
+  ['courier', 'Courier', 'Finish 5 contracts', 3000, () => save.contracts, 5],
+  ['hauler', 'On Schedule', 'Finish 25 contracts', 12000, () => save.contracts, 25],
+  ['scout', 'Scout', 'Find 4 landmarks', 3000, places, 4],
+  ['mapmaker', 'Map Maker', 'Find every landmark', 10000, places, LANDMARKS.length],
+  ['hopper', 'Island Hopper', 'Land at 6 airports', 4000, airports, 6],
+  ['everywhere', 'Every Runway', 'Land at every airport', 20000, airports, AIRPORTS.length],
+  ['medal', 'On the Podium', 'Win a medal', 1000, () => medals(), 1],
+  ['ten', 'Trophy Shelf', 'Win 10 medals', 8000, () => medals(), 10],
+  ['gold', 'Golden Wings', 'Win 10 gold medals', 20000, () => medals(0), 10],
+  ['bridge', 'Mind the Gap', 'Fly under the red bridge', 2000, () => trick('Under the bridge'), 1],
+  ['roll', 'Corkscrew', 'Do 25 barrel rolls', 3000, () => trick('Barrel roll'), 25],
+  ['loop', 'Head over Heels', 'Fly 10 loops', 3000, () => trick('Loop'), 10],
+  ['target', 'Good Eye', 'Hit 25 practice targets', 4000, () => save.hits || 0, 25],
+  ['fire', 'Fire Crew', 'Put out a whole forest fire', 3000, () => save.saved || 0, 1],
+  ['forest', 'Forest Guardian', 'Put out 10 forest fires', 15000, () => save.saved || 0, 10],
+  ['mach', 'Sound Barrier', 'Reach 662 knots', 3000, () => Math.floor(save.topSpeed), 662],
+  ['mach2', 'Faster than a Bullet', 'Reach 1,700 knots', 15000, () => Math.floor(save.topSpeed), 1700],
+  ['far', 'Long Way Round', 'Fly 1,000 km', 4000, () => Math.floor(save.km), 1000],
+  ['fleet', 'Collector', 'Own 5 planes', 8000, () => save.owned.length, 5],
+  ['all', 'The Whole Hangar', 'Own every plane', 50000, () => save.owned.filter((id) => byId[id]).length, FLEET.length],
+  ['three', 'Every Day', 'Win the daily challenge 3 days in a row', 6000, () => save.streakBest || 0, 3],
+  ['week', 'Perfect Week', 'Win the daily challenge 7 days in a row', 25000, () => save.streakBest || 0, 7],
+].map(([id, name, about, pay, now, goal]) => ({ id, name, about, pay, now, goal }));
+export const hasBadge = (b) => !!(save.badges || {})[b.id];
+export const badgeCount = () => BADGES.filter(hasBadge).length;
+// the badges you've just earned (each only once); the caller pays for them
+export function newBadges() {
+  const list = BADGES.filter((b) => !hasBadge(b) && b.now() >= b.goal);
+  if (list.length) {
+    save.badges = { ...(save.badges || {}) };
+    for (const b of list) save.badges[b.id] = today();
+    store();
+  }
+  return list;
+}
+
+// ---------- the challenge of the day ----------
+const pad = (n) => String(n).padStart(2, '0');
+export const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const number = (day) => Math.round(Date.parse(day + 'T00:00:00Z') / 864e5); // (days are counted, so tomorrow is always one more)
+function rng(seed) {
+  let s = (seed * 2654435761) >>> 0 || 1;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const RACERS = { keys: ['c172', 'spitfire', 'f16', 'cl415'], fjord: ['spitfire', 'f16', 'f22'], west: ['spitfire', 'f16'], city: ['c172', 'spitfire'], canyon: ['spitfire', 'f16'], ember: ['spitfire', 'f16', 'f22'], peak: ['spitfire', 'f16', 'f22'], grand: ['f22', 'concorde', 'sr71'] };
+const FROM = { c172: 2.6, spitfire: 3.6, cl415: 3.6, f16: 5, f22: 5.5, b737: 6, b787: 7, b747: 8, b2: 7, concorde: 9, an225: 9, sr71: 12 }; // km out for a landing
+const WEEK = ['race', 'landing', 'fire', 'race', 'landing', 'strike', 'race'];
+let made = null;
+// { day, kind, def, plane, time, title, goal, prize }: needs the land to be loaded
+export function daily(day = today()) {
+  if (made && made.day === day) return made;
+  const n = number(day), r = rng(n), pick = (l) => l[Math.floor(r() * l.length)], kind = WEEK[((n % 7) + 7) % 7], time = pick(['day', 'morning', 'golden', 'day', 'night']);
+  let def, plane;
+  if (kind === 'race') {
+    def = pick(RACES);
+    plane = pick(RACERS[def.id]);
+  } else if (kind === 'landing') {
+    // (a runway that's long enough, with a clear way in)
+    for (let i = 0; i < 40; i++) {
+      plane = pick(Object.keys(FROM));
+      const spec = byId[plane], a = pick(AIRPORTS.filter((q) => canUse(spec, q))), wind = r() < 0.5 ? 0 : Math.round(3 + r() * 6);
+      def = { id: 'daily', name: `${a.name} in the ${spec.name}`, plane, at: a.id, time, km: FROM[plane], wind, stars: 2, pay: 3000 };
+      if (new LandingTest(def).clear(spec)) break;
+    }
+  } else if (kind === 'strike') {
+    const s = pick(STRIKES);
+    plane = pick(['f16', 'f22', 'b2']);
+    def = { ...s, id: 'daily', name: `${s.name}, ${TIMES[time].name.toLowerCase()}`, plane, time, pay: 3000, par: s.par.map((t) => t + 30) };
+  } else {
+    const s = pick(SITES), hot = 5 + Math.floor(r() * 4);
+    plane = 'cl415';
+    def = { id: 'daily', name: `Fire at ${s.name}`, plane, site: s.id, n: hot, time, from: Math.floor(r() * 360), km: 4.2, h: 300, tank: pick([0, 0.5, 1]), stars: 2, pay: 3000, par: [hot * 40 + 70, hot * 55 + 130, hot * 85 + 220] };
+  }
+  const spec = byId[plane];
+  return (made = {
+    day, kind, def, plane, time: kind === 'race' ? 'day' : time, prize: 8000,
+    title: kind === 'race' ? `${def.name} in the ${spec.name}` : def.name,
+    kindName: { race: 'Ring race', landing: 'Landing', strike: 'Target practice', fire: 'Firefighting' }[kind],
+    about: kind === 'race' ? def.about : kind === 'landing' ? `Bring the ${spec.name} down on ${def.wind ? `a runway of ${airport(def.at).len.toLocaleString('en-US')} meters, with wind from the side` : `${airport(def.at).len.toLocaleString('en-US')} meters of runway`}.` : kind === 'strike' ? 'Hit every target as fast as you can.' : `${def.n} hot spots in the woods${def.tank === 1 ? ', and a full tank' : def.tank ? ', and half a tank of water' : '. The tank is empty: touch the sea first'}.`,
+  });
+}
+export const daysInRow = () => (save.streak && number(today()) - number(save.streak.day) <= 1 ? save.streak.n : 0);
+export const doneToday = () => !!save.streak && save.streak.day === today();
+export const prizeNow = (d) => d.prize + Math.min(6, doneToday() ? daysInRow() - 1 : daysInRow()) * 2000;
+// won it: how much it pays (0: already done today)
+export function winDaily(d) {
+  if (doneToday() || d.day !== today()) return 0;
+  const pay = prizeNow(d), n = daysInRow() + 1;
+  save.streak = { day: d.day, n };
+  save.streakBest = Math.max(save.streakBest || 0, n);
+  store();
+  return pay;
+}
+// yesterday's records don't count for today's challenge
+export function newDay() {
+  if (save.day === today()) return;
+  for (const l of [save.medals, save.best]) for (const k in l) if (k.endsWith('-daily')) delete l[k];
+  save.day = today();
+  store();
+}
