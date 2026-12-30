@@ -1,4 +1,4 @@
-﻿# Tools for building aeroplanes in Blender, used by planes.py.
+# Tools for building aeroplanes in Blender, used by planes.py.
 # Measurements: d = meters behind the nose, x = meters to the right, z = meters above the middle of
 # the fuselage. In Blender +Y is forwards; the exported .glb has its nose at -Z and +Y up.
 import bpy, math, os, sys
@@ -347,6 +347,18 @@ def fix_normals():
         bm = bmesh.new(); bm.from_mesh(o.data)
         if not o.name.startswith(('spin_', 'prop_')) or True:
             bmesh.ops.recalc_face_normals(bm, faces=[f for f in bm.faces])
+        if o.name.startswith(('wing', 'tail', 'fin', 'dorsal', 'ventral', 'ctl_', 'pyl')):
+            # these are made of separate open tubes, and Blender can turn such a piece inside out
+            # (it's black in the game then): make every piece face away from its own middle
+            left = set(bm.faces)
+            while left:
+                part = [left.pop()]
+                for q in part:
+                    for e in q.edges:
+                        for g in e.link_faces:
+                            if g in left: left.discard(g); part.append(g)
+                area = sum(q.calc_area() for q in part) or 1; mid = sum((q.calc_center_median() * q.calc_area() for q in part), Vector()) / area
+                if sum((q.calc_center_median() - mid).dot(q.normal) * q.calc_area() for q in part) < 0: bmesh.ops.reverse_faces(bm, faces=part)
         bm.to_mesh(o.data); bm.free()
 def bake_ao(samples=24):
     # how much sky every point sees, kept as a colour on the points
@@ -376,7 +388,7 @@ def export(path):
 def preview(path, L, zmid=0):
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 12; sc.cycles.use_denoising = True
     W, H = 900, 520; sc.render.resolution_x = W; sc.render.resolution_y = H; sc.render.film_transparent = False
-    w = sc.world; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0.45, 0.6, 0.8, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 0.8
+    w = sc.world or bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0.45, 0.6, 0.8, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 0.8
     s = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); s.data.energy = 3.5; s.rotation_euler = (0.7, 0.35, 0.4); sc.collection.objects.link(s)
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'
     shots = [((0.75, 0.9, 0.35), L * 0.98), ((-0.8, -0.9, 0.5), L * 0.98), ((1, 0, 0), L * 1.08), ((0, 0, 1), L * 1.35), ((0, 1, 0), L * 1.1), ((0.6, 0.7, -0.5), L * 0.98)]
