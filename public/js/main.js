@@ -27,6 +27,7 @@ import { Cockpit } from './cockpit.js';
 import { UI } from './ui.js';
 import { Landing } from './landing.js';
 import { nextTip, rotateTips } from './tips.js';
+import { keepOffline } from './install.js';
 import { Weapons, RANGES, ARMS } from './weapons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1247,7 +1248,7 @@ async function load() {
 const usePlaneEarly = () => loadPlane(save.plane);
 if (isTouch) setupTouch();
 soundIcon();
-load().then(() => ((running = true), frame())).catch((e) => {
+load().then(() => ((running = true), frame(), keepOffline())).catch((e) => {
   console.error(e);
   stopTips();
   $('load-text').textContent = "Couldn't load the world. Refresh the page to try again.";

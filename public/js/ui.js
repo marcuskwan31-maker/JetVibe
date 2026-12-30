@@ -8,6 +8,7 @@ import { contracts, KINDS, RACES, LANDINGS, STRIKES, airport, canUse, buildRace,
 import { BigMap } from './map.js';
 import { RANGES, ARMS } from './weapons.js';
 import { COLORS } from './net.js';
+import { canInstall, installName, installNote, install, onInstall } from './install.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -27,6 +28,10 @@ export class UI {
     this.el.addEventListener('input', (e) => this.input(e));
     this.el.addEventListener('dblclick', (e) => e.target.closest('.row') && this.el.querySelector('[data-do=go]')?.click());
     onMoney(() => this.cash(true));
+    onInstall(() => {
+      const b = this.el.querySelector('.home [data-do=install]');
+      if (b) (b.hidden = !canInstall()), (b.lastElementChild.textContent = installNote());
+    });
     this.cash();
   }
   cash(flash) {
@@ -71,6 +76,7 @@ export class UI {
         <button data-go="hangar">Hangar <span>${save.owned.length} of ${FLEET.length} planes</span></button>
         <button data-go="room">Fly together ${net.active ? `<span>Room ${esc(net.code)}, ${net.players.length} pilots</span>` : ''}</button>
         <button data-go="settings">Settings</button>
+        <button data-do="install" ${canInstall() ? '' : 'hidden'}>${installName} <span>${installNote()}</span></button>
       </nav>
       <div class="plate"><div><h2>${esc(p.name)}</h2><p>${CLASSES[p.cls].name}, parked at ${esc(airport(save.home).name)}</p></div>
       <div class="keys"><kbd>W</kbd> <kbd>S</kbd> nose &nbsp; <kbd>A</kbd> <kbd>D</kbd> roll &nbsp; <kbd>Q</kbd> <kbd>E</kbd> rudder<br><kbd>Shift</kbd> <kbd>Ctrl</kbd> throttle &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>F</kbd> land &nbsp; <kbd>V</kbd> free the mouse &nbsp; <kbd>Tab</kbd> map</div></div>
@@ -172,6 +178,13 @@ export class UI {
       <span class="cap">New room</span><button class="btn main big" style="width:100%" data-do="create">Make a room</button>
       <label class="cap" for="cd">Join a friend</label><input class="text code" id="cd" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters">
       <button class="btn big" style="width:100%;margin-top:9px" data-do="join">Join</button><p class="err" id="room-err">${esc(err)}</p>`);
+  }
+
+  // ---------- installing, when the browser doesn't ask by itself ----------
+  app() {
+    return this.sheet('Install JetVibe', 'onbeforeinstallprompt' in window
+      ? `<p class="lead">Click the small install icon at the right end of the address bar, or look for Install or Apps in the browser's menu (the three dots).</p><p class="lead">Is it installed already? Then open JetVibe from the Start menu.</p>`
+      : `<p class="lead">This browser can't install JetVibe. Open this page in Microsoft Edge or Google Chrome and press the button there.</p>`);
   }
 
   // ---------- settings ----------
@@ -278,12 +291,14 @@ export class UI {
       stay: () => g.resume(),
       quit: () => g.toMenu('home'),
       settings: () => this.show('settings', 'pause'),
+      install: async () => (await install()) || this.show('app'),
     }[d.do];
     if (act) act();
   }
   async connect(fn) {
     save.settings.name = $('nm').value.trim().slice(0, 14);
     store();
+    if (!navigator.onLine) return this.show('room', "You're offline. Flying together needs the internet, everything else works without it.");
     this.el.querySelectorAll('.sheet button').forEach((b) => (b.disabled = true));
     $('room-err').style.color = 'var(--soft)';
     $('room-err').textContent = 'Connecting...';

@@ -71,6 +71,13 @@ Turn on **Flight-sim controls** in the settings if you want `S` to be nose up.
 One player creates a room and shares the four-letter code; the others type it in. The browsers talk
 straight to each other, and nothing is stored. Some networks block this kind of connection.
 
+## Installing it
+
+**Install for Windows** on the home screen (in Edge or Chrome) puts JetVibe in the Start menu, with its
+own window. It then also works without internet; only flying together needs it. With internet it always
+uses the newest version. `public/sw.js` keeps the copy of the game. After changing anything in `public`,
+run `node tools/offline.mjs` so that its list of files is right.
+
 ## Running it on your computer
 
 Serve the `public` folder with any small web server and open it. (Double-clicking `index.html` won't
@@ -93,6 +100,7 @@ work, because the game uses JavaScript modules.) Vercel serves the same folder o
 | `sea.js`, `clouds.js`, `atmosphere.js`, `skymodel.js` | water, clouds, air and sky |
 | `materials.js`, `rockworker.js`, `effects.js`, `film.js` | shared materials, smoke and trails, the final look |
 | `audio.js`, `recorder.js` | all the sound (made in code), video recording |
+| `install.js` | the install button, and starting the offline copy |
 
 ## Rebuilding the world and the planes
 
