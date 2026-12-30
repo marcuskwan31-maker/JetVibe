@@ -6,7 +6,7 @@
 //   - turquoise where it's shallow (from the terrain heightmap), foam at the shore and on crests
 //   - a wake with spray when the jet flies low over the water
 import * as THREE from 'three';
-import { sunShadow, sunLights } from './materials.js';
+import { sunShadow, sunLights, SHADOW_UV } from './materials.js';
 
 const G = 9.81;
 const N_WAVES = 64;
@@ -51,7 +51,7 @@ const col = (hex) => {
 };
 
 // ---------- the mesh: rings around the camera, fine close up and coarse far away ----------
-function makeSeaGeometry(segs = 256, maxR = 15000) {
+function makeSeaGeometry(segs = 256, maxR = 78000) {
   const rings = [0];
   for (let r = 0; r < maxR; ) rings.push((r = Math.min(maxR, r + Math.max(1, r * 0.035))));
   const pos = [0, 0, 0];
@@ -82,16 +82,14 @@ function makeSeaGeometry(segs = 256, maxR = 15000) {
 // ---------- shaders ----------
 const COMMON = /* glsl */ `
   uniform vec4 uPh[${N_WAVES / 4}];   // each wave's phase at the mesh center, right now
-  uniform vec2 uOrigin;               // the mesh center in the world, wrapped to the map size
+  uniform vec2 uOrigin;               // the mesh center in the world
   uniform sampler2D uDepth;           // ground height under the water
-  uniform float uMapSize;
-  uniform float uDepthOff;
   varying vec3 vSea;                  // flat position, relative to the mesh center
   varying vec4 vRefl;
   varying vec3 vJvWorld;
   ${WAVE_GLSL}
   float jvPh( int i ) { return uPh[ i >> 2 ][ i & 3 ]; }
-  float jvGround( vec2 p ) { return texture2D( uDepth, ( uOrigin + p + uDepthOff ) / uMapSize ).r; }
+  float jvGround( vec2 p ) { vec2 w = uOrigin + p; return max( abs( w.x ), abs( w.y ) ) > 32700.0 ? - 300.0 : texture2D( uDepth, ${SHADOW_UV("w")} ).r; }
 `;
 
 const VERT_PARS = /* glsl */ `
@@ -119,7 +117,7 @@ const VERT_AFTER = /* glsl */ `
 `;
 
 const FRAG_PARS = /* glsl */ `
-  uniform sampler2D uSunMap;
+  uniform highp sampler2D uShadowH;
   uniform sampler2D uRefl;
   uniform float uTime;
   uniform float uReflDistort;
@@ -132,19 +130,18 @@ const FRAG_PARS = /* glsl */ `
     p3 += dot( p3, p3.yzx + 33.33 );
     return fract( ( p3.x + p3.y ) * p3.z );
   }
-  // smooth noise that repeats every 'per' cells (= the map size, so it wraps with the world)
-  float jvVNoise( vec2 p, float per ) {
+  float jvVNoise( vec2 p ) {
     vec2 i = floor( p ), u = fract( p );
     u = u * u * ( 3.0 - 2.0 * u );
-    float a = jvHash( mod( i, per ) ), b = jvHash( mod( i + vec2( 1.0, 0.0 ), per ) );
-    float c = jvHash( mod( i + vec2( 0.0, 1.0 ), per ) ), d = jvHash( mod( i + vec2( 1.0, 1.0 ), per ) );
+    float a = jvHash( i ), b = jvHash( i + vec2( 1.0, 0.0 ) );
+    float c = jvHash( i + vec2( 0.0, 1.0 ) ), d = jvHash( i + vec2( 1.0, 1.0 ) );
     return mix( mix( a, b, u.x ), mix( c, d, u.x ), u.y );
   }
 `;
 
 const FRAG_MAIN = /* glsl */ `
   vec2 jvP = vSea.xz;
-  vec2 jvW = uOrigin + jvP; // world position (wrapped)
+  vec2 jvW = uOrigin + jvP; // world position
   float jvFp = max( length( dFdx( jvP ) ), length( dFdy( jvP ) ) ) + 1e-4; // meters per pixel
   float jvDepth = max( 0.0, - jvGround( jvP ) );
   float jvShoal = mix( 0.3, 1.0, smoothstep( 0.0, 6.0, jvDepth ) );
@@ -188,8 +185,8 @@ const FRAG_MAIN = /* glsl */ `
   vec3 jvNW = normalize( vec3( - jvSlope.x * jvShoal, 1.0 - jvPinch * jvShoal, - jvSlope.y * jvShoal ) );
 
   // foam
-  float jvN1 = jvVNoise( jvW * 0.5 + uTime * vec2( 0.31, 0.12 ), ${f(30720 * 0.5)} );
-  float jvN2 = jvVNoise( jvW * 2.0 - uTime * vec2( 0.2, 0.47 ), ${f(30720 * 2.0)} );
+  float jvN1 = jvVNoise( jvW * 0.5 + uTime * vec2( 0.31, 0.12 ) );
+  float jvN2 = jvVNoise( jvW * 2.0 - uTime * vec2( 0.2, 0.47 ) );
   float jvNoise = jvN1 * 0.65 + jvN2 * 0.35;
   float jvCrest = jvH / ${f(H_STD)} * 0.55 + jvCrestPinch / ${f(PINCH_STD)} * 0.45;
   float jvFoamCrest = smoothstep( 2.0, 2.7, jvCrest ) * smoothstep( 0.4, 0.75, jvNoise ) * jvShoal; // only the highest crests
@@ -231,7 +228,6 @@ export class Sea {
       uPh: { value: Array.from({ length: N_WAVES / 4 }, () => new THREE.Vector4()) },
       uOrigin: { value: new THREE.Vector2() },
       uDepth: { value: flat },
-      uDepthOff: { value: 15 },
       uReflMat: { value: new THREE.Matrix4() },
       uRefl: { value: this.rt.texture },
       uReflDistort: { value: 0.035 },
@@ -265,16 +261,9 @@ export class Sea {
     this.spray = new Spray(scene);
   }
 
-  // the ground height under the water, from the terrain heightmap
-  setGround(heightAt, n, cell) {
-    const data = new Uint16Array(n * n);
-    for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) data[z * n + x] = THREE.DataUtils.toHalfFloat(Math.max(-500, Math.min(500, heightAt(x * cell, z * cell))));
-    const tex = new THREE.DataTexture(data, n, n, THREE.RedFormat, THREE.HalfFloatType);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.magFilter = tex.minFilter = THREE.LinearFilter;
-    tex.needsUpdate = true;
+  // the ground height under the water (ground.js: softHeightTexture)
+  setGround(tex) {
     this.uniforms.uDepth.value = tex;
-    this.uniforms.uDepthOff.value = cell / 2;
   }
 
   // how sharp the reflection is (part of the graphics quality)
@@ -291,8 +280,7 @@ export class Sea {
     // the mesh follows the camera (snapped to whole meters)
     const ox = Math.round(camera.position.x), oz = Math.round(camera.position.z);
     this.mesh.position.set(ox, 0, oz);
-    const size = sunShadow.uMapSize.value;
-    u.uOrigin.value.set(((ox % size) + size) % size, ((oz % size) + size) % size);
+    u.uOrigin.value.set(ox, oz);
     // every wave's phase at the mesh center (in double precision here, so far-away places stay smooth)
     for (let i = 0; i < N_WAVES; i++) {
       const w = WAVES[i];

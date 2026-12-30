@@ -1,6 +1,6 @@
 // Ray-marched clouds from a 3D Perlin-Worley noise texture (made by tools/make-cloud-noise.js).
 //   - a broken layer above the mountain peaks
-//   - a few separate clouds along the start flight path (the long lake), low enough to fly through
+//   - separate clouds lower down, all over the map, to fly through (the 6 nearest are drawn)
 // Lit by the sun with self-shadowing (a few steps toward the sun from every sample) and a strong
 // forward glow, so edges facing the sun shine. The jet pushes a hole (a tunnel that slowly
 // closes) into any cloud it flies through. Every march starts at a jittered offset per pixel,
@@ -9,34 +9,34 @@
 // the water's mirror.
 import * as THREE from 'three';
 
-export const LAYER_BOT = 1850; // the peaks reach ~1450 m
-export const LAYER_TOP = 2650;
-const PERIOD = 30720; // the world repeats every 30.72 km; every noise size divides it, so clouds wrap too
+export const LAYER_BOT = 2300; // the peaks reach ~1780 m
+export const LAYER_TOP = 3250;
+const PERIOD = 30720; // the noise repeats after this (every noise size divides it)
 const SIGMA_LAYER = 0.03; // how thick the cloud is (per meter, at full density)
-const SIGMA_PUFF = 0.045;
+const SIGMA_PUFF = 0.03;
 const HOLE_R = 22; // the hole the jet pushes (meters)
 const HOLE_N = 24;
 const WIND = new THREE.Vector3(7, 0, 2.5); // m/s
 
-// separate clouds: [distance along the start path, to the side, height of the middle, size]
-const PATH = [-Math.SQRT1_2, -Math.SQRT1_2], SIDE = [Math.SQRT1_2, -Math.SQRT1_2];
-const PUFFS = [
-  [1700, 70, 215, 190],
-  [3900, -130, 240, 230],
-  [6300, 50, 205, 175],
-  [8800, -40, 255, 250],
-  [11600, 150, 225, 205],
-  [-1900, -110, 230, 210],
-];
-const wrap = (x) => ((x % PERIOD) + PERIOD) % PERIOD;
+// separate clouds, scattered over the map (always in the same places)
+const ACTIVE = 6;
+const PUFFS = [];
+{
+  let s = 4711;
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 70; i++) {
+    const p = new THREE.Vector3((r() - 0.5) * 62000, 520 + r() * 1100, (r() - 0.5) * 62000);
+    p.size = 330 + r() * 520;
+    PUFFS.push(p);
+  }
+}const wrap = (x) => ((x % PERIOD) + PERIOD) % PERIOD;
 
 const empty = new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1);
 empty.needsUpdate = true;
 
 export const cloudUniforms = {
   uCloudNoise: { value: empty },
-  uCloudPeriod: { value: PERIOD },
-  uPuffs: { value: PUFFS.map(([t, side, y, r]) => new THREE.Vector4(wrap(PATH[0] * t + SIDE[0] * side), y, wrap(PATH[1] * t + SIDE[1] * side), r)) },
+  uPuffs: { value: Array.from({ length: ACTIVE }, () => new THREE.Vector4(0, -9999, 0, 1)) },
   uHole: { value: Array.from({ length: HOLE_N }, () => new THREE.Vector4()) },
   uHoleCount: { value: 0 },
   uHoleBound: { value: new THREE.Vector4() },
@@ -52,8 +52,7 @@ export const cloudUniforms = {
 // The host shader declares uSunDir and defines JV_SUNVIS(p) (1 = the mountains don't block the sun).
 export const CLOUD_GLSL = /* glsl */ `
   uniform highp sampler3D uCloudNoise;
-  uniform float uCloudPeriod;
-  uniform vec4 uPuffs[${PUFFS.length}];
+  uniform vec4 uPuffs[${ACTIVE}];
   uniform vec4 uHole[${HOLE_N}];
   uniform int uHoleCount;
   uniform vec4 uHoleBound;
@@ -121,23 +120,22 @@ export const CLOUD_GLSL = /* glsl */ `
   // one separate cloud: c = middle (x, y, z) and size
   float jvPuff( vec3 p, vec4 c, bool detail ) {
     vec3 r = p - c.xyz;
-    r.xz -= uCloudPeriod * floor( r.xz / uCloudPeriod + 0.5 );
     vec3 s = r / c.w;
-    s.y *= 1.4;
-    float shape = ( 1.0 - smoothstep( 0.35, 1.0, length( s ) ) ) * smoothstep( - 0.62, - 0.4, s.y ); // flat-ish base
+    s.y *= 2.3;
+    float shape = ( 1.0 - smoothstep( 0.35, 1.0, length( s ) ) ) * smoothstep( - 0.55, - 0.3, s.y ); // flat-ish base
     if ( shape <= 0.0 ) return 0.0;
     vec3 q = p + uWindPuff;
-    vec4 n = texture( uCloudNoise, q / 512.0 );
+    vec4 n = texture( uCloudNoise, q / 760.0 );
     float fbm = n.g * 0.625 + n.b * 0.25 + n.a * 0.125;
     float base = jvRemap( n.r, fbm - 1.0, 1.0, 0.0, 1.0 );
     float dens = clamp( jvRemap( base, 1.0 - shape, 1.0, 0.0, 1.0 ), 0.0, 1.0 ); // the noise eats the edges
     if ( detail && dens > 0.0 && dens < 0.7 ) { // (deeper in it's solid anyway, detail or not)
-      vec3 dn = texture( uCloudNoise, q / 128.0 ).gba;
+      vec3 dn = texture( uCloudNoise, q / 170.0 ).gba;
       float hf = dn.x * 0.625 + dn.y * 0.25 + dn.z * 0.125;
       hf = mix( 1.0 - hf, hf, clamp( ( s.y + 0.6 ) * 2.0, 0.0, 1.0 ) ); // wispy bottom, billowy top
       dens = clamp( jvRemap( dens, hf * 0.3, 1.0, 0.0, 1.0 ), 0.0, 1.0 );
     }
-    return clamp( dens * 2.5, 0.0, 1.0 );
+    return clamp( dens * 2.0, 0.0, 1.0 );
   }
 
   // light reaching a sample: through the cloud toward the sun (self-shadowing), plus sky light
@@ -173,7 +171,7 @@ export const CLOUD_GLSL = /* glsl */ `
       t0 = max( min( ta, tb ), 0.0 );
       t1 = min( max( ta, tb ), maxT );
     }
-    t1 = min( t1, t0 + 12000.0 );
+    t1 = min( t1, t0 + 26000.0 );
     if ( t1 <= t0 ) return;
     float chord = t1 - t0;
     int n = int( clamp( chord / 30.0, 6.0, float( steps ) ) );
@@ -204,11 +202,10 @@ export const CLOUD_GLSL = /* glsl */ `
   }
 
   void jvMarchPuffs( vec3 ro, vec3 d, float maxT, float jit, int steps, int lsteps, bool detail, inout vec3 Cc, inout float Tc, inout float tAcc, inout float wAcc ) {
-    float tn[ ${PUFFS.length} ], tf[ ${PUFFS.length} ];
-    for ( int k = 0; k < ${PUFFS.length}; k ++ ) {
+    float tn[ ${ACTIVE} ], tf[ ${ACTIVE} ];
+    for ( int k = 0; k < ${ACTIVE}; k ++ ) {
       vec4 c = uPuffs[ k ];
       vec3 oc = ro - c.xyz;
-      oc.xz -= uCloudPeriod * floor( oc.xz / uCloudPeriod + 0.5 );
       float b = dot( oc, d ), cc = dot( oc, oc ) - c.w * c.w;
       float disc = b * b - cc;
       tn[ k ] = 1e9; tf[ k ] = - 1.0;
@@ -220,10 +217,10 @@ export const CLOUD_GLSL = /* glsl */ `
     }
     float mu = dot( d, uSunDir );
     // nearest cloud first
-    for ( int pass = 0; pass < ${PUFFS.length}; pass ++ ) {
+    for ( int pass = 0; pass < ${ACTIVE}; pass ++ ) {
       int k = - 1;
       float best = 1e8;
-      for ( int j = 0; j < ${PUFFS.length}; j ++ ) if ( tf[ j ] > tn[ j ] && tn[ j ] < best ) { best = tn[ j ]; k = j; }
+      for ( int j = 0; j < ${ACTIVE}; j ++ ) if ( tf[ j ] > tn[ j ] && tn[ j ] < best ) { best = tn[ j ]; k = j; }
       if ( k < 0 || Tc < 0.01 ) break;
       vec4 c = uPuffs[ k ];
       float t0 = tn[ k ], t1 = tf[ k ];
@@ -297,9 +294,8 @@ export class CloudSystem {
     this.uniforms.uLightSteps.value = lightSteps;
   }
 
-  // jetPos: the jet (null when it isn't flying); camWorld / camWrapped: the camera's real and
-  // wrapped positions (the shaders work in wrapped coordinates)
-  update(dt, jetPos, camWorld, camWrapped) {
+  // jetPos: the plane (null when it isn't flying)
+  update(dt, jetPos, cam) {
     this.time += dt;
     const u = this.uniforms;
     u.uWind.value.set(wrap(WIND.x * this.time), 0, wrap(WIND.z * this.time));
@@ -315,11 +311,13 @@ export class CloudSystem {
     while (this.trail.length && (this.trail.length > HOLE_N - 1 || this.time - this.trail[0].t > 4.5)) this.trail.shift();
     const pts = this.trail.map((e) => ({ p: e.p, age: this.time - e.t })).reverse();
     if (jetPos) pts.unshift({ p: jetPos, age: 0 });
-    const shift = new THREE.Vector3().subVectors(camWorld, camWrapped);
+    // the 6 nearest separate clouds
+    PUFFS.sort((a, b) => a.distanceToSquared(cam) - b.distanceToSquared(cam));
+    for (let i = 0; i < ACTIVE; i++) u.uPuffs.value[i].set(PUFFS[i].x, PUFFS[i].y, PUFFS[i].z, PUFFS[i].size * (1 - THREE.MathUtils.smoothstep(PUFFS[i].distanceTo(cam), 14000, 17000)) + 1);
     const center = new THREE.Vector3();
     pts.forEach((e, i) => {
       const r = HOLE_R * (1 - THREE.MathUtils.smoothstep(e.age, 1.5, 4.5)) * Math.min(1, (pts.length - 1 - i) / 3 + 0.34);
-      u.uHole.value[i].set(e.p.x - shift.x, e.p.y - shift.y, e.p.z - shift.z, r);
+      u.uHole.value[i].set(e.p.x, e.p.y, e.p.z, r);
       center.add(u.uHole.value[i]);
     });
     u.uHoleCount.value = pts.length;
@@ -333,6 +331,6 @@ export class CloudSystem {
 
   // for the water's mirror: the sky dome draws (cheap) clouds as seen from the mirror camera
   setMirror(mirrorCam) {
-    if (mirrorCam) this.uniforms.uCloudCam.value.set(wrap(mirrorCam.position.x), mirrorCam.position.y, wrap(mirrorCam.position.z));
+    if (mirrorCam) this.uniforms.uCloudCam.value.copy(mirrorCam.position);
   }
 }

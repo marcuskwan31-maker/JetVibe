@@ -1,471 +1,997 @@
-// JetVibe: fly a jet over an endless low-poly world. No missions, just vibes.
+// JetVibe: fly real planes over the Halden Isles. This file sets everything up and runs the game;
+// the parts are in their own files (see the readme for what is where).
 import * as THREE from 'three';
-import { Terrain, loadHeightmap, heightAt, surfaceAt, CHUNK } from './world.js';
-import { makeJetModel, Flight } from './jet.js';
-import { Sound } from './audio.js';
-import { makeEnvironment, makeSunMap, sunShadow } from './materials.js';
+import { loadLand, heightAt, surfaceAt, pavedAt, treesAt, Ground, makeShadowMap, softHeightTexture } from './ground.js';
+import { makeRockTexture, makeEnvironment, sunShadow } from './materials.js';
+import { makeSky, Atmosphere, light, setTime } from './atmosphere.js';
 import { Sea } from './sea.js';
-import { makeSky, Atmosphere, SUN_DIR, SUN_COLOR, SUN_INTENSITY, HORIZON_COLOR } from './atmosphere.js';
 import { CloudSystem } from './clouds.js';
-import { Film } from './film.js';
-import { Recorder } from './recorder.js';
+import { Nearby } from './nearby.js';
+import { Scenery, nightGlow } from './scenery.js';
 import { Bridge } from './bridge.js';
+import { Film, exposure } from './film.js';
+import { Recorder } from './recorder.js';
+import { AIRPORTS, MAP_HALF } from './worlddata.js';
+import { byId, paintsFor, money } from './fleet.js';
+import { loadPlane, PlaneModel, cabinLight } from './planes.js';
+import { Flight, KTS } from './flight.js';
+import { PlaneShadow, Ribbon, Puffs } from './effects.js';
+import { save, store, earn } from './save.js';
+import { Contract, Race, LandingTest, Stunts, Markers, discover, firstVisit, gradeLanding, ends, bestEnd, airport, canUse } from './missions.js';
+import { Hud } from './hud.js';
+import { makeMap, MiniMap, BigMap } from './map.js';
+import { Sound } from './audio.js';
+import { Net } from './net.js';
+import { Parked, Traffic, Others } from './traffic.js';
+import { Cockpit } from './cockpit.js';
+import { UI } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = THREE.MathUtils.lerp;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const V = () => new THREE.Vector3();
 
-// ---------- renderer & scene ----------
-const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true, powerPreference: 'high-performance' });
+// ---------- picture ----------
+const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: !isTouch, powerPreference: 'high-performance' });
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.NoToneMapping; // (the film finish in film.js does the exposure and tone curve)
+renderer.toneMapping = THREE.NoToneMapping; // (film.js does the exposure and tone curve)
 const scene = new THREE.Scene();
-// the air (haze, height fog, light shafts, fading into the sky) is drawn by the Atmosphere pass;
-// this simple fog is only switched on for the water's mirror picture
-scene.fog = new THREE.Fog(HORIZON_COLOR, 1e8, 2e8);
-let mirrorFog = [800, 4000];
-const camera = new THREE.PerspectiveCamera(62, 1, 1, 25000);
-
-// lighting: one sun about 10 degrees up, its colour from the air it shines through (soft
-// shadows: the jet's own shadow map, plus the mountains' shadows worked out from the
-// heightmap) and an environment map made from the sky
-const sunDir = SUN_DIR;
-const sun = new THREE.DirectionalLight(SUN_COLOR, SUN_INTENSITY);
+// the air is drawn by the Atmosphere pass; this simple fog is only for the water's mirror picture
+scene.fog = new THREE.Fog(0xffffff, 1e8, 2e8);
+const camera = new THREE.PerspectiveCamera(60, 1, 3, 90000);
+const sun = new THREE.DirectionalLight();
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 600 });
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.03;
-sun.shadow.radius = 4;
+sun.shadow.bias = -0.0006;
+sun.shadow.normalBias = 0.05;
+sun.shadow.radius = 3;
 scene.add(sun, sun.target);
-
-const sky = makeSky();
+const clouds = new CloudSystem(), sky = makeSky(), atmo = new Atmosphere(renderer), film = new Film(renderer), sea = new Sea(scene, renderer);
 scene.add(sky);
-scene.environment = makeEnvironment(renderer, sky.material, sunDir, SUN_COLOR);
-scene.environmentIntensity = 0.9;
-const sea = new Sea(scene, renderer);
-const atmo = new Atmosphere(renderer);
-const terrain = new Terrain(scene);
-const clouds = new CloudSystem(); // ray-marched inside the Atmosphere pass (and cheaply in the sky dome for the mirror)
-const wrappedCam = new THREE.Vector3();
-const film = new Film(renderer); // the last step: motion blur, bloom, tone curve, colour, grain
-const recorder = new Recorder();
+const recorder = new Recorder(), sound = new Sound(), hud = new Hud($('hudc')), puffs = new Puffs(scene), markers = new Markers(scene), stunts = new Stunts();
+const shadow = new PlaneShadow(renderer, scene, isTouch ? 256 : 512);
+const tips = [new Ribbon(scene, 70), new Ribbon(scene, 70)], trails = [new Ribbon(scene, 90), new Ribbon(scene, 90)];
+let ground, nearby, scenery, bridge, parked, traffic, others, cockpit;
 
-const jet = makeJetModel();
-scene.add(jet);
-film.track(jet); // (its own motion goes into the motion blur's velocity buffer)
-const flight = new Flight();
-const sound = new Sound();
-
-// ---------- graphics quality (the GRAPHICS bars, or G) ----------
-// [screen sharpness, view distance in chunks, trees, shadows, water reflection sharpness,
+// ---------- graphics quality ----------
+// [screen sharpness, how far trees reach (m), trees, plane shades itself, water reflection sharpness,
 //  steps through the air, edge smoothing samples, steps through the clouds, steps towards the sun,
 //  motion blur samples, bloom sizes]
 const QUALITY = [
-  [0.45, 2, 0.35, false, 0.25, 10, 0, 10, 2, 0, 4],
-  [0.6, 2, 0.55, false, 0.33, 14, 0, 14, 2, 6, 5],
-  [0.75, 3, 0.75, false, 0.4, 18, 0, 20, 3, 8, 6],
-  [0.9, 3, 0.9, true, 0.5, 24, 4, 32, 3, 10, 6],
-  [1, 4, 1, true, 0.6, 32, 4, 44, 4, 12, 6],
-  [1, 5, 1.15, true, 0.75, 40, 4, 60, 5, 16, 6],
+  [0.45, 1300, 0.35, false, 0.25, 10, 0, 10, 2, 0, 4],
+  [0.6, 1800, 0.55, false, 0.33, 14, 0, 14, 2, 6, 5],
+  [0.75, 2300, 0.75, false, 0.4, 18, 0, 20, 3, 8, 6],
+  [0.88, 2700, 0.9, true, 0.45, 18, 4, 24, 2, 9, 6],
+  [1, 3000, 1, true, 0.6, 32, 4, 44, 4, 12, 6],
+  [1, 3800, 1.15, true, 0.75, 40, 4, 60, 5, 16, 6],
 ];
-let quality = Number(localStorage.getItem('jetvibe_quality')) || (isTouch ? 2 : 4);
+const FAR = 65000;
+let quality = save.settings.quality || (isTouch ? 2 : 4);
 function applyQuality() {
-  const [sharp, radius, trees, shadows, refl, steps, samples, cSteps, cLight, blur, bloom] = QUALITY[quality - 1];
+  const [sharp, trees, amount, shadows, refl, steps, samples, cSteps, cLight, blur, bloom] = QUALITY[quality - 1];
   clouds.setQuality(cSteps, cLight);
   film.setQuality(blur, bloom);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * sharp);
-  terrain.setQuality(radius, trees);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * sharp * smooth.k);
   sea.setQuality(refl);
-  const far = (radius + 0.3) * CHUNK;
-  atmo.setQuality(steps, samples, far);
-  mirrorFog = [far * 0.25, far];
+  atmo.setQuality(steps, samples, FAR);
+  if (nearby) (nearby.treeFar = trees), (nearby.treeAmount = amount);
   if (renderer.shadowMap.enabled !== shadows) {
-    renderer.shadowMap.enabled = shadows;
-    sun.castShadow = shadows;
+    renderer.shadowMap.enabled = sun.castShadow = shadows;
     scene.traverse((o) => o.material && (o.material.needsUpdate = true));
-  }
-  const bars = $('gfx-bars');
-  bars.innerHTML = '';
-  for (let i = 1; i <= QUALITY.length; i++) {
-    const bar = document.createElement('i');
-    bar.className = i <= quality ? 'on' : '';
-    bar.onclick = (e) => {
-      e.stopPropagation();
-      setQuality(i);
-    };
-    bars.append(bar);
   }
   resize();
 }
+// Keep it smooth: when the computer can't keep up, the picture gets a little less sharp, and
+// sharper again when there's room. If that doesn't help (the screen itself is slow), it's undone.
+const smooth = { k: 1, top: 1, t: 0, n: 0, good: 0, was: 0, off: false };
+function keepSmooth(raw) {
+  const s = smooth;
+  if (s.off || raw > 0.25 || state !== 'flying' || busy || recorder.active) return void (s.t = s.n = 0);
+  s.t += raw;
+  if (++s.n < 100) return;
+  const fps = s.n / s.t;
+  s.t = s.n = 0;
+  if (fps < 53 && s.k > 0.62) {
+    if (s.was && s.k < 0.75 && fps < s.was * 1.06) return (s.off = true), (s.k = 1), applyQuality();
+    if (!s.was) s.was = fps;
+    if (s.good) s.top = Math.max(0.6, s.k - 0.05); // (it was sharper than this computer likes)
+    s.k = Math.max(0.6, s.k - 0.1);
+    s.good = 0;
+    applyQuality();
+  } else if (fps > 58) {
+    if (++s.good >= 9 && s.k < s.top - 0.01) (s.k = Math.min(s.top, s.k + 0.1)), (s.good = 1), applyQuality();
+  }
+}
 function setQuality(q) {
-  quality = Math.max(1, Math.min(QUALITY.length, q));
-  localStorage.setItem('jetvibe_quality', quality);
+  Object.assign(smooth, { k: 1, top: 1, t: 0, n: 0, good: 0, was: 0, off: false });
+  quality = save.settings.quality = clamp(q, 1, QUALITY.length);
+  game.quality = quality;
+  store();
   applyQuality();
-  hint(`Graphics ${quality} / ${QUALITY.length}`);
+  hint(`Graphics ${quality} of ${QUALITY.length}`);
 }
+let shift = 0, room = 1; // room: how much of the width is free for the plane
+// (menus: the plane stands beside the panel, not behind it)
 function resize() {
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
-  camera.aspect = window.innerWidth / window.innerHeight;
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  if (shift) camera.setViewOffset(w, h, -shift, 0, w, h);
+  else camera.clearViewOffset();
   camera.updateProjectionMatrix();
+  if (bigMap && !$('mapview').hidden) drawBigMap();
 }
-window.addEventListener('resize', resize);
+addEventListener('resize', resize);
 
-// ---------- wing tip trails ----------
-const TRAIL_N = 90;
-function makeTrail() {
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 2 * 3), 3));
-  geo.setAttribute('alpha', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 2), 1));
-  const idx = [];
-  for (let i = 0; i < TRAIL_N - 1; i++) {
-    const a = i * 2;
-    idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-  }
-  geo.setIndex(idx);
-  const mat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    vertexShader: 'attribute float alpha; varying float vA; void main(){ vA = alpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying float vA; void main(){ gl_FragColor = vec4(1.0, 1.0, 1.0, vA); }',
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.frustumCulled = false;
-  scene.add(mesh);
-  return { mesh, points: [] };
+// ---------- time of day ----------
+let timeNow = '';
+function worldTime(id) {
+  if (timeNow === id) return;
+  timeNow = id;
+  setTime(id);
+  makeShadowMap(light.dir);
+  sun.color.copy(light.color);
+  sun.intensity = light.intensity;
+  if (scene.environment) scene.environment.dispose();
+  scene.environment = makeEnvironment(renderer, sky.material, light);
+  scene.environmentIntensity = 0.9;
+  scene.fog.color.copy(light.horizon);
+  exposure.value = light.exposure;
+  nightGlow.value = cabinLight.value = light.night;
 }
-const trails = [makeTrail(), makeTrail()];
-const tipWorld = new THREE.Vector3();
-const upWorld = new THREE.Vector3();
-// (add = false: only move the newest point; recordings take several steps per video frame)
-function updateTrails(strength, add = true) {
-  upWorld.set(0, 1, 0).applyQuaternion(jet.quaternion);
-  trails.forEach((t, k) => {
-    tipWorld.copy(jet.userData.tips[k]).applyMatrix4(jet.matrixWorld);
-    if (add || !t.points.length) t.points.unshift({ p: tipWorld.clone(), up: upWorld.clone(), s: strength });
-    else t.points[0] = { p: tipWorld.clone(), up: upWorld.clone(), s: strength };
-    if (t.points.length > TRAIL_N) t.points.pop();
-    const pos = t.mesh.geometry.attributes.position;
-    const al = t.mesh.geometry.attributes.alpha;
-    for (let i = 0; i < TRAIL_N; i++) {
-      const pt = t.points[Math.min(i, t.points.length - 1)];
-      const w = 0.12 + i * 0.012; // spreads out behind you
-      pos.setXYZ(i * 2, pt.p.x + pt.up.x * w, pt.p.y + pt.up.y * w, pt.p.z + pt.up.z * w);
-      pos.setXYZ(i * 2 + 1, pt.p.x - pt.up.x * w, pt.p.y - pt.up.y * w, pt.p.z - pt.up.z * w);
-      const a = i < t.points.length ? pt.s * 0.55 * (1 - i / TRAIL_N) : 0;
-      al.setX(i * 2, a);
-      al.setX(i * 2 + 1, a);
+
+// ---------- the plane ----------
+const flight = new Flight({ ground: (x, z) => surfaceAt(x, z) + (pavedAt(x, z) ? 0.07 : 0), water: (x, z) => heightAt(x, z) <= 0.05, paved: pavedAt });
+let model = null, spec = byId.f16, planeKey = '';
+const paintFor = (id) => paintsFor(id).find((p) => p.id === save.paint[id]) || paintsFor(id)[0];
+async function usePlane(id, paint = paintFor(id)) {
+  const key = id + ':' + paint.id;
+  if (key === planeKey) return;
+  planeKey = key;
+  const kit = await loadPlane(id);
+  if (planeKey !== key) return; // (picked another one in the meantime)
+  if (model && model.kit === kit) model.setPaint(paint);
+  else {
+    if (model) model.dispose();
+    model = new PlaneModel(kit, paint);
+    scene.add(model.group);
+    film.track(model.group);
+    const R = Math.max(kit.length, kit.span) * 0.6;
+    Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 700 });
+    sun.shadow.camera.updateProjectionMatrix();
+  }
+  spec = byId[id];
+  flight.setPlane(spec, model.stand, kit.bottom);
+  sound.engine(spec.engine);
+  game.model = model;
+  game.spec = spec;
+}
+
+// ---------- game state ----------
+let state = 'loading'; // loading, menu, flying, paused, result
+let mission = null, restart = null, crashT = 0, waypoint = null, hintT = 0, mapOpen = false, hidden = false, sinceStart = 0, lastLift = 0, busy = false;
+const crashAt = V(), crashView = V();
+const game = {
+  flight, camera, sound, spec, model, quality, fps: 0,
+  get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
+  top: (x, z) => scenery.solids.top(x, z),
+  toast, finish, setQuality, soundIcon, startFree, startContract, startRace, startLanding, toMenu, showPlane, previewTime, resume, again: () => restart && restart(), roomLeft,
+  card: () => ({ name: save.settings.name || 'Pilot', plane: save.plane, paint: paintFor(save.plane).id }),
+  cardChanged() {
+    if (!canUse(byId[save.plane], airport(save.home))) save.home = 'HLD'; // (too big for the runway here)
+    net.setCard(game.card());
+    showPlane(save.plane);
+  },
+  screen(name) {
+    const w = innerWidth;
+    const [a, b] = w < 760 || name === 'photo' ? [0, w] : name === 'home' ? [250, w] : name === 'hangar' ? [500, w - 366] : [500, w]; // (the free part, in pixels)
+    shift = (a + b - w) / 2;
+    room = (b - a) / w;
+    if (state !== 'menu') shift = 0;
+    resize();
+    if (name === 'home' && state === 'menu') showPlane(save.plane);
+  },
+};
+let closedAt = -9999;
+const net = (game.net = new Net({
+  room(players) {
+    others.room(players, net.id);
+    crew();
+    if (ui.screen === 'room') ui.redraw();
+  },
+  state: (id, s) => others.state(id, s),
+  left(p) {
+    others.remove(p.id);
+    if (state !== 'menu') toast(`${p.name} left`, '');
+    crew();
+  },
+  event(id, e) {
+    const p = net.players.find((q) => q.id === id), o = others.map.get(id);
+    if (!p) return;
+    if (e.k === 'join' && id !== net.id) toast(`${p.name} joined`, 'You can see them on the map');
+    if (e.k === 'boom' && o) {
+      puffs.explode(o.pos, e.n === 1, o.model ? o.model.kit.length / 18 : 1);
+      sound.boom(clamp(1 - o.pos.distanceTo(camera.position) / 6000, 0, 1) * 0.6);
     }
-    pos.needsUpdate = true;
-    al.needsUpdate = true;
-  });
+    if (e.k === 'won') toast(`${p.name}: ${e.a}`, '');
+  },
+  closed(why) {
+    if (performance.now() - closedAt < 3000) return; // (told twice)
+    closedAt = performance.now();
+    roomLeft();
+    toast('Room closed', why);
+    if (ui.screen === 'room') ui.show('room', why);
+  },
+}));
+const ui = new UI(game);
+window.JetVibe = Object.assign(game, { net, ui, renderer, scene, atmo, clouds, film, sea, light, save, worldTime, others: () => others, nearby: () => nearby, stunts, markers, setView, H: surfaceAt, smooth, sun, shadow, film, atmo, tick(dt) { update(dt); draw(0); film.present(dt, camera, atmo.rt.depthTexture); overlays(dt); }, parts: { update: (dt) => update(dt), draw: () => draw(0), overlays: (dt) => overlays(dt), sea, clouds, traffic: () => traffic, parked: () => parked }, setLook: (y, p) => ((look.yaw = y), (look.pitch = p), (look.t = -9)), keys: () => keys, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt); } });
+
+function roomLeft() {
+  others.clear();
+  crew();
 }
-function clearTrails() {
-  for (const t of trails) t.points.length = 0;
+function crew() {
+  $('crew').innerHTML = net.active ? net.players.map((p) => `<div>${p.name.replace(/[<>&]/g, '')}<i style="background:${['#ffa53c', '#6fd0ff', '#9be27a', '#ff8fa8', '#c9a4ff', '#ffe071', '#7fe0c8', '#ff9d6e'][p.color % 8]}"></i></div>`).join('') : '';
 }
 
-// ---------- crashing ----------
-const boom = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }), 60);
-boom.frustumCulled = false;
-boom.count = 0;
-scene.add(boom);
-let bits = [];
-const m4 = new THREE.Matrix4(), bq = new THREE.Quaternion(), bs = new THREE.Vector3();
-function explode(at, water) {
-  bits = [];
-  for (let i = 0; i < 60; i++) {
-    const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.9 + 0.1, Math.random() - 0.5).normalize();
-    const color = water ? (i % 2 ? 0xffffff : 0x9fdcff) : [0xffd23f, 0xff7a2f, 0xe8402f, 0x555555][i % 4];
-    bits.push({ p: at.clone(), v: dir.multiplyScalar(15 + Math.random() * 40), s: 0.8 + Math.random() * 1.8, life: 1 });
-    boom.setColorAt(i, new THREE.Color(color));
-  }
-  boom.instanceColor.needsUpdate = true;
-  boom.count = 60;
+// ---------- getting going ----------
+async function fade(on) {
+  $('fade').classList.toggle('on', on);
+  if (on) await wait(300);
 }
-function updateBoom(dt) {
-  if (!bits.length) return;
-  bits.forEach((b, i) => {
-    b.v.y -= 30 * dt;
-    b.p.addScaledVector(b.v, dt);
-    b.life -= dt * 0.6;
-    const s = Math.max(0.01, b.s * b.life);
-    m4.compose(b.p, bq.identity(), bs.set(s, s, s));
-    boom.setMatrixAt(i, m4);
-  });
-  boom.instanceMatrix.needsUpdate = true;
-  if (bits[0].life <= 0) {
-    bits = [];
-    boom.count = 0;
+// wait until the land around here is painted and planted (but not forever)
+async function settle(ms = 3500) {
+  const t = performance.now();
+  await wait(120);
+  while (nearby.waiting > 3 && performance.now() - t < ms) await wait(60);
+}
+async function begin(setup) {
+  if (busy) return;
+  busy = true;
+  sound.start();
+  await fade(true);
+  try {
+    crashT = 0;
+    waypoint = null;
+    mission = null;
+    flight.wind.set(0, 0, 0);
+    stunts.reset();
+    $('toasts').innerHTML = '';
+    await setup();
+    model.group.visible = true;
+    ui.hide();
+    shift = 0;
+    resize();
+    $('hud').hidden = $('hudc').hidden = false;
+    state = 'flying';
+    keys.clear();
+    look.yaw = look.pitch = 0;
+    touch.throttle = null;
+    clearTrails();
+    called = 9;
+    sinceStart = 0;
+    place();
+    snapCamera();
+    await settle();
+    clock.getDelta();
+    sound.pause(false);
+  } finally {
+    busy = false;
+    await fade(false);
   }
 }
-
-// ---------- start / respawn ----------
-// the direction closest to `want` with nothing in the way for 3 km (or the clearest one there
-// is), so you never start facing a cliff
-function openHeading(x, y, z, want) {
-  let best = want, far = -1;
-  for (let i = 0; i < 36; i++) {
-    const a = want + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * (Math.PI / 18); // 0, +10, -10, +20, ... degrees
-    let d = 0;
-    while (d < 3000 && surfaceAt(x - Math.sin(a) * d, z - Math.cos(a) * d) < y - 30) d += 50;
-    if (d >= 3000) return a;
-    if (d > far) (far = d), (best = a);
-  }
-  return best;
+// the runway to leave from: long enough, and not towards a mountain; near: a place to head for
+function takeoffEnd(a, to = null) {
+  const list = ends(a).filter((e) => e.len >= Math.min(spec.runway, a.len));
+  const cost = (e) => {
+    let c = 0;
+    for (let d = 500; d < 7000; d += 250) c = Math.max(c, surfaceAt(e.x + e.dx * (e.len + d), e.z + e.dz * (e.len + d)) - a.elev - d * 0.06);
+    if (to) c += 60 * (1 - Math.cos(Math.atan2(to.x - a.x, -(to.z - a.z)) - e.hdg));
+    return c;
+  };
+  return list.sort((p, q) => cost(p) - cost(q))[0];
 }
-function spawn(nearX = 0, nearZ = 0, heading = null) {
-  // somewhere over the water or a valley, with room to fly
-  let best = null;
-  for (let r = 0; r < 6000 && !best; r += 300) {
-    for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
-      const x = nearX + Math.cos(a) * r, z = nearZ + Math.sin(a) * r;
-      if (heightAt(x, z) < 0) {
-        best = [x, z];
-        break;
-      }
+function onRunway(a, to) {
+  const e = takeoffEnd(a, to), u = model.kit.length * 0.55 + 40;
+  flight.park(e.x + e.dx * u, e.z + e.dz * u, e.hdg);
+  called = 9;
+}
+function startFree(id = save.home, time = save.settings.time, how = 'runway') {
+  restart = () => startFree(id, time, how);
+  return begin(async () => {
+    worldTime(time);
+    await usePlane(save.plane);
+    const a = airport(id);
+    save.home = id;
+    store();
+    if (how === 'air') {
+      const e = takeoffEnd(a), x = e.x + e.dx * (e.len + 2500), z = e.z + e.dz * (e.len + 2500);
+      flight.air(x, Math.max(surfaceAt(x, z), a.elev) + 450, z, e.hdg, lerp(spec.slow, spec.fast, 0.45), 0.6);
+      hint(isTouch ? 'Left: steer. Right: throttle' : 'W S nose   A D roll   Shift Ctrl throttle', 6);
+    } else {
+      onRunway(a);
+      startHint();
     }
+  });
+}
+const startHint = () => hint(isTouch ? 'Slide the throttle up, then push the stick up to lift off' : `Hold Shift for full throttle, then W at ${spec.rotate} kts to lift off`, 9);
+function startContract(o) {
+  restart = () => startContract(o);
+  return begin(async () => {
+    worldTime(o.time);
+    await usePlane(save.plane);
+    onRunway(airport(o.from), airport(o.to));
+    mission = new Contract(o);
+    mission.begin(game);
+    startHint();
+  });
+}
+function startRace(def) {
+  restart = () => startRace(def);
+  return begin(async () => {
+    worldTime(save.settings.time);
+    await usePlane(save.plane);
+    mission = new Race(def, spec, game.top);
+    const g = mission.gates[0], v = Math.min(spec.fast * 0.7, def.top * 0.85), back = v * KTS * 5 + 250;
+    const x = g.x - Math.sin(g.hdg) * back, z = g.z + Math.cos(g.hdg) * back;
+    let y = g.y;
+    for (let d = 0; d < back; d += 60) y = Math.max(y, surfaceAt(g.x - Math.sin(g.hdg) * d, g.z + Math.cos(g.hdg) * d) + 45);
+    flight.air(x, y, z, g.hdg, v, clamp((v - spec.slow) / (spec.fast - spec.slow), 0, 1), Math.atan2(g.y - y, back));
+    hint('Fly through the orange ring', 4);
+  });
+}
+function startLanding(def) {
+  restart = () => startLanding(def);
+  return begin(async () => {
+    worldTime(def.time);
+    await usePlane(def.plane);
+    mission = new LandingTest(def);
+    const e = mission.end(spec), d = def.km * 1000, x = e.x - e.dx * d, z = e.z - e.dz * d;
+    const y = Math.max(e.y + (d + 320) * 0.0524 + 5, surfaceAt(x, z) + 120);
+    flight.air(x, y, z, e.hdg, spec.approach * 1.35, clamp((spec.approach * 1.02 - spec.slow) / (spec.fast - spec.slow), 0, 1), -0.03);
+    flight.airTime = 30;
+    if (def.wind) flight.wind.set(-e.dz, 0, e.dx).multiplyScalar(def.wind);
+    hint(`Follow the blue frames down. ${spec.approach} kts is a good speed`, 6);
+  });
+}
+// finished: r is what ui.result shows
+function finish(r) {
+  if (mission) mission.over = true;
+  if (r.total) earn(r.total);
+  store(true);
+  r.ok ? sound.win() : sound.lose();
+  if (net.active && r.medal >= 0) net.sendEvent({ k: 'won', a: `${r.title}, ${mission.title}` });
+  setTimeout(() => {
+    if (state !== 'flying') return;
+    mission = null;
+    state = 'result';
+    ui.show('result', r);
+    $('hud').hidden = $('hudc').hidden = true;
+  }, r.medal >= 0 || r.again ? 900 : 1300);
+}
+async function toMenu(screen = 'home') {
+  if (busy) return;
+  busy = true;
+  const first = state === 'loading';
+  if (!first) await fade(true);
+  try {
+    mission = null;
+    crashT = 0;
+    markers.hide();
+    clearTrails();
+    if (!canUse(byId[save.plane], airport(save.home))) save.home = 'HLD';
+    await usePlane(save.plane);
+    worldTime(save.settings.time);
+    onRunway(airport(save.home));
+    model.group.visible = true;
+    state = 'menu';
+    $('hud').hidden = $('hudc').hidden = true;
+    sound.pause(true);
+    place();
+    ui.show(screen);
+    update(0);
+    await settle(first ? 9000 : 2500);
+  } finally {
+    busy = false;
+    if (!first) await fade(false);
   }
-  const [x, z] = best || [nearX, nearZ];
-  let y = Math.max(surfaceAt(x, z), surfaceAt(x, z - 600)) + 160;
-  if (bridge && bridge.distance(x, z) < 1500) y = Math.max(y, 260); // above the towers, not inside one
-  flight.reset(x, y, z, openHeading(x, y, z, heading === null ? Math.random() * Math.PI * 2 : heading));
-  flight.throttle = 0.6;
-  clearTrails();
+}
+// the hangar: stand another plane here
+async function showPlane(id, paint) {
+  if (state !== 'menu') return;
+  await usePlane(id, paint);
+  if (state !== 'menu') return;
+  onRunway(airport(save.home));
+  model.group.visible = true;
+  place();
+}
+let timeT = 0;
+function previewTime(id) {
+  clearTimeout(timeT);
+  timeT = setTimeout(() => state === 'menu' && worldTime(id), 60);
+}
+function pauseGame() {
+  if (state !== 'flying' || busy) return;
+  if (mapOpen) return openMap(false);
+  state = 'paused';
+  sound.pause(true);
+  ui.show('pause');
+  $('hud').hidden = $('hudc').hidden = true;
+}
+function resume() {
+  if (state !== 'paused' && state !== 'result') return;
+  state = 'flying';
+  ui.hide();
+  $('hud').hidden = $('hudc').hidden = false;
+  keys.clear();
+  sound.pause(false);
+  clock.getDelta();
+}
+
+// ---------- messages ----------
+function hint(text, secs = 2.4) {
+  $('hint').textContent = text;
+  hintT = secs;
+}
+function toast(title, sub = '', kind = '') {
+  const t = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span');
+  t.className = 'toast ' + kind;
+  b.textContent = title;
+  s.textContent = sub;
+  t.append(b, s);
+  $('toasts').append(t);
+  while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
+  setTimeout(() => t.remove(), 3600);
 }
 
 // ---------- controls ----------
-const keys = new Set();
-let invert = localStorage.getItem('jetvibe_invert') === '1';
-$('opt-invert').checked = invert;
-$('opt-invert').onchange = (e) => {
-  invert = e.target.checked;
-  localStorage.setItem('jetvibe_invert', invert ? '1' : '0');
-};
-const touch = { pitch: 0, roll: 0, throttle: null };
-// throttle buttons on the screen: hold one to speed up or slow down (like Shift / Ctrl)
+const keys = new Set(), touch = { pitch: 0, roll: 0, throttle: null };
 let thrButton = 0;
 for (const [id, dir] of [['thr-up', 1], ['thr-down', -1]]) {
-  const b = $(id);
-  const stop = () => {
-    if (thrButton === dir) thrButton = 0;
-    b.classList.remove('on');
-  };
+  const b = $(id), stop = () => (thrButton === dir && (thrButton = 0), b.classList.remove('on'));
   b.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     b.setPointerCapture(e.pointerId);
     thrButton = dir;
     b.classList.add('on');
   });
-  b.addEventListener('pointerup', stop);
-  b.addEventListener('pointercancel', stop);
-  b.addEventListener('lostpointercapture', stop);
-  b.addEventListener('contextmenu', (e) => e.preventDefault()); // (a long press on phones)
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, stop);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
-window.addEventListener('keydown', (e) => {
+addEventListener('keydown', (e) => {
+  if (e.target.matches && e.target.matches('input:not([type=checkbox]):not([type=range])')) {
+    if (e.code === 'Enter') ui.el.querySelector($('cd') === e.target ? '[data-do=join]' : '[data-do=create]')?.click();
+    return;
+  }
   keys.add(e.code);
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code) && state === 'flying') e.preventDefault();
   if (e.repeat) return;
-  if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
-  if (e.code === 'KeyM') toggleSound();
-  if (e.code === 'KeyG') setQuality(quality >= QUALITY.length ? 1 : quality + 1);
-  if (e.code === 'KeyR') toggleRecording();
-  if (e.code === 'KeyC') {
-    camMode = (camMode + 1) % CAMS.length;
-    hint(CAMS[camMode].name);
+  const k = e.code;
+  if (k === 'Escape' || k === 'KeyP') {
+    if (state === 'flying') pauseGame();
+    else if (state === 'paused') ui.screen === 'pause' ? resume() : ui.show('pause');
+    else if (state === 'menu' && ui.screen !== 'home') ui.show('home');
+  }
+  if (k === 'KeyM') toggleSound();
+  if (state === 'menu' && ui.screen !== 'home') return;
+  if (k === 'KeyG') setQuality(quality >= QUALITY.length ? 1 : quality + 1);
+  if (k === 'KeyR') toggleRecording();
+  if (state !== 'flying') return;
+  if (k === 'Tab') openMap(!mapOpen);
+  if (k === 'KeyC') setView((view + 1) % VIEWS.length);
+  if (k === 'KeyV') setView(view === 2 ? 0 : 2);
+  if (k === 'KeyH') (hidden = !hidden), ($('hud').style.opacity = hidden ? 0 : 1);
+  if (k === 'KeyL' && !spec.fixedGear && !flight.onGround) {
+    flight.manualGear = flight.gear > 0.5 ? 0 : 1;
+    hint(flight.manualGear ? 'Gear down' : 'Gear up');
   }
 });
-window.addEventListener('keyup', (e) => keys.delete(e.code));
-window.addEventListener('blur', () => keys.clear());
-const down = (...codes) => codes.some((c) => keys.has(c));
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+document.addEventListener('visibilitychange', () => document.hidden && state === 'flying' && !net.active && !recorder.active && !busy && pauseGame());
+// (Ctrl is the throttle and W the nose: Ctrl + W must not close the game in the middle of a flight)
+addEventListener('beforeunload', (e) => state === 'flying' && !flight.onGround && e.preventDefault());
+const down = (...c) => c.some((k) => keys.has(k));
 function readInput() {
+  if (game.auto) return game.auto; // (used for testing)
+  if (mapOpen && !net.active) return { pitch: 0, roll: 0, yaw: 0, throttle: 0 };
   let pitch = (down('KeyW', 'ArrowUp') ? 1 : 0) - (down('KeyS', 'ArrowDown') ? 1 : 0);
-  if (invert) pitch = -pitch;
+  if (save.settings.invert) pitch = -pitch;
   pitch += touch.pitch;
   const roll = (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + touch.roll;
   const yaw = (down('KeyE') ? 1 : 0) - (down('KeyQ') ? 1 : 0);
-  let throttle = (down('ShiftLeft', 'ShiftRight') ? 1 : 0) - (down('ControlLeft', 'ControlRight') ? 1 : 0) + thrButton;
-  if (thrButton) touch.throttle = null; // the buttons take over from the slider
-  if (touch.throttle !== null) {
-    flight.throttle = touch.throttle;
-    throttle = 0;
-  }
-  const clamp = (x) => Math.max(-1, Math.min(1, x));
-  return { pitch: clamp(pitch), roll: clamp(roll), yaw, throttle };
+  let throttle = (down('ShiftLeft', 'ShiftRight', 'KeyX') ? 1 : 0) - (down('ControlLeft', 'ControlRight', 'KeyZ') ? 1 : 0) + thrButton;
+  if (throttle) touch.throttle = null;
+  if (touch.throttle !== null) (flight.throttle = touch.throttle), (throttle = 0);
+  return { pitch: clamp(pitch, -1, 1), roll: clamp(roll, -1, 1), yaw, throttle: clamp(throttle, -1, 1) };
 }
-
-// phones: a stick for steering and a throttle slider
 function setupTouch() {
   $('touch').hidden = false;
   $('hud').classList.add('has-touch');
   const stick = $('stick'), knob = $('stick-knob');
-  let stickId = null;
-  const moveStick = (e) => {
-    const r = stick.getBoundingClientRect();
-    const R = r.width / 2;
+  let id = null;
+  const move = (e) => {
+    const r = stick.getBoundingClientRect(), R = r.width / 2;
     let dx = (e.clientX - r.left - R) / R, dy = (e.clientY - r.top - R) / R;
     const len = Math.hypot(dx, dy);
     if (len > 1) (dx /= len), (dy /= len);
     knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`;
-    touch.roll = dx;
-    touch.pitch = invert ? dy : -dy; // drag up = nose up (or down, with flight-sim controls)
+    touch.roll = dx * Math.abs(dx) * 0.6 + dx * 0.4;
+    touch.pitch = save.settings.invert ? dy : -dy; // drag up = nose up (or down, with flight-sim controls)
   };
-  stick.addEventListener('pointerdown', (e) => {
-    stickId = e.pointerId;
-    stick.setPointerCapture(e.pointerId);
-    moveStick(e);
-  });
-  stick.addEventListener('pointermove', (e) => e.pointerId === stickId && moveStick(e));
-  const release = (e) => {
-    if (e.pointerId !== stickId) return;
-    stickId = null;
+  stick.addEventListener('pointerdown', (e) => ((id = e.pointerId), stick.setPointerCapture(id), move(e)));
+  stick.addEventListener('pointermove', (e) => e.pointerId === id && move(e));
+  for (const n of ['pointerup', 'pointercancel']) stick.addEventListener(n, (e) => {
+    if (e.pointerId !== id) return;
+    id = null;
     touch.roll = touch.pitch = 0;
     knob.style.transform = '';
-  };
-  stick.addEventListener('pointerup', release);
-  stick.addEventListener('pointercancel', release);
-  const thr = $('throttle');
-  const setThr = (e) => {
-    const r = thr.getBoundingClientRect();
-    touch.throttle = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
-  };
-  thr.addEventListener('pointerdown', (e) => {
-    thr.setPointerCapture(e.pointerId);
-    setThr(e);
   });
-  thr.addEventListener('pointermove', (e) => e.buttons && setThr(e));
 }
-
-// ---------- camera ----------
-const CAMS = [
-  { name: 'Chase camera', back: 17, up: 4.2, look: 22 },
-  { name: 'Far camera', back: 36, up: 9, look: 30 },
-  { name: 'Cockpit', cockpit: true },
-];
-let camMode = 0;
-const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camUp = new THREE.Vector3(0, 1, 0);
-const tmp = new THREE.Vector3();
-function updateCamera(dt, orbit) {
-  const q = jet.quaternion;
-  if (orbit !== null) {
-    // title screen: slowly circle the jet
-    tmp.set(Math.sin(orbit) * 26, 6 + Math.sin(orbit * 0.7) * 3, Math.cos(orbit) * 26);
-    camera.position.copy(jet.position).add(tmp);
-    camera.up.set(0, 1, 0);
-    camera.lookAt(jet.position);
-    jet.visible = true;
-    return;
-  }
-  if (crashTimer > 0) {
-    // crashed: back off and watch the explosion
-    camPos.lerp(tmp.copy(crashAt).add(crashView), 1 - Math.exp(-2.5 * dt));
-    camPos.y = Math.max(camPos.y, surfaceAt(camPos.x, camPos.z) + 5);
-    camera.position.copy(camPos);
-    camera.up.set(0, 1, 0);
-    camera.lookAt(crashAt);
-    return;
-  }
-  const c = CAMS[camMode];
-  jet.visible = !c.cockpit;
-  if (c.cockpit) {
-    camera.position.copy(tmp.set(0, 1.1, -3).applyQuaternion(q).add(jet.position));
-    camera.quaternion.copy(q);
-    return;
-  }
-  const want = tmp.set(0, c.up, c.back).applyQuaternion(q).add(jet.position);
-  const k = 1 - Math.exp(-7 * dt);
-  camPos.lerp(want, k);
-  if (camPos.distanceTo(jet.position) > 200) camPos.copy(want); // after a respawn
-  // stay above the ground
-  camPos.y = Math.max(camPos.y, surfaceAt(camPos.x, camPos.z) + 2);
-  camLook.copy(tmp.set(0, 1.5, -c.look).applyQuaternion(q).add(jet.position));
-  camUp.lerp(tmp.set(0, 1, 0).applyQuaternion(q).lerp(new THREE.Vector3(0, 1, 0), 0.45), 1 - Math.exp(-3 * dt)).normalize();
-  camera.position.copy(camPos);
-  camera.up.copy(camUp);
-  camera.lookAt(camLook);
-  // feel the speed: wider view when fast
-  const fov = 60 + Math.min(16, Math.max(0, (flight.speed - 250) / 30));
-  camera.fov += (fov - camera.fov) * k;
-  camera.updateProjectionMatrix();
+// the throttle meter is also a slider
+{
+  const thr = $('throttle'), set = (e) => {
+    const r = thr.getBoundingClientRect();
+    touch.throttle = clamp(1 - (e.clientY - r.top - 6) / (r.height - 12), 0, 1);
+  };
+  thr.style.pointerEvents = 'auto';
+  thr.addEventListener('pointerdown', (e) => (thr.setPointerCapture(e.pointerId), set(e)));
+  thr.addEventListener('pointermove', (e) => e.buttons && set(e));
 }
-
-// ---------- HUD ----------
-let hintTimer = 0;
-function hint(text, secs = 2.2) {
-  $('hint').textContent = text;
-  hintTimer = secs;
-}
-function refreshSound() {
-  $('btn-sound').innerHTML = sound.muted ? '&#128263;' : '&#128266;';
+// dragging on the picture: look around
+const look = { yaw: 0, pitch: 0, held: false, t: 0 }, orbit = { a: 0.75, up: 0.16, zoom: 1, t: 9 };
+$('game').addEventListener('pointerdown', (e) => ((look.held = e.pointerId), $('game').setPointerCapture(e.pointerId)));
+$('game').addEventListener('pointermove', (e) => {
+  if (look.held !== e.pointerId) return;
+  const k = 3.4 / Math.min(innerWidth, innerHeight);
+  if (state === 'menu') (orbit.a -= e.movementX * k), (orbit.up = clamp(orbit.up + e.movementY * k * 0.6, 0.02, 1.1)), (orbit.t = 0);
+  else (look.yaw = clamp(look.yaw - e.movementX * k, -Math.PI, Math.PI)), (look.pitch = clamp(look.pitch - e.movementY * k, -1.2, 1.2)), (look.t = 0);
+});
+for (const n of ['pointerup', 'pointercancel']) $('game').addEventListener(n, () => (look.held = false));
+addEventListener('wheel', (e) => {
+  if (e.target !== $('game')) return;
+  if (state === 'menu') orbit.zoom = clamp(orbit.zoom * Math.exp(e.deltaY * 0.0008), 0.65, 1.8);
+  else if (state === 'flying') zoom = clamp(zoom * Math.exp(e.deltaY * 0.0008), 0.6, 2.4);
+}, { passive: true });
+function soundIcon() {
   $('btn-sound').classList.toggle('off', sound.muted);
 }
+let oldVolume = 0.8;
 function toggleSound() {
-  sound.setMuted(!sound.muted);
-  refreshSound();
+  if (sound.muted) save.settings.volume = oldVolume || 0.8;
+  else (oldVolume = save.settings.volume), (save.settings.volume = 0);
+  store();
+  sound.setVolume();
+  soundIcon();
 }
 $('btn-sound').onclick = toggleSound;
-$('btn-pause').onclick = () => togglePause();
-refreshSound();
+$('btn-pause').onclick = pauseGame;
+$('btn-cam').onclick = () => setView((view + 1) % VIEWS.length);
+$('btn-map').onclick = $('mini').onclick = () => openMap(true);
+$('map-close').onclick = () => openMap(false);
+$('map-clear').onclick = () => ((waypoint = null), drawBigMap());
 
-// ---------- game state ----------
-let state = 'loading'; // loading -> menu -> flying <-> paused
-let crashTimer = 0;
-let bridge = null; // made once the terrain has loaded
-const crashAt = new THREE.Vector3(), crashView = new THREE.Vector3();
-let orbit = 0;
+// ---------- map ----------
+const miniMap = new MiniMap($('mini-map'));
+let bigMap = null;
+function openMap(on) {
+  if (state !== 'flying') return;
+  mapOpen = on;
+  $('mapview').hidden = !on;
+  sound.pause(on && !net.active);
+  if (!on) return clock.getDelta();
+  bigMap ||= new BigMap($('big-map'), (x, z) => {
+    if (mission) return;
+    const a = AIRPORTS.find((q) => Math.hypot(q.x - x, q.z - z) < 1800);
+    waypoint = a ? { x: a.x, z: a.z, y: a.elev, label: a.id, airport: a } : { x, z, y: surfaceAt(x, z) + 40, label: 'Waypoint' };
+    drawBigMap();
+  });
+  bigMap.zoom = Math.max(bigMap.zoom, innerWidth / innerHeight > 1 ? 1 : 1.6);
+  $('map-tip').textContent = mission ? 'Your route is marked in orange. Scroll to zoom, drag to move.' : 'Click anywhere to set a waypoint, or an airport to be guided in. Scroll to zoom, drag to move.';
+  drawBigMap();
+}
+const friends = () => [...others.list().map((o) => ({ x: o.pos.x, z: o.pos.z, hdg: hdgOf(o.quat), color: o.color, name: o.name })), ...(traffic ? traffic.list.map((t) => ({ x: t.m.group.position.x, z: t.m.group.position.z, hdg: t.hdg || 0, color: 'rgba(226,234,240,0.75)' })) : [])];
+const hdgOf = (q) => ((t1.set(0, 0, -1).applyQuaternion(q)), Math.atan2(t1.x, -t1.z));
+function drawBigMap() {
+  $('map-clear').hidden = !waypoint || !!mission;
+  const t = target();
+  bigMap.draw({ pos: flight.pos, hdg: flight.heading, waypoint: t || null, others: friends(), gates: mission && mission.gates, sel: t && t.airport && t.airport.id });
+}
+const target = () => (mission && !mission.over ? mission.target : waypoint);
 
-function startFlying() {
-  sound.start();
-  sound.pause(false);
-  $('menu').hidden = true;
-  $('hud').hidden = false;
+// ---------- cameras ----------
+const VIEWS = ['Chase view', 'Far view', 'Cockpit', 'Wing view', 'Fly-by'];
+let view = save.settings.camera || 0, zoom = 1, shake = 0;
+const camPos = V(), camUp = new THREE.Vector3(0, 1, 0), t1 = V(), t2 = V(), t3 = V(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(1, 0, 0);
+const fly = { p: V(), t: 0 };
+function setView(i) {
+  view = i;
+  save.settings.camera = i;
+  store();
+  look.yaw = look.pitch = 0;
+  fly.t = 0;
+  snapCamera();
+  hint(VIEWS[view]);
+}
+const size = () => Math.max(0.6, Math.max(model.kit.length, model.kit.span * 0.85) / 18);
+function chase(out) {
+  const k = size(), far = view === 1 ? 2.1 : 1;
+  return out.set(0, 4.2 * k ** 0.92 * (far > 1 ? 2 : 1), 17 * k ** 0.95 * far * zoom);
+}
+function snapCamera() {
+  camPos.copy(chase(t1).applyQuaternion(flight.quat).add(flight.pos));
+  camUp.copy(UP);
+  camera.near = 3;
+  film.prevCam.valid = false;
+}
+function updateCamera(dt) {
+  const q = model.group.quaternion, p = flight.pos, k = size();
+  let fov = 60;
+  camera.near = 3;
   if (state === 'menu') {
-    hint(isTouch ? 'Left stick: steer  ·  Right slider: throttle' : 'W/S nose · A/D roll · Shift/Ctrl throttle', 5);
-    camPos.copy(camera.position);
+    orbit.t += dt;
+    if (orbit.t > 4) orbit.a += dt * 0.05;
+    const L = Math.max(model.kit.length, model.kit.span * 0.95), d = (0.83 + 0.65 / (0.768 * camera.aspect * room)) * L * orbit.zoom, h = flight.hdg + orbit.a;
+    const c = Math.cos(orbit.up);
+    camera.position.set(p.x + Math.sin(h) * d * c, p.y + Math.sin(orbit.up) * d + L * 0.02, p.z - Math.cos(h) * d * c);
+    camera.position.y = Math.max(camera.position.y, surfaceAt(camera.position.x, camera.position.z) + 1.3);
+    camera.up.copy(UP);
+    camera.lookAt(p.x, p.y + L * 0.035, p.z);
+    fov = 42;
+  } else if (crashT > 0) {
+    // back off and watch
+    camPos.lerp(t1.copy(crashAt).add(crashView), 1 - Math.exp(-2.5 * dt));
+    camPos.y = Math.max(camPos.y, surfaceAt(camPos.x, camPos.z) + 5);
+    camera.position.copy(camPos);
+    camera.up.copy(UP);
+    camera.lookAt(crashAt);
+  } else if (view === 2) {
+    // from the pilot's seat
+    camera.position.copy(model.spot('eye', t1));
+    camera.quaternion.copy(q).multiply(q1.setFromAxisAngle(UP, look.yaw)).multiply(q2.setFromAxisAngle(RIGHT, look.pitch - 0.085));
+    fov = 68;
+  } else if (view === 3) {
+    const sp = model.kit.span, L = model.kit.length;
+    t1.set(sp * 0.16 + 1.4, L * 0.075 + 1.2, L * 0.24 + 1).multiplyScalar(zoom).applyQuaternion(q).add(p);
+    camera.position.copy(t1);
+    camera.quaternion.copy(q).multiply(q1.setFromAxisAngle(UP, -0.5 + look.yaw)).multiply(q2.setFromAxisAngle(RIGHT, -0.08 + look.pitch));
+    fov = 66;
+  } else if (view === 4) {
+    // a spot beside the way ahead that the plane roars past
+    fly.t -= dt;
+    const d = fly.p.distanceTo(p), v = Math.max(20, flight.vel.length());
+    if (fly.t <= 0 || d > v * 5 + 140 * k) {
+      const f = flight.forward(t1).setY(clamp(t1.y, -0.3, 0.3)).normalize(), side = Math.random() < 0.5 ? -1 : 1;
+      fly.p.copy(p).addScaledVector(f, v * 2.6 + 40 * k).addScaledVector(t2.crossVectors(f, UP).normalize(), side * (12 + 14 * k));
+      fly.p.y += (Math.random() * 14 - 4) * k;
+      fly.p.y = Math.max(fly.p.y, surfaceAt(fly.p.x, fly.p.z) + 2.2);
+      fly.t = 9;
+      film.prevCam.valid = false;
+    }
+    camera.position.copy(fly.p);
+    camera.up.copy(UP);
+    camera.lookAt(p);
+    fov = clamp((Math.atan((Math.max(model.kit.length, model.kit.span) * 1.5) / Math.max(20, d)) * 360) / Math.PI, 5, 62);
+  } else {
+    const base = flight.quat, off = chase(t1);
+    if (look.yaw || look.pitch) {
+      off.applyQuaternion(q1.setFromAxisAngle(RIGHT, look.pitch * 0.9)).applyQuaternion(q1.setFromAxisAngle(UP, look.yaw));
+    }
+    const back = off.length(), want = off.applyQuaternion(base).add(p), v = flight.speed * KTS, s = 1 - Math.exp(-7 * dt);
+    // the faster, the further it falls behind (but never too far)
+    camPos.addScaledVector(flight.vel, dt * Math.max(0, 1 - (0.8 * back * 7) / Math.max(1, v)));
+    camPos.lerp(want, look.yaw || look.pitch ? Math.min(1, s * 2.5) : s);
+    if (camPos.distanceTo(p) > back * 4 + 260) camPos.copy(want);
+    camPos.y = Math.max(camPos.y, surfaceAt(camPos.x, camPos.z) + 1.6);
+    const ahead = 22 * k * (Math.cos(look.yaw) > 0.4 && Math.abs(look.pitch) < 0.7 ? 1 : 0);
+    t2.set(0, 1.5 * k, -ahead).applyQuaternion(base).add(p);
+    camUp.lerp(t3.set(0, 1, 0).applyQuaternion(base).lerp(UP, 0.45), 1 - Math.exp(-3 * dt)).normalize();
+    camera.position.copy(camPos);
+    camera.up.copy(camUp);
+    camera.lookAt(t2);
+    fov = 60 + clamp((flight.speed / spec.fast - 0.42) * 26, 0, 15);
   }
-  state = 'flying';
-  keys.clear();
-}
-function togglePause() {
-  if (state === 'flying') {
-    state = 'paused';
-    sound.pause(true);
-    $('btn-fly').textContent = 'Resume';
-    $('menu').hidden = false;
-    $('hud').hidden = true;
-  } else if (state === 'paused') {
-    startFlying();
+  if (state === 'flying' && crashT <= 0) {
+    // a little shaking: wheels on the runway, afterburner, a stall
+    const want = (flight.onGround ? Math.min(1, flight.speed / 150) * 0.35 + (flight.bump || 0) * 1.4 : 0) + (flight.stalling ? 0.9 : 0) + model.s.fire * 0.12;
+    shake += (want - shake) * Math.min(1, dt * 6);
+    if (shake > 0.01) {
+      const a = 0.0016 * shake, t = performance.now() / 1000;
+      camera.quaternion.multiply(q1.setFromAxisAngle(RIGHT, Math.sin(t * 57) * a + Math.sin(t * 91) * a * 0.6)).multiply(q1.setFromAxisAngle(UP, Math.sin(t * 73) * a));
+    }
+    look.t += dt;
+    if (!look.held && look.t > 1.6) (look.yaw *= Math.exp(-4 * dt)), (look.pitch *= Math.exp(-4 * dt)), Math.abs(look.yaw) + Math.abs(look.pitch) < 0.01 && (look.yaw = look.pitch = 0);
   }
+  if (view === 3 || state === 'menu') camera.near = 1.2;
+  const f = state === 'menu' || view === 4 || view === 2 ? fov : camera.fov + (fov - camera.fov) * (1 - Math.exp(-5 * dt));
+  camera.fov = innerHeight > innerWidth ? Math.min(88, f * 1.25) : f;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
 }
-$('btn-fly').onclick = startFlying;
 
-// autopilot for the title screen: keep a nice height above the ground
-function autopilot() {
-  const f = flight.forward(new THREE.Vector3());
-  const p = flight.pos;
-  let ground = 0;
-  for (const d of [0, 300, 700, 1200]) ground = Math.max(ground, surfaceAt(p.x + f.x * d, p.z + f.z * d));
-  const want = ground + 180;
-  return { pitch: Math.max(-1, Math.min(1, (want - p.y) / 120 - f.y * 3)), roll: 0, yaw: 0, throttle: 0 };
+// ---------- effects behind the plane ----------
+function clearTrails() {
+  for (const r of [...tips, ...trails]) r.clear();
+}
+function updateTrails(dt) {
+  const f = flight, on = !f.onGround && crashT <= 0, fast = f.speed / spec.fast;
+  const pull = on ? clamp((Math.abs(f.g) - 2.6) / 4, 0, 1) * 0.75 + clamp((fast - 0.92) / 0.12, 0, 1) * 0.25 : 0;
+  const high = on && spec.cls !== 'light' && spec.cls !== 'warbird' ? clamp((f.pos.y - 2300) / 500, 0, 1) * 0.55 : 0, k = size();
+  tips.forEach((r, i) => r.update(dt, model.spot(i ? 'tip_R' : 'tip_L', t1), pull, 0.06 + 0.05 * k, 0.12, 1.5, camera));
+  const names = Object.keys(model.kit.spots).filter((n) => n.startsWith('exhaust'));
+  trails.forEach((r, i) => r.update(dt, names.length ? model.spot(names[i ? names.length - 1 : 0], t1) : t1.copy(f.pos), light.night ? high * 0.25 : high, 0.7 * Math.sqrt(k), 0.55, 9, camera, 30));
+}
+
+// ---------- a crash ----------
+const WHY = { water: 'Into the water', gear: 'The wheels were still up', hard: 'Came down too hard', angle: 'Hit the ground at a bad angle', fast: 'Touched down far too fast', ground: 'Hit the ground', object: 'Hit an obstacle', plane: 'Hit another plane', trees: 'Into the trees' };
+function crash(why) {
+  if (crashT > 0) return;
+  const water = why === 'water';
+  crashAt.copy(flight.pos);
+  crashAt.y = Math.max(crashAt.y, surfaceAt(crashAt.x, crashAt.z) + 1);
+  puffs.explode(crashAt, water, model.kit.length / 18);
+  water ? sound.splash() : sound.boom();
+  crashView.copy(camera.position).sub(flight.pos).setY(0);
+  if (crashView.lengthSq() < 1) crashView.set(0, 0, 1);
+  crashView.setLength(45 * size() ** 0.7).setY(22 * size() ** 0.7);
+  camPos.copy(camera.position);
+  crashT = mission ? 2 : 2.6;
+  model.group.visible = false;
+  save.crashes++;
+  stunts.reset();
+  store();
+  net.sendEvent({ k: 'boom', n: water ? 1 : 0 });
+  toast(WHY[why] || 'Crashed', mission ? '' : 'A new plane is on its way', 'bad');
+  if (mission) {
+    const title = mission.title;
+    mission.over = true;
+    setTimeout(() => {
+      if (state !== 'flying') return;
+      mission = null;
+      state = 'result';
+      sound.pause(true);
+      ui.show('result', { title: 'Crashed', sub: `${title}: ${(WHY[why] || '').toLowerCase()}`, crash: true });
+      $('hud').hidden = $('hudc').hidden = true;
+    }, 1900);
+  }
+}
+function respawn() {
+  // back in the air, a bit further back and high enough
+  const h = flight.heading || 0;
+  let best = null, bd = -1;
+  for (let i = 0; i < 24; i++) {
+    const a = h + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * (Math.PI / 12);
+    let d = 0, top = 0;
+    for (; d < 5000; d += 100) (top = Math.max(top, surfaceAt(crashAt.x + Math.sin(a) * d, crashAt.z - Math.cos(a) * d)));
+    const s = -top - Math.abs(i) * 6;
+    if (!best || s > bd) (bd = s), (best = { a, top });
+  }
+  flight.air(crashAt.x, Math.max(best.top * 0.6, surfaceAt(crashAt.x, crashAt.z)) + 320, crashAt.z, best.a, lerp(spec.slow, spec.fast, 0.45), 0.6);
+  model.group.visible = true;
+  model.s.gear = flight.gear;
+  clearTrails();
+  place();
+  snapCamera();
+  called = 9;
+}
+const probe = V();
+function collisions(dt) {
+  const f = flight, p = f.pos, sp = model.kit.span, L = model.kit.length;
+  if (bridge.hitsPath(p, f.vel, dt)) return 'object';
+  const o = scenery.hits(p, Math.min(4, sp * 0.1), 1.6);
+  if (o) return 'object';
+  if (parked.hits(p, Math.min(7, L * 0.18)) || traffic.hits(p, 5)) return 'plane';
+  if (f.onGround) return f.speed > 25 && !pavedAt(p.x, p.z) && treesAt(p.x, p.z) > 0.55 ? 'trees' : null;
+  // the wing tips, the nose and the tail
+  for (const [x, z] of [[sp * 0.47, L * 0.08], [-sp * 0.47, L * 0.08], [0, -L * 0.45], [0, L * 0.45]]) {
+    probe.set(x, 0, z).applyQuaternion(f.quat).add(p);
+    if (f.height > 0 && probe.y < surfaceAt(probe.x, probe.z) - (f.height < 6 ? 2.5 : 0.3)) return heightAt(probe.x, probe.z) <= 0 ? 'water' : 'ground';
+    if (sp > 20 && scenery.solids.hits(probe, 1, 1)) return 'object';
+  }
+  return null;
+}
+
+// ---------- every frame ----------
+let warning = '', called = 9, alarmT = 0, sendT = 0, gearWas = 1;
+const CALLS = [500, 200, 100, 50, 40, 30, 20, 10];
+function callouts(agl) {
+  // heights read out on the way down to a runway
+  const ft = agl * 3.281;
+  while (called < CALLS.length && ft < CALLS[called]) {
+    if (called === CALLS.length - 1 || ft > CALLS[called + 1]) sound.say(String(CALLS[called]), true);
+    called++;
+  }
+}
+function place() {
+  const g = model.group;
+  g.position.copy(flight.pos);
+  g.quaternion.copy(flight.quat);
+  if (flight.aoa) g.quaternion.multiply(q1.setFromAxisAngle(RIGHT, flight.aoa));
+  g.updateMatrixWorld();
+}
+function fly1(dt) {
+  sinceStart += dt;
+  if (crashT > 0) {
+    crashT -= dt;
+    if (crashT <= 0 && !mission && state === 'flying') respawn();
+    else if (crashT <= 0) crashT = 0.01;
+    return;
+  }
+  const input = readInput(), old = t3.copy(flight.pos);
+  flight.step(dt, input);
+  // the edge of the map: turn back gently
+  const edge = Math.max(Math.abs(flight.pos.x), Math.abs(flight.pos.z)) - (MAP_HALF - 1500);
+  if (edge > 0) {
+    if (hintT <= 0) hint('Open ocean ahead. Turning you back', 3);
+    const home = Math.atan2(-flight.pos.x, flight.pos.z), d = Math.atan2(Math.sin(home - flight.heading), Math.cos(home - flight.heading));
+    flight.quat.premultiply(q1.setFromAxisAngle(UP, -clamp(d, -1, 1) * dt * Math.min(1.2, edge / 2500)));
+  }
+  save.km += flight.pos.distanceTo(old) / 1000;
+  if (flight.speed > save.topSpeed) save.topSpeed = flight.speed;
+  for (const e of flight.events.splice(0)) {
+    if (e.type === 'crash') return crash(e.why);
+    if (e.type === 'liftoff') {
+      lastLift = sinceStart;
+      called = 9;
+    }
+    if (e.type === 'touchdown') {
+      const hard = clamp(e.fpm / 1400, 0, 1);
+      sound.screech(hard);
+      shake = 1 + hard * 3;
+      for (const s of [-1, 1]) for (let i = 0; i < 5; i++) puffs[e.paved ? 'smoke' : 'dust'](t1.set(s * model.kit.span * 0.07, -flight.wheels + 0.3, model.kit.length * 0.04).applyQuaternion(flight.quat).add(flight.pos), flight.vel);
+      const G = gradeLanding(e);
+      if (sinceStart - lastLift > 25 || mission) {
+        save.landings++;
+        save.bestLanding = Math.max(save.bestLanding, G.score);
+        if (!mission && G.airport) {
+          const pay = Math.round((spec.pay * 160 * G.score) / 100 / 10) * 10;
+          earn(pay);
+          toast(G.name, `${G.fpm} ft/min, ${G.score} points   +${money(pay)}`, G.score >= 82 ? 'pay' : '');
+        } else toast(G.name, `${G.fpm} ft/min, ${G.score} points`);
+      }
+      if (G.airport) firstVisit(G.airport, game), mission || ((save.home = G.airport.id), store());
+      lastLift = sinceStart;
+    }
+    if (mission && !mission.over) mission.event(e, game);
+  }
+  const hit = collisions(dt);
+  if (hit) return crash(hit);
+  if (mission && !mission.over) mission.update(dt, game);
+  if (!mission || mission.type === 'contract') stunts.update(dt, game);
+  if (!mission || mission.type === 'contract') discover(game);
+
+  // warnings
+  const f = flight, agl = f.height, landing = f.gear > 0.5 && f.speed < spec.approach * 1.7;
+  warning = '';
+  if (!f.onGround) {
+    if (f.stalling) warning = 'STALL';
+    else if (!landing && agl < 1500) {
+      for (const s of [1.2, 2.2, 3.2]) if (f.pos.y + f.vel.y * s < surfaceAt(f.pos.x + f.vel.x * s, f.pos.z + f.vel.z * s) + 2) warning = 'PULL UP';
+      if (!warning && agl < 70 && f.vel.y < -1 && f.speed < spec.approach * 1.15 && f.gear < 0.5) warning = 'GEAR UP';
+    } else if (landing && agl < 90 && agl > 3 && f.vel.y < -9) warning = 'SINK RATE';
+    if (landing && f.vel.y < -0.5) callouts(agl);
+    if (agl > 220) called = 0;
+  }
+  if (warning && (alarmT -= dt) < 0) {
+    alarmT = warning === 'STALL' ? 0.45 : 1.3;
+    sound.alarm(warning === 'STALL' ? 'stall' : '');
+    if (warning === 'PULL UP') sound.say('Pull up', true);
+    if (warning === 'SINK RATE') sound.say('Sink rate', true);
+  } else if (!warning) alarmT = 0;
+  if ((f.gear > 0.5 ? 1 : 0) !== gearWas) {
+    gearWas = f.gear > 0.5 ? 1 : 0;
+    if (!spec.fixedGear) sound.gearMove();
+  }
+  // tyre smoke while braking hard, dust and spray
+  if (f.onGround && f.braking && f.speed > 60 && Math.random() < dt * 9) puffs.smoke(t1.set((Math.random() < 0.5 ? -1 : 1) * model.kit.span * 0.07, -flight.wheels + 0.2, 0).applyQuaternion(f.quat).add(f.pos), f.vel);
+  if (f.onGround && f.bump > 0.2 && Math.random() < dt * 22) puffs.dust(t1.set((Math.random() - 0.5) * model.kit.span * 0.2, -flight.wheels + 0.2, 0).applyQuaternion(f.quat).add(f.pos), f.vel);
+}
+
+// everything moves on by dt
+function update(dt, newFrame = true) {
+  const frozen = state === 'paused' || state === 'result' || (mapOpen && !net.active), playing = state === 'flying' && !frozen;
+  if (playing && !busy) fly1(dt);
+  const d = frozen ? 0 : dt;
+  place();
+  const f = flight, on = crashT <= 0;
+  model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, night: light.night, dist: camera.position.distanceTo(f.pos) });
+  if (state !== 'menu' || d) updateCamera(frozen ? 0 : dt);
+  const inside = view === 2 && state !== 'menu' && on;
+  puffs.update(d, camera);
+  if (d && on && state === 'flying') updateTrails(d);
+  others.update(dt, camera);
+  traffic.update(d, camera);
+  parked.update(d, camera, f.pos);
+  if (state === 'flying') markers.update(d, game, mission && !mission.over ? mission : null, target(), save.settings.guide);
+
+  // the world follows the camera
+  sky.position.copy(camera.position);
+  sun.target.position.copy(f.pos);
+  sun.position.copy(f.pos).addScaledVector(light.dir, 300);
+  sun.target.updateMatrixWorld();
+  ground.update(camera);
+  scenery.update(d, performance.now() / 1000, camera, innerHeight);
+  nearby.update(dt, camera, f.vel, state === 'menu' || busy ? 3 : 1);
+  sea.update(d, camera, on && playing ? f.pos : null, f.vel, heightAt);
+  clouds.update(d, on && playing ? f.pos : null, camera.position);
+
+  const near = camera.position.distanceTo(f.pos), v = t1.copy(camera.position).sub(f.pos).normalize().dot(f.vel);
+  sound.update({
+    rpm: on ? model.s.rpm : 0, fire: on ? model.s.fire : 0, speed: on ? f.speed : 0, inside, quiet: state === 'menu', wheels: f.onGround ? 1 : 0,
+    near: view === 4 ? clamp(90 * size() / Math.max(30, near), 0.05, 1.5) : 1, pitch: view === 4 ? clamp(343 / Math.max(110, 343 - v), 0.6, 1.8) : 1,
+  });
+  if (net.active && (sendT -= dt) < 0 && state !== 'menu') {
+    sendT = 0.083;
+    const p = f.pos, r = (x, k = 100) => Math.round(x * k) / k, q = model.group.quaternion;
+    net.sendState({ x: r(p.x), y: r(p.y), z: r(p.z), q: [r(q.x, 1e4), r(q.y, 1e4), r(q.z, 1e4), r(q.w, 1e4)], v: r(frozen ? 0 : f.speed), th: r(f.throttle), g: f.gear, f: f.flaps, c: on ? 0 : 1, r: r(f.roll), p: r(f.pitch), T: Math.round(performance.now()) });
+  }
+  if (hintT > 0 && (hintT -= dt) <= 0) $('hint').textContent = '';
+}
+
+// ---------- the page parts of the HUD, ten times a second ----------
+let tick = 0, last = {};
+const put = (id, v, fn) => last[id] !== v && ((last[id] = v), fn(v));
+function panel() {
+  put('thr', Math.round(flight.throttle * 100), (v) => ($('thr-level').style.height = v + '%', $('thr-num').textContent = v));
+  put('fire', model.s.fire > 0.4, (v) => $('thr-level').classList.toggle('fire', v));
+  const g = model.s.gear, gear = spec.fixedGear ? '' : g > 0.98 ? '<span class="on">Gear down</span>' : g > 0.02 ? '<span class="busy">Gear moving</span>' : '<span>Gear up</span>';
+  put('gear', gear + (flight.onGround && flight.throttle < 0.04 ? '<span class="on">Brakes</span>' : '') + (flight.flaps ? `<span class="on">Flaps ${flight.flaps < 0.4 ? 1 : flight.flaps < 0.8 ? 2 : 'full'}</span>` : ''), (v) => ($('gear').innerHTML = v));
+  const m = mission && !mission.over ? mission : null;
+  const html = m ? `<h3>${esc(m.title)}</h3><dl>${m.lines(game).map(([a, b, c]) => `<dt>${esc(a)}</dt><dd class="${c || ''}">${esc(b)}</dd>`).join('')}</dl>` : '';
+  put('task', html, (v) => (($('task').hidden = !v), ($('task').innerHTML = v)));
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// draw the water's mirror, then the scene and the air over it into the film finish's picture
+// (seed: a different jitter for each picture of a recorded frame)
+function draw(seed) {
+  shadow.update(model, heightAt, crashT > 0 ? 0 : shade(), camera.near);
+  const t = film.begin();
+  scene.fog.near = 20000;
+  scene.fog.far = 60000;
+  if (camera.position.y < 1600) sea.renderReflection(renderer, scene, camera, (rc) => {
+    clouds.setMirror(rc);
+    sky.useMirror(!!rc);
+  });
+  scene.fog.near = 1e8;
+  scene.fog.far = 2e8;
+  atmo.render(scene, camera, t, seed);
+}
+// (no shadow from the plane where a mountain already shades it)
+const half = THREE.DataUtils.fromHalfFloat;
+function shade() {
+  const t = sunShadow.uShadowH.value, n = t.image.width, i = Math.floor(((flight.pos.x + MAP_HALF) / (2 * MAP_HALF)) * n), j = Math.floor(((flight.pos.z + MAP_HALF) / (2 * MAP_HALF)) * n);
+  if (i < 0 || j < 0 || i >= n || j >= n) return 1;
+  return clamp((flight.pos.y + 6 - half(t.image.data[j * n + i])) / 18 + 0.5, 0, 1);
+}
+function overlays(dt) {
+  if (view === 2 && state !== 'menu' && crashT <= 0) cockpit.render(dt, { flight, spec, model, camera, target: target(), light, look });
+  if (state !== 'flying' || $('hudc').hidden) return;
+  hud.draw(dt, {
+    flight, spec, camera, target: target(), view: hidden || crashT > 0 || mapOpen ? 'clean' : ['chase', 'chase', 'cockpit', 'chase', 'free'][view], agl: flight.height, stunts, warning,
+    glassCockpit: spec.cockpit === 'airliner',
+    names: others.list().filter((o) => o.model && o.model.group.visible).map((o) => ({ pos: o.pos, name: o.name, color: o.color, info: o.d > 950 ? `${(o.d / 1000).toFixed(1)} km` : `${Math.round(o.d)} m` })),
+  });
+  if ((tick -= dt) > 0) return;
+  tick = 0.1;
+  panel();
+  if (!mapOpen) miniMap.draw({ pos: flight.pos, hdg: flight.heading, target: target(), gates: mission && !mission.over && mission.gates, gate: mission && mission.i, others: friends(), range: clamp(flight.speed * 11, 2400, 9000) });
+  else drawBigMap();
 }
 
 // ---------- recording (R) ----------
-// Every video frame is the average of several pictures taken while the shutter is open (half
-// of the frame's time, like a film camera), so moving things get real motion blur. That's
-// slow, so while recording the game runs in slow motion; the video plays at normal speed.
-const REC_SAMPLES = 8;
-const REC_SHUTTER = 0.5;
+// Every video frame is the average of several pictures taken while the shutter is open (half of
+// the frame's time, like a film camera), so moving things get real motion blur. That's slow, so
+// while recording the game runs in slow motion; the video plays at normal speed.
+const REC_SAMPLES = 8, REC_SHUTTER = 0.5;
 async function toggleRecording() {
-  if (recorder.busy) return;
+  if (recorder.busy || state === 'loading') return;
   if (recorder.active) {
     $('rec').hidden = true;
     const secs = await recorder.stop();
-    hint(secs > 0 ? `Saved your video (${secs.toFixed(1)} s)` : 'Stopped recording');
-    return;
+    return hint(secs > 0 ? `Saved your video (${secs.toFixed(1)} s)` : 'Stopped recording');
   }
-  if (state === 'loading') return;
-  if (!Recorder.supported() || !(await recorder.start(renderer.domElement))) {
-    hint("Recording doesn't work in this browser (try Chrome or Edge)", 3.5);
-    return;
-  }
+  if (!Recorder.supported() || !(await recorder.start(renderer.domElement))) return hint("Recording doesn't work in this browser (try Chrome or Edge)", 3.5);
   $('rec').hidden = false;
   hint('Recording: press R again to stop and save', 3);
 }
@@ -477,140 +1003,70 @@ function recordFrame() {
     film.accumulate(i, REC_SAMPLES);
   }
   film.present(frameT, camera, atmo.rt.depthTexture, true);
+  overlays(frameT);
   recorder.addFrame(renderer.domElement);
-  update(frameT - open, false); // the shutter is closed for the rest of the frame
+  update(frameT - open, false);
   $('rec-time').textContent = recorder.seconds.toFixed(1);
 }
 
 const clock = new THREE.Clock();
-let hudTick = 0;
+let fN = 0, fT = 0;
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const raw = clock.getDelta(), dt = Math.min(raw, 0.05);
   if (state === 'loading') return;
-  if (recorder.active && state !== 'paused') return recordFrame();
-  update(dt, true);
+  if ((fT += raw), ++fN === 30) (game.fps = Math.round(30 / fT)), (fN = fT = 0);
+  keepSmooth(raw);
+  if (recorder.active && state === 'flying') return recordFrame();
+  update(dt);
   draw(0);
   film.present(dt, camera, atmo.rt.depthTexture);
+  overlays(dt);
 }
 
-// move everything on by dt seconds. newFrame: false for the extra steps inside one video frame
-function update(dt, newFrame) {
-  if (state === 'flying' || state === 'menu') {
-    if (crashTimer > 0) {
-      crashTimer -= dt;
-      if (crashTimer <= 0) {
-        spawn(flight.pos.x, flight.pos.z, Math.atan2(-flight.forward().x, -flight.forward().z));
-        jet.visible = true;
-        camPos.copy(camera.position).add(new THREE.Vector3(0, 500, 0)); // snaps to the new spot
-        hint('Back in the air!');
-      }
-    } else {
-      flight.step(dt, state === 'menu' ? autopilot() : readInput());
-      // crash: touched the ground, the water or the bridge
-      const surf = surfaceAt(flight.pos.x, flight.pos.z);
-      const hitBridge = bridge !== null && bridge.hitsPath(flight.pos, flight.vel, dt);
-      if (flight.pos.y < surf + 1 || hitBridge) {
-        if (state === 'menu') spawn(flight.pos.x, flight.pos.z);
-        else {
-          const splash = !hitBridge && heightAt(flight.pos.x, flight.pos.z) < 0;
-          crashAt.copy(flight.pos);
-          if (!hitBridge) crashAt.setY(surf + 1); // the explosion is on the ground / water
-          explode(crashAt, splash);
-          crashView.copy(camera.position).sub(flight.pos).setY(0).setLength(45).setY(22); // behind and above
-          sound.boom();
-          crashTimer = 2.2;
-          jet.visible = false;
-          hint(splash ? 'SPLASH!' : 'BOOM!', 2);
-        }
-      }
-    }
-    jet.position.copy(flight.pos);
-    jet.quaternion.copy(flight.quat);
-  }
-  jet.updateMatrixWorld();
-
-  // engine glow follows the throttle
-  const flicker = 0.85 + Math.random() * 0.25;
-  jet.userData.glow.scale.set(1, 1, (0.5 + flight.throttle * 1.1) * flicker);
-  jet.userData.glow.material.opacity = 0.5 + flight.throttle * 0.45;
-
-  // the world follows you
-  const p = flight.pos;
-  terrain.update(p.x, p.z, 2);
-  sky.position.copy(camera.position);
-  sun.position.copy(p).addScaledVector(sunDir, 300);
-  sun.target.position.copy(p);
-  updateBoom(dt);
-  if (crashTimer <= 0) updateTrails(Math.min(1, Math.max(0, (flight.speed - 380) / 300) + Math.abs(flight.pitch) * 0.7), newFrame);
-
-  if (state === 'menu') orbit += dt * 0.12;
-  updateCamera(dt, state === 'menu' ? orbit : null);
-  if (bridge) bridge.update(camera.position);
-  if (state !== 'paused') sound.update(flight.throttle, flight.speed);
-
-  // HUD numbers (10 times a second so they're readable)
-  hudTick -= dt;
-  if (hudTick <= 0 && state === 'flying') {
-    hudTick = 0.1;
-    $('speed').textContent = Math.round(flight.speed);
-    const thrPct = `${Math.round(flight.throttle * 100)}%`;
-    $('thr-level').style.height = thrPct;
-    $('throttle-fill').style.height = thrPct;
-    const agl = Math.max(0, p.y - surfaceAt(p.x, p.z)) * 3.281;
-    $('alt').textContent = agl >= 10000 ? `${(agl / 1000).toFixed(1)}K` : Math.round(agl);
-    const fallingFast = flight.vel.y < -25 && (p.y - surfaceAt(p.x, p.z)) / -flight.vel.y < 3.5;
-    $('pullup').hidden = !(fallingFast && crashTimer <= 0);
-  }
-  if (hintTimer > 0 && (hintTimer -= dt) <= 0) $('hint').textContent = '';
-
-  // the sea: waves, wake and spray, then its mirrored reflection
-  const flyingJet = jet.visible && crashTimer <= 0 && state !== 'paused';
-  sea.update(state === 'paused' ? 0 : dt, camera, flyingJet ? flight.pos : null, flight.vel, heightAt);
-  const m = atmo.mapSize, c = camera.position;
-  wrappedCam.set(((c.x % m) + m) % m, c.y, ((c.z % m) + m) % m); // (the same as the air pass)
-  clouds.update(state === 'paused' ? 0 : dt, flyingJet ? flight.pos : null, c, wrappedCam);
+// ---------- loading ----------
+const progress = (p, text) => (($('load-bar').style.width = p + '%'), text && ($('load-text').textContent = text));
+async function load() {
+  const tex = (u) => new THREE.TextureLoader().loadAsync(u);
+  let done = 0;
+  const step = (p) => p.then((r) => (progress(8 + ++done * 9), r));
+  const [, , color, trees] = await Promise.all([step(loadLand()), step(clouds.load()), step(tex(isTouch ? 'world/color2k.webp' : 'world/color.webp')), step(tex('world/trees.webp')), step(usePlaneEarly()), document.fonts.load('600 20px "Barlow Condensed"').catch(() => 0)]);
+  progress(52, 'Raising the mountains');
+  await wait(20);
+  trees.flipY = false;
+  ground = new Ground(scene, color, makeRockTexture());
+  nearby = new Nearby(renderer, scene, ground, trees, isTouch ? 1 : 2);
+  progress(62, 'Switching on the runway lights');
+  await wait(20);
+  scenery = new Scenery(scene);
+  scenery.group.traverse((o) => (o.castShadow = o.receiveShadow = false));
+  bridge = new Bridge(heightAt);
+  scene.add(bridge.group);
+  sea.setGround(softHeightTexture());
+  parked = new Parked(scene, scenery);
+  parked.max = isTouch ? 3 : 6;
+  traffic = new Traffic(scene, isTouch ? 1 : 4);
+  others = new Others(scene);
+  cockpit = new Cockpit(renderer);
+  progress(74, 'Waiting for the sun');
+  await wait(20);
+  worldTime(save.settings.time);
+  await makeMap();
+  applyQuality();
+  progress(84, 'Fuelling the plane');
+  await usePlane(save.plane);
+  await toMenu('home');
+  progress(94, 'Ready');
+  for (let i = 0; i < 2; i++) update(0.016), draw(0), film.present(0.016, camera, atmo.rt.depthTexture);
+  progress(100);
+  $('loader').classList.add('done');
+  document.body.classList.remove('loading');
+  setTimeout(() => $('loader').remove(), 900);
 }
-
-// draw the water's mirror, then the scene and the air over it into the film finish's picture
-// (seed: a different jitter for each picture of a recorded frame)
-function draw(seed) {
-  const target = film.begin();
-  [scene.fog.near, scene.fog.far] = mirrorFog;
-  sunShadow.uFarCull.value = 1e9; // (the mirror's fog doesn't hide far things completely: draw them all)
-  sea.renderReflection(renderer, scene, camera, (rc) => {
-    clouds.setMirror(rc);
-    sky.useMirror(!!rc);
-  });
-  scene.fog.near = 1e8;
-  scene.fog.far = 2e8;
-  sunShadow.uFarCull.value = atmo.far; // (past this the air pass paints the sky over everything)
-  atmo.render(scene, camera, target, seed);
-}
-
-// ---------- go ----------
-// for testing in the browser console
-window.JetVibe = { flight, terrain, get state() { return state; }, get crashTimer() { return crashTimer; }, setOrbit(v) { orbit = v; }, get bridge() { return bridge; }, renderer, scene, camera, jet, sea, atmo, clouds, film, recorder };
-applyQuality();
+const usePlaneEarly = () => loadPlane(save.plane);
 if (isTouch) setupTouch();
-frame();
-// load the terrain file, then build the world around the start before showing the title screen
-Promise.all([loadHeightmap(), clouds.load()])
-  .then(([map]) => {
-    makeSunMap(heightAt, map.n / 2, map.cell * 2, map.maxH, sunDir); // where the mountains shade the ground
-    atmo.setGround(heightAt, map.n, map.cell, map.maxH); // ...and the air (light shafts)
-    sea.setGround(heightAt, map.n, map.cell); // how deep the water is everywhere
-    bridge = new Bridge(heightAt); // the big red bridge across the start fjord
-    scene.add(bridge.group);
-    spawn(0, 0, Math.PI * 0.25);
-    setTimeout(() => {
-      while (terrain.update(flight.pos.x, flight.pos.z, 99) > 0);
-      state = 'menu';
-      $('btn-fly').disabled = false;
-      $('btn-fly').textContent = 'Fly';
-    }, 30);
-  })
-  .catch((err) => {
-    console.error(err);
-    $('btn-fly').textContent = "Couldn't load the world. Refresh to try again.";
-  });
+soundIcon();
+load().then(frame).catch((e) => {
+  console.error(e);
+  $('load-text').textContent = "Couldn't load the world. Refresh the page to try again.";
+});

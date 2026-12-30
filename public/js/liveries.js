@@ -1,0 +1,272 @@
+// Paints the side of a plane onto a canvas: windows, doors, cockpit glass, stripes and lettering.
+// The picture is a side view in meters: d = distance from the nose, z = height (0 = the middle of
+// the fuselage). planes.js projects it onto the fuselage and the fins. The bottom half of the
+// canvas is the right side (nose pointing right), the top half the left side.
+// A second, smaller canvas says what is glass (green) and what shines at night (red).
+import * as THREE from 'three';
+
+const FONT = '"Barlow Condensed", "Bahnschrift", "Arial Narrow", Arial, sans-serif';
+
+class SidePainter {
+  constructor(g, m, box, W, H, MW, MH) {
+    Object.assign(this, { g, m, box, W, H, MW, MH });
+  }
+  // do the same drawing on both sides; flip: +1 on the left side, -1 on the right
+  each(fn) {
+    const { d0, d1, z0, z1 } = this.box;
+    for (const side of [-1, 1]) {
+      for (const [c, w, h] of [[this.g, this.W, this.H], [this.m, this.MW, this.MH]]) {
+        c.save();
+        c.beginPath();
+        c.rect(0, side < 0 ? 0 : h / 2, w, h / 2);
+        c.clip();
+        c.translate(0, side < 0 ? h / 2 : h);
+        c.scale(w / (d1 - d0), -h / 2 / (z1 - z0));
+        c.translate(-d0, -z0);
+      }
+      fn(side);
+      this.g.restore();
+      this.m.restore();
+    }
+  }
+  poly(pts, color, mask = null) {
+    const c = mask ? this.m : this.g;
+    c.fillStyle = mask || color;
+    c.beginPath();
+    pts.forEach(([d, z], i) => (i ? c.lineTo(d, z) : c.moveTo(d, z)));
+    c.closePath();
+    c.fill();
+  }
+  curve(pts, color) {
+    // a smooth closed shape through quadratic curves: [d, z, cd, cz] = curve to, with a control point
+    const c = this.g;
+    c.fillStyle = color;
+    c.beginPath();
+    pts.forEach((p, i) => (!i ? c.moveTo(p[0], p[1]) : p.length > 2 ? c.quadraticCurveTo(p[2], p[3], p[0], p[1]) : c.lineTo(p[0], p[1])));
+    c.closePath();
+    c.fill();
+  }
+  rect(d, z, w, h, color, r = 0, mask = null) {
+    const c = mask ? this.m : this.g;
+    c.fillStyle = mask || color;
+    c.beginPath();
+    if (r) c.roundRect(d - w / 2, z - h / 2, w, h, r);
+    else c.rect(d - w / 2, z - h / 2, w, h);
+    c.fill();
+  }
+  frame(d, z, w, h, r, line = 0.05, color = 'rgba(40,46,54,0.55)') {
+    this.g.strokeStyle = color;
+    this.g.lineWidth = line;
+    this.g.beginPath();
+    this.g.roundRect(d - w / 2, z - h / 2, w, h, r);
+    this.g.stroke();
+  }
+  line(pts, w, color) {
+    this.g.strokeStyle = color;
+    this.g.lineWidth = w;
+    this.g.lineJoin = 'round';
+    this.g.beginPath();
+    pts.forEach((p, i) => (!i ? this.g.moveTo(p[0], p[1]) : p.length > 2 ? this.g.quadraticCurveTo(p[2], p[3], p[0], p[1]) : this.g.lineTo(p[0], p[1])));
+    this.g.stroke();
+  }
+  text(str, d, z, h, color, side, { weight = 700, italic = false, align = 'left', space = 0, slope = 0 } = {}) {
+    const g = this.g;
+    g.save();
+    g.translate(d, z);
+    if (slope) g.rotate(slope);
+    g.scale(side < 0 ? 1 : -1, -1); // (canvas letters are upside down in meters; mirrored on the right)
+    g.scale(h / 100, h / 100);
+    g.font = `${italic ? 'italic ' : ''}${weight} 138px ${FONT}`;
+    if ('letterSpacing' in g) g.letterSpacing = `${space * 138}px`;
+    g.fillStyle = color;
+    g.textBaseline = 'middle';
+    g.textAlign = align === 'center' ? 'center' : (align === 'left') === side < 0 ? 'left' : 'right';
+    g.fillText(str, 0, 0);
+    g.restore();
+  }
+  // a piece of glass: dark, smooth and mirroring
+  glass(pts, color = '#10161c') {
+    this.poly(pts, color);
+    this.poly(pts, null, '#0f0');
+  }
+  windows(from, to, z, step, w, h, skip = []) {
+    let k = 0;
+    for (let d = from; d <= to; d += step, k++) {
+      if (skip.some(([a, b]) => d > a && d < b)) continue;
+      this.rect(d, z, w + 0.1, h + 0.1, 'rgba(150,158,166,0.55)', (w + 0.1) * 0.45);
+      this.rect(d, z, w, h, '#151b22', w * 0.45);
+      const lit = Math.sin(k * 12.9898 + from) * 43758.5453, on = lit - Math.floor(lit);
+      this.rect(d, z, w, h, null, w * 0.45, `rgb(${on < 0.62 ? 150 + Math.round(on * 130) : 0},255,0)`);
+    }
+  }
+  door(d, z, w, h, color) {
+    this.frame(d, z, w, h, w * 0.18, 0.05, color);
+    this.rect(d, z + h * 0.2, w * 0.18, h * 0.12, '#151b22', 0.03);
+  }
+}
+
+// where things are on each plane (meters from the nose, heights from the middle of the body)
+// win: [from, to, height, spacing, width, height], doors: [d, z, w, h], screen: the cockpit windows
+const BODY = {
+  b737: { fin: [27.5, 38.9, 1.6, 8.5], win: [[5.7, 30.6, 0.42, 0.508, 0.25, 0.36]], doors: [[4.9, 0.05, 0.86, 1.83], [31.6, 0.35, 0.76, 1.6], [16.4, 0.3, 0.55, 1], [17.6, 0.3, 0.55, 1]], title: [7.6, 1.17, 0.95], tail: 33.5,
+    screen: [[[1.62, 0.52], [2.42, 1.27], [2.98, 1.36], [2.86, 0.62]], [[2.94, 0.62], [3.05, 1.36], [3.55, 1.3], [3.55, 0.66]]] },
+  b787: { fin: [46, 61.3, 2.4, 12], win: [[8.4, 50.8, 0.62, 0.61, 0.3, 0.5]], doors: [[7.2, 0.15, 1.1, 1.95], [19.6, 0.15, 1.1, 1.95], [37.2, 0.15, 1.1, 1.95], [51.6, 0.6, 1.1, 1.9]], title: [10.4, 1.72, 1.35], tail: 55,
+    screen: [[[2.35, 0.55], [3.7, 1.75], [4.55, 1.9], [4.3, 0.75]], [[4.42, 0.76], [4.66, 1.9], [5.5, 1.72], [5.35, 0.86]]] },
+  b747: { fin: [50, 69.4, 3, 13.4], win: [[8, 56.5, 0.55, 0.52, 0.27, 0.38], [7.6, 19.4, 3.15, 0.55, 0.27, 0.36]], doors: [[8.6, 0.1, 1.07, 1.93], [18.2, 0.1, 1.07, 1.93], [31.2, 0.1, 1.07, 1.93], [42.6, 0.1, 1.07, 1.93], [55.2, 0.5, 1.07, 1.9], [13.2, 2.75, 0.9, 1.5]], title: [24.4, 1.95, 1.5], tail: 61.5,
+    screen: [[[3.45, 3.02], [4.5, 3.82], [5.0, 3.86], [4.85, 3.08]], [[4.95, 3.08], [5.1, 3.86], [5.75, 3.8], [5.72, 3.12]], [[5.82, 3.13], [5.84, 3.78], [6.3, 3.66], [6.25, 3.2]]] },
+  concorde: { fin: [44, 59.5, 1.2, 7.4], win: [[11.6, 45, 0.55, 0.48, 0.16, 0.22]], doors: [[10.6, 0.25, 0.75, 1.5], [27.6, 0.3, 0.75, 1.5], [46, 0.35, 0.7, 1.4]], title: [13.5, 1.05, 0.55], tail: 51.5,
+    screen: [[[6.6, 0.62], [7.5, 1.16], [7.95, 1.22], [7.75, 0.62]], [[7.85, 0.62], [8.06, 1.22], [8.65, 1.18], [8.5, 0.66]]] },
+  an225: { fin: [71, 84.2, 1, 12.2], win: [[12.5, 21.5, 3.2, 1.5, 0.32, 0.42]], doors: [[10.4, 2.9, 0.85, 1.7], [24, 0.1, 0.9, 1.8]], title: [14.5, 1.25, 2.3], tail: 77,
+    screen: [[[2.55, 1.32], [3.55, 2.32], [4.2, 2.62], [4.1, 1.62]], [[4.2, 1.64], [4.32, 2.64], [5.0, 2.86], [5.0, 1.78]], [[5.1, 1.8], [5.12, 2.88], [5.8, 3.0], [5.75, 1.95]]] },
+  c172: { fin: [6, 8.4, 0.3, 1.8], title: [4.75, 0.08, 0.3] },
+  spitfire: { fin: [7.3, 9.1, 0.2, 1.6], title: [5.05, 0.05, 0.55] },
+  f16: { fin: [10.5, 15, 0.8, 3.2], title: [12.2, 2.2, 0.42] },
+  f22: { fin: [12, 17, 0.5, 3], title: [13.9, 1.6, 0.42] },
+  sr71: { fin: [22, 28, 0.6, 3.5], title: [24.7, 2.5, 0.42] },
+};
+
+const mixHex = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
+
+const LOOKS = {
+  // Halden Air: a dark tail that sweeps up out of the belly, with a bright edge
+  rise(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin, zt = p.box.z1, zb = p.box.z0;
+    p.curve([[f0 - L * 0.2, zb], [f0 + L * 0.06, fz + 0.4, f0 - L * 0.05, zb + (fz - zb) * 0.3], [f1 - 1, zt], [L * 1.1, zt], [L * 1.1, zb]], c.b);
+    p.curve([[f0 - L * 0.165, zb], [f0 + L * 0.085, fz + 0.4, f0 - L * 0.02, zb + (fz - zb) * 0.3], [f1 - 0.1, zt], [L * 1.1, zt], [L * 1.1, zb]], c.a);
+    // the tail mark: a rising sun over two waves
+    const q = B.tail + (f1 - f0) * 0.12, m = fz + (ft - fz) * 0.42, r = (ft - fz) * 0.13;
+    p.g.fillStyle = c.b;
+    p.g.beginPath();
+    p.g.arc(q, m, r, 0, Math.PI);
+    p.g.fill();
+    for (const k of [0.35, 0.8]) p.rect(q, m - r * k - r * 0.08, r * (2.1 - k), r * 0.22, '#f1f4f6', r * 0.1);
+  },
+  // Aurora: a wave along the belly and bands of light on the tail
+  wave(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin, zb = p.box.z0;
+    const low = -(-zb) * 0.42;
+    p.curve([[0, zb], [0, low - 0.3], [L * 0.45, low + 0.1, L * 0.2, low - 0.9], [L, fz * 0.9, L * 0.75, low + 0.8], [L * 1.1, fz], [L * 1.1, zb]], c.a);
+    p.line([[0, low - 0.18], [L * 0.45, low + 0.2, L * 0.2, low - 0.78], [L, fz * 0.9 + 0.1, L * 0.75, low + 0.9]], (ft - fz) * 0.03, c.b);
+    p.poly([[f0 - L * 0.02, fz - 0.4], [f1 + 2, fz - 0.4], [f1 + 2, ft + 1], [f0 - L * 0.02, ft + 1]], c.a);
+    for (let k = 0; k < 5; k++) p.curve([[f0, fz + (ft - fz) * (0.1 + k * 0.13)], [f1 + 1, fz + (ft - fz) * (0.32 + k * 0.16), f0 + (f1 - f0) * 0.5, fz + (ft - fz) * (-0.02 + k * 0.13)], [f1 + 1, fz + (ft - fz) * (0.38 + k * 0.17)], [f0, fz + (ft - fz) * (0.13 + k * 0.13), f0 + (f1 - f0) * 0.5, fz + (ft - fz) * (0.04 + k * 0.13)]], mixHex(c.b, '#d5f7c8', k / 5));
+  },
+  // 1970s: three stripes through the windows and a bare metal belly
+  cheat(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin, zb = p.box.z0, w = B.win[0][2], h = B.win[0][5];
+    p.poly([[0, zb], [L * 1.1, zb], [L * 1.1, w - h * 1.7], [0, w - h * 1.7]], '#aeb4b9');
+    p.line([[0, w - h * 0.4], [L * 0.05, w], [L * 0.72, w], [L, fz * 0.75, L * 0.86, w]], h * 1.9, c.a);
+    p.line([[0, w - h * 1.6], [L * 0.05, w - h * 1.3], [L * 0.72, w - h * 1.3], [L, fz * 0.75 - h * 1.3, L * 0.86, w - h * 1.3]], h * 0.4, c.b);
+    p.poly([[f0 - 2, fz + 0.1], [f1 + 2, fz + 0.1], [f1 + 2, ft + 1], [f0 - 2, ft + 1]], c.a);
+    for (const k of [0.36, 0.5]) p.poly([[f0 - 2, fz + (ft - fz) * k], [f1 + 2, fz + (ft - fz) * k], [f1 + 2, fz + (ft - fz) * (k + 0.075)], [f0 - 2, fz + (ft - fz) * (k + 0.075)]], k < 0.4 ? c.b : '#eef0f0');
+  },
+  // Nightline: one thin gold line
+  line(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin, w = B.win ? B.win[0][2] - B.win[0][5] * 1.6 : 0;
+    p.line([[L * 0.02, w - 0.35], [L * 0.62, w], [f1 + 1, ft * 1.05, f0 + (f1 - f0) * 0.2, w + 0.2]], L * 0.0035, c.a);
+    p.line([[L * 0.04, w - 0.35 - L * 0.008], [L * 0.66, w - L * 0.008], [f1 + 1.5, ft * 0.9, f0 + (f1 - f0) * 0.4, w]], L * 0.0016, c.b);
+    p.text('N', B.tail + (f1 - f0) * 0.1, fz + (ft - fz) * 0.5, (ft - fz) * 0.34, c.a, s, { align: 'center', italic: true });
+  },
+  // Mriya: blue over yellow, all the way along
+  mriya(p, s, c, L, B) {
+    p.poly([[0, -0.95], [3, -0.6], [62, -0.6], [79.5, 2.9], [79.5, 2.3], [62, -1.35], [3, -1.35], [0, -1.6]], c.a);
+    p.poly([[0, -1.6], [3, -1.35], [62, -1.35], [79.5, 2.3], [79.5, 1.7], [62, -2.1], [3, -2.1], [0, -2.2]], c.b);
+    const [f0, f1, , ft] = B.fin;
+    p.poly([[f0 - 2, ft - 2.6], [f1 + 2, ft - 2.6], [f1 + 2, ft - 4.4], [f0 - 2, ft - 4.4]], c.a);
+    p.poly([[f0 - 2, ft - 4.4], [f1 + 2, ft - 4.4], [f1 + 2, ft - 6.2], [f0 - 2, ft - 6.2]], c.b);
+    p.text('AN-225', 57.5, 2.05, 1.5, '#1c2b44', s);
+    p.text('UR-82060', 66.4, 2.7, 0.8, '#1c2b44', s, { weight: 600 });
+    p.rect(12.2, 2.05, 1.8, 0.6, c.a);
+    p.rect(12.2, 1.45, 1.8, 0.6, c.b);
+  },
+  club(p, s, c, L, B) {
+    p.curve([[0.3, -0.2], [2.4, -0.33, 1.2, -0.34], [8.2, 0.16, 5.4, -0.3], [8.2, 0.3], [2.4, -0.12, 5.4, -0.06], [0.3, -0.02, 1.2, -0.1]], c.a);
+    p.curve([[0.3, -0.26], [2.4, -0.42, 1.2, -0.42], [7.9, 0.05, 5.4, -0.4], [7.9, 0.1], [2.4, -0.37, 5.4, -0.34], [0.3, -0.21, 1.2, -0.37]], c.b);
+    p.poly([[4.8, 0.36], [9, 0.36], [9, 2], [4.8, 2]], c.a);
+    p.poly([[6, 1.0], [9, 1.16], [9, 1.3], [6, 1.14]], '#eef0f2');
+    // windscreen, doors, back windows
+    p.glass([[1.82, 0.36], [2.3, 0.72], [2.34, 0.2], [1.86, 0.26]]);
+    p.glass([[2.42, 0.72], [3.22, 0.72], [3.22, 0.17], [2.42, 0.19]]);
+    p.glass([[3.32, 0.72], [3.86, 0.66], [4.18, 0.4], [4.02, 0.19], [3.32, 0.18]]);
+    p.glass([[4.12, 0.62], [4.42, 0.5], [4.36, 0.44], [4.2, 0.44]]);
+    p.frame(2.86, 0.08, 0.96, 1.2, 0.1, 0.014, 'rgba(30,36,44,0.6)');
+    p.rect(0.72, -0.1, 0.36, 0.13, '#22272c', 0.05);
+    p.text(c.title, B.title[0], B.title[1], B.title[2], c.a, s, { weight: 600 });
+  },
+  jet(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin;
+    p.text(c.title, B.title[0], B.title[1], B.title[2], c.a, s, { align: 'center' });
+    p.text('HV 041', B.title[0] + 0.35, B.title[1] - 0.42, 0.17, c.a, s, { align: 'center', weight: 600 });
+    p.poly([[f0, ft - 0.42], [f1 + 1, ft - 0.42], [f1 + 1, ft - 0.2], [f0, ft - 0.2]], c.b);
+    p.jetBits(s, c, L);
+  },
+  demo(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin;
+    p.curve([[f0 - 6, -1], [f1 + 1, ft + 0.6, f0 + 1, 0.4], [f1 + 2, ft + 0.6], [f0 - 3, -1, f0 + 2, 0.2]], c.a);
+    p.curve([[f0 - 2.6, -1], [f1 + 2, ft - 0.5, f0 + 2.3, 0.1], [f1 + 2, ft - 1.1], [f0 - 1.6, -1, f0 + 2.6, 0]], c.b);
+    p.curve([[0, 0.08], [L * 0.4, 0.22, L * 0.2, 0.26], [L * 0.62, -0.1, L * 0.55, 0.2], [L * 0.4, 0.05, L * 0.52, 0.06], [0, -0.05, L * 0.2, 0.08]], c.a);
+    p.jetBits(s, c, L);
+  },
+  sr(p, s, c, L, B) {
+    p.text(c.title, B.title[0], B.title[1], 0.42, '#b9382f', s, { align: 'center' });
+    p.text('HV', 13.4, 0.42, 0.4, '#c9cdd0', s, { weight: 500 });
+    p.line([[9, 0.3], [21, 0.2]], 0.03, '#8d2620');
+  },
+  warbird(p, s, c, L, B) {
+    const [a, b] = c.title.split(' ');
+    p.text(a, 5.0, 0.06, 0.55, c.a, s, { align: 'center' });
+    p.text(b, 6.9, 0.12, 0.45, c.a, s, { align: 'center' });
+    p.rect(7.5, 0.1, 0.4, 1, '#c9d2c4'); // the band around the tail
+    p.poly([[7.35, 0.72], [7.9, 0.72], [7.9, 1.15], [7.35, 1.15]], c.b);
+    // a simple round mark: blue ring, white, red
+    for (const [r, k] of [[0.36, '#1f3358'], [0.25, '#d9ddd2'], [0.12, c.b]]) (p.g.fillStyle = k), p.g.beginPath(), p.g.arc(5.98, 0.09, r, 0, 7), p.g.fill();
+    p.line([[3.02, 0.5], [3.02, 0.05], [3.6, 0.02], [3.6, 0.5]], 0.012, 'rgba(20,24,20,0.6)');
+  },
+  racer(p, s, c, L, B) {
+    p.curve([[0.5, 0.18], [4.4, 0.12, 2, 0.4], [9.1, 0.3, 7, 0.1], [9.1, 0.18], [4.4, -0.12, 7, -0.05], [0.5, -0.1, 2, -0.1]], c.a);
+    p.poly([[7, 0.3], [9.4, 0.3], [9.4, 1.7], [7, 1.7]], c.a);
+    p.text('92', 5.3, 0.02, 0.62, '#eef0f0', s, { align: 'center' });
+    p.text('92', 8.15, 0.98, 0.42, '#eef0f0', s, { align: 'center' });
+  },
+};
+SidePainter.prototype.jetBits = function (s, c, L) {
+  // warning triangles and little stencils that only show up close
+  for (const [d, z] of [[L * 0.2, -0.05], [L * 0.24, 0.22], [L * 0.52, 0.25]]) {
+    this.poly([[d, z], [d + 0.16, z], [d + 0.08, z - 0.14]], '#8f3027');
+    this.text('RESCUE', d + 0.24, z - 0.05, 0.05, 'rgba(30,34,40,0.8)', s, { weight: 600 });
+  }
+};
+
+// box: { d0, d1, z0, z1 } in meters. Returns { map, mask, box }
+export function makeLivery(id, paint, box, big = true) {
+  const airliner = !!BODY[id].win, W = big ? (airliner ? 4096 : 2048) : 1024, H = big ? 1024 : 512;
+  const make = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const c = make(W, H), m = make(W / 2, H / 2), g = c.getContext('2d'), mg = m.getContext('2d');
+  mg.fillStyle = '#000';
+  mg.fillRect(0, 0, m.width, m.height);
+  const B = BODY[id], L = box.d1, p = new SidePainter(g, mg, box, W, H, m.width, m.height);
+  p.each((s) => {
+    (LOOKS[paint.look] || LOOKS.rise)(p, s, paint, L, B);
+    if (airliner) {
+      const dark = paint.look === 'line', edge = dark ? 'rgba(160,166,174,0.5)' : 'rgba(40,46,54,0.55)';
+      for (const w of B.win) p.windows(w[0], w[1], w[2], w[3], w[4], w[5], B.doors.map(([d, , dw]) => [d - dw * 0.85, d + dw * 0.85]));
+      for (const d of B.doors) p.door(...d, edge);
+      // the cockpit windows, in a dark surround
+      const all = B.screen.flat(), d0 = Math.min(...all.map((q) => q[0])), d1 = Math.max(...all.map((q) => q[0]));
+      for (const pane of B.screen) p.line([...pane, pane[0]], (d1 - d0) * 0.07, dark ? '#2b3037' : '#3a4149');
+      for (const pane of B.screen) p.glass(pane);
+      p.text(paint.title, B.title[0], B.title[1], B.title[2], paint.look === 'wave' || paint.look === 'rise' || paint.look === 'mriya' ? paint.a : paint.look === 'line' ? paint.a : '#22262b', s, { space: 0.05, weight: paint.look === 'line' ? 500 : 700, italic: paint.look === 'wave' });
+      // static ports, panels, nose cone
+      p.line([[1.1 * (L / 40), p.box.z0], [1.1 * (L / 40), 2]], 0.03, 'rgba(60,66,74,0.4)');
+      p.rect(L * 0.11, B.win[0][2] - 1.05, 0.22, 0.12, '#6d747b', 0.03);
+    }
+  });
+  const tex = (cv, srgb) => {
+    const t = new THREE.CanvasTexture(cv);
+    t.flipY = false;
+    t.premultiplyAlpha = srgb;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  };
+  return { map: tex(c, true), mask: tex(m, false), box };
+}

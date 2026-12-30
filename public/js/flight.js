@@ -1,0 +1,220 @@
+// How planes fly and roll on the ground. Arcade handling: the plane goes where its nose points,
+// banking turns it and it rolls back level by itself; every plane has its own numbers (fleet.js).
+import * as THREE from 'three';
+
+export const KTS = 0.5144; // 1 knot in meters per second
+const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+const tq = new THREE.Quaternion(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3();
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+export class Flight {
+  // world: { ground(x, z) -> height, water(x, z), paved(x, z) }
+  constructor(world) {
+    this.world = world;
+    this.pos = new THREE.Vector3();
+    this.quat = new THREE.Quaternion();
+    this.vel = new THREE.Vector3();
+    this.wind = new THREE.Vector3();
+    this.events = [];
+    this.speed = 0; // knots
+    this.throttle = 0;
+    this.pitch = this.roll = this.yaw = 0; // smoothed controls
+    this.reverse = false;
+    this.manualGear = null;
+  }
+  setPlane(spec, stand, bottom) {
+    this.spec = spec;
+    this.stand = stand;
+    this.wheels = -bottom; // from the balance point down to the wheels, level
+  }
+  forward(out = fwd) {
+    return out.set(0, 0, -1).applyQuaternion(this.quat);
+  }
+  get heading() {
+    const f = this.forward();
+    return Math.atan2(f.x, -f.z); // clockwise from north
+  }
+  get bank() {
+    right.set(1, 0, 0).applyQuaternion(this.quat);
+    return Math.asin(clamp(right.y, -1, 1));
+  }
+  common() {
+    this.pitch = this.roll = this.yaw = 0;
+    this.events.length = 0;
+    this.airTime = 0;
+    this.g = 1;
+    this.aoa = 0;
+    this.manualGear = null;
+    this.gearSpeed = 0;
+    this.flaps = 0;
+  }
+  // standing on the ground, heading in radians
+  park(x, z, heading) {
+    this.common();
+    this.onGround = true;
+    this.speed = this.throttle = 0;
+    this.gear = 1;
+    this.flaps = 0.35;
+    this.gp = this.stand.pitch;
+    this.hdg = heading;
+    this.pos.set(x, this.world.ground(x, z) + this.stand.height, z);
+    this.vel.set(0, 0, 0);
+    this.place();
+  }
+  // in the air. pitch: nose up, radians
+  air(x, y, z, heading, speed, throttle = 0.6, pitch = 0) {
+    this.common();
+    this.onGround = false;
+    this.gear = this.spec.fixedGear ? 1 : 0;
+    this.pos.set(x, y, z);
+    this.quat.setFromAxisAngle(Y, -heading).multiply(tq.setFromAxisAngle(X, pitch));
+    this.speed = speed;
+    this.throttle = throttle;
+    this.airTime = 30;
+    this.vel.copy(this.forward()).multiplyScalar(speed * KTS);
+  }
+  place() {
+    this.quat.setFromAxisAngle(Y, -this.hdg).multiply(tq.setFromAxisAngle(X, this.gp));
+  }
+  get height() {
+    return this.pos.y - this.wheels - this.world.ground(this.pos.x, this.pos.z);
+  }
+
+  // input: { pitch, roll, yaw } from -1 to 1, throttle change per second
+  step(dt, input) {
+    const s = this.spec, ease = 1 - Math.exp(-s.ease * dt);
+    this.pitch += (input.pitch - this.pitch) * ease;
+    this.roll += (input.roll - this.roll) * ease;
+    this.yaw += (input.yaw - this.yaw) * ease;
+    this.throttle = clamp(this.throttle + input.throttle * dt * 0.6, 0, 1);
+    if (this.onGround) this.stepGround(dt, input);
+    else this.stepAir(dt, input);
+  }
+
+  stepGround(dt, input) {
+    const s = this.spec, W = this.world, p = this.pos;
+    let v = this.speed * KTS;
+    const paved = W.paved(p.x, p.z), top = s.fast * KTS;
+    this.braking = this.throttle < 0.04 && v > 0.2;
+    let a = s.thrust * this.throttle * (1 - Math.min(1, v / top)) - (v > 0.05 ? 0.25 : 0);
+    if (!paved) a -= (s.grass ? 0.5 : 2.2) * Math.min(1, v / 5);
+    if (this.braking) a -= s.thrust > 8 ? 7 : 5.2;
+    v = Math.max(0, v + a * dt);
+    this.speed = v / KTS;
+    // steer with the nose wheel: tight when slow, gentle when fast
+    const steer = clamp(input.yaw + input.roll, -1, 1);
+    this.steer = (this.steer || 0) + (steer - (this.steer || 0)) * (1 - Math.exp(-4 * dt));
+    this.hdg += this.steer * 0.55 * Math.min(1, v / 5) / (1 + v / 16) * dt;
+    // nose up to take off; tail-draggers lift their tail first
+    const rot = s.rotate * KTS, tail = this.stand.pitch * (1 - clamp((v / rot - 0.35) / 0.3, 0, 1));
+    const lift = clamp((v / rot - 0.86) / 0.14, 0, 1);
+    const want = tail + lift * Math.max(0, this.pitch) * 0.19;
+    this.gp += (want - this.gp) * (1 - Math.exp(-(want > this.gp ? 2.2 : 1.6) * dt));
+    this.aoa = 0;
+    // follow the ground
+    const dx = Math.sin(this.hdg), dz = -Math.cos(this.hdg);
+    this.vel.set(dx * v, 0, dz * v);
+    p.x += dx * v * dt;
+    p.z += dz * v * dt;
+    const g = W.ground(p.x, p.z), h = THREE.MathUtils.lerp(this.wheels, this.stand.height, this.stand.pitch ? clamp(this.gp / this.stand.pitch, 0, 1) : 0);
+    const ahead = W.ground(p.x + dx * 12, p.z + dz * 12), slope = (ahead - g) / 12;
+    p.y += (g + h - p.y) * (1 - Math.exp(-14 * dt));
+    this.place();
+    if (slope) this.quat.multiply(tq.setFromAxisAngle(X, Math.atan(slope)));
+    this.bump = paved ? 0 : Math.min(1, v / 40);
+    this.gear = 1;
+    this.flaps = this.braking && v > 20 ? 1 : 0.35;
+    this.g = 1;
+    this.fpm = 0;
+    if (W.water(p.x, p.z)) return this.events.push({ type: 'crash', why: 'water' });
+    if (Math.abs(slope) > 0.3 && v > 12) return this.events.push({ type: 'crash', why: 'ground' });
+    // off we go
+    if ((v > rot && this.gp > 0.055 && this.pitch > 0.15) || (v > rot * 1.3 && this.throttle > 0.35)) {
+      this.onGround = false;
+      this.airTime = 0;
+      this.gp = Math.max(this.gp, 0.05);
+      this.place();
+      p.y += 0.05;
+      this.events.push({ type: 'liftoff' });
+    }
+  }
+
+  stepAir(dt, input) {
+    const s = this.spec, W = this.world, p = this.pos, q = this.quat;
+    this.airTime += dt;
+    this.braking = false;
+    this.bump = 0;
+    const before = t1.copy(this.vel);
+    // controls work better when you're fast
+    const auth = clamp((this.speed - s.slow * 0.6) / (s.approach * 2.13), 0.35, 1.15);
+    q.multiply(tq.setFromAxisAngle(X, this.pitch * s.turn[0] * auth * dt));
+    q.multiply(tq.setFromAxisAngle(Z, -this.roll * s.turn[1] * auth * dt));
+    q.multiply(tq.setFromAxisAngle(Y, -this.yaw * s.turn[2] * auth * dt));
+    // banking turns the plane, and it rolls back level by itself
+    const bank = this.bank;
+    q.premultiply(tq.setFromAxisAngle(Y, bank * 0.75 * Math.min(1, 0.25 + s.turn[1] / 3.4) * auth * dt));
+    if (Math.abs(input.roll) < 0.1) q.multiply(tq.setFromAxisAngle(Z, -bank * 1.3 * Math.min(1, 0.35 + s.turn[1] / 3.4) * dt));
+    q.normalize();
+
+    const low = this.height, f = this.forward();
+    // speed: throttle pushes, climbing slows you, diving speeds you up
+    const drag = 1 - 0.05 * this.gear - 0.04 * this.flaps;
+    const target = (s.slow + this.throttle * (s.fast - s.slow)) * drag;
+    const da = clamp((target - this.speed) * 0.35, -s.push * 0.8 - 7, s.push);
+    this.speed += da * dt - f.y * Math.min(110, s.push * 1.7 + 4) * dt;
+    this.speed = clamp(this.speed, s.stall * 0.55, s.fast * 1.35);
+
+    this.vel.copy(f).multiplyScalar(this.speed * KTS);
+    // too slow: the nose drops and you sink
+    this.stalling = this.speed < s.stall && low > 3;
+    if (this.stalling) {
+      const sink = clamp((s.stall - this.speed) / (s.stall * 0.35), 0, 1);
+      this.vel.y -= sink * 14;
+      const down = t2.crossVectors(f, Y);
+      if (down.lengthSq() > 0.01 && f.y > -0.6) q.premultiply(tq.setFromAxisAngle(down.normalize(), -sink * 0.45 * dt));
+    }
+    // a cushion of air near the ground helps to flare
+    const landing = this.gear > 0.5 && this.speed < s.approach * 1.35;
+    if (landing && low < 16 && this.vel.y < -1.2 && input.pitch > -0.3 && f.y < -0.01) {
+      const axis = t2.crossVectors(f, Y).normalize();
+      q.premultiply(tq.setFromAxisAngle(axis, 0.05 * (1 - low / 16) * dt * (this.speed / 60)));
+    }
+    const under = W.ground(p.x, p.z);
+    p.addScaledVector(this.vel, dt).addScaledVector(this.wind, dt);
+    this.fpm = this.vel.y * 196.85;
+
+    // slow planes fly with their nose a bit higher than where they're going (only the look)
+    const aoa = clamp((s.approach * 1.95 - this.speed) / s.approach, 0, 1) * 0.095 * (s.aoa || 1);
+    this.aoa += (aoa - this.aoa) * (1 - Math.exp(-1.5 * dt));
+    // how hard you're turning, in g
+    if (dt > 0) {
+      const g = before.sub(this.vel).multiplyScalar(-1 / dt / 9.81).add(Y).dot(t2.set(0, 1, 0).applyQuaternion(q));
+      this.g += (clamp(g, -4, 11) - this.g) * (1 - Math.exp(-5 * dt));
+    }
+
+    // wheels and flaps look after themselves (L moves the wheels by hand)
+    const vy = this.vel.y;
+    if (this.manualGear !== null) this.gear = this.manualGear;
+    else if (s.fixedGear) this.gear = 1;
+    else if (this.speed > s.approach * 1.6 || (low > 25 && vy > 1.5 && this.airTime > 1.5 && this.throttle > 0.45)) this.gear = 0;
+    else if (low < 330 && this.speed < s.approach * 1.4 && this.airTime > 8 && this.throttle < 0.6) this.gear = 1;
+    this.flaps = this.speed < s.approach * 1.2 ? 1 : this.speed < s.approach * 1.45 ? 0.5 : 0;
+
+    // touching down
+    if (low <= 0) {
+      const sink = Math.max(0, (W.ground(p.x, p.z) - under) / dt - vy), bankNow = Math.abs(this.bank), nose = Math.asin(clamp(f.y, -1, 1));
+      if (W.water(p.x, p.z)) return this.events.push({ type: 'crash', why: 'water' });
+      const ground = W.ground(p.x, p.z), steep = Math.abs(W.ground(p.x + f.x * 20, p.z + f.z * 20) - ground) / 20;
+      const why = steep > 0.3 ? 'ground' : this.gear < 0.9 ? 'gear' : sink > 9.5 ? 'hard' : bankNow > 0.32 || nose < -0.24 ? 'angle' : this.speed > s.approach * 1.75 ? 'fast' : steep > 0.16 ? 'ground' : null;
+      if (why) return this.events.push({ type: 'crash', why });
+      this.onGround = true;
+      this.hdg = this.heading;
+      this.gp = clamp(nose + this.aoa, 0, 0.16);
+      this.roll = 0;
+      p.y = ground + this.wheels;
+      this.steer = 0;
+      this.events.push({ type: 'touchdown', fpm: sink * 196.85, bank: bankNow, speed: this.speed, paved: W.paved(p.x, p.z), x: p.x, z: p.z, hdg: this.hdg });
+      this.place();
+    }
+  }
+}

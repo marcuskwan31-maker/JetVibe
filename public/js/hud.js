@@ -1,0 +1,266 @@
+// The instruments drawn over the picture while flying: heading strip, speed and height, where
+// the plane is really going, the target, and warnings. (The mission card, small map and buttons
+// are normal page elements, see ui.js.)
+import * as THREE from 'three';
+
+const FONT = '"Barlow Condensed", "Bahnschrift", "Arial Narrow", sans-serif';
+const INK = 'rgba(7,13,19,', PAPER = '#f1f5f7', AMBER = '#ffa53c', GUIDE = '#8fe3ee', RED = '#ff5d4b';
+const v = new THREE.Vector3(), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+export class Hud {
+  constructor(canvas) {
+    this.c = canvas;
+    this.g = canvas.getContext('2d');
+    this.warn = '';
+    this.warnT = 0;
+    this.spd = 0;
+    this.alt = 0;
+  }
+  text(t, x, y, size, color = PAPER, align = 'left', weight = 600, shadow = true) {
+    const g = this.g;
+    g.font = `${weight} ${size}px ${FONT}`;
+    g.textAlign = align;
+    g.textBaseline = 'middle';
+    if (shadow) {
+      g.strokeStyle = INK + '0.42)';
+      g.lineWidth = 3;
+      g.lineJoin = 'round';
+      g.strokeText(t, x, y + 0.6);
+    }
+    g.fillStyle = color;
+    g.fillText(t, x, y);
+  }
+  // a line with a soft dark edge, so it's readable over snow and over the sea
+  stroke(color, w, path) {
+    const g = this.g;
+    g.lineCap = 'round';
+    g.beginPath();
+    path(g);
+    g.strokeStyle = INK + '0.45)';
+    g.lineWidth = w + 2.2;
+    g.stroke();
+    g.strokeStyle = color;
+    g.lineWidth = w;
+    g.stroke();
+  }
+
+  // s: { flight, spec, camera, target, mission, view: 'chase'|'cockpit'|'clean', touch, agl, stunts, names }
+  draw(dt, s) {
+    const dpr = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight, g = this.g;
+    if (this.c.width !== Math.round(W * dpr) || this.c.height !== Math.round(H * dpr)) (this.c.width = Math.round(W * dpr)), (this.c.height = Math.round(H * dpr));
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    if (s.view === 'clean') return;
+    const f = s.flight, small = W < 760 || H < 520, k = small ? 0.8 : 1;
+    this.spd += (f.speed - this.spd) * (1 - Math.exp(-12 * dt));
+    this.alt += (f.pos.y * 3.281 - this.alt) * (1 - Math.exp(-12 * dt));
+    this.heading(W, H, f, s, k, small);
+    if (s.view !== 'cockpit' || !s.glassCockpit) {
+      const x = small ? 64 : clamp(W * 0.2, 150, 330), h = small ? 118 : clamp(H * 0.3, 170, 260), y = H * (small ? 0.4 : 0.47);
+      this.tape(x, y, h, this.spd, 'left', { unit: 'kts', small: 10, big: 50, px: small ? 0.8 : 1.15, spec: s.spec, flight: f, k });
+      this.tape(W - x, y, h, this.alt, 'right', { unit: 'ft', small: 100, big: 500, px: small ? 0.08 : 0.115, agl: s.agl, vs: f.vel.y * 196.85, k });
+    }
+    if (!f.onGround || f.speed > 30) this.path(W, H, f, s, k);
+    if (s.target) this.target(W, H, s, k);
+    for (const n of s.names || []) this.name(W, H, n, s.camera);
+    this.warnings(dt, W, H, f, s, k);
+    if (s.stunts && s.stunts.pot * s.stunts.mult > 40) {
+      const t = s.stunts, n = Math.round((t.pot * t.mult) / 5) * 5, a = clamp(3.2 - t.quiet, 0, 1), y = H * (small ? 0.72 : 0.74);
+      g.globalAlpha = a;
+      this.text(`$${n.toLocaleString('en-US')}`, W / 2, y, 30 * k, AMBER, 'center', 700);
+      this.text(`${t.last}   ×${t.mult.toFixed(1)}`, W / 2, y + 23 * k, 16 * k, PAPER, 'center', 500);
+      g.fillStyle = INK + '0.4)';
+      g.fillRect(W / 2 - 50, y + 36 * k, 100, 3);
+      g.fillStyle = AMBER;
+      g.fillRect(W / 2 - 50, y + 36 * k, 100 * clamp(1 - t.quiet / 3.2, 0, 1), 3);
+      g.globalAlpha = 1;
+    }
+  }
+
+  heading(W, H, f, s, k, small) {
+    const g = this.g, w = Math.min(small ? W * 0.42 : 420, W * 0.5), x0 = W / 2, y = small ? 20 : 30, deg = ((f.heading * 180) / Math.PI + 360) % 360, px = w / 80;
+    g.save();
+    g.beginPath();
+    g.rect(x0 - w / 2, y - 16, w, 44);
+    g.clip();
+    const from = Math.floor((deg - 42) / 5) * 5;
+    for (let d = from; d <= deg + 42; d += 5) {
+      const x = x0 + (d - deg) * px, a = 1 - Math.pow(Math.abs(d - deg) / 41, 2);
+      if (a <= 0) continue;
+      g.globalAlpha = a;
+      const q = ((d % 360) + 360) % 360, main = q % 30 === 0;
+      this.stroke(PAPER, 1.3, (c) => (c.moveTo(x, y + (main ? 12 : 15)), c.lineTo(x, y + 20)));
+      if (main) this.text({ 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[q] || String(q / 10).padStart(2, '0'), x, y + 1, (q % 90 ? 14 : 17) * k, q % 90 ? PAPER : '#fff', 'center', q % 90 ? 500 : 700);
+    }
+    g.globalAlpha = 1;
+    if (s.target) {
+      const want = (Math.atan2(s.target.x - f.pos.x, -(s.target.z - f.pos.z)) * 180) / Math.PI, d = ((want - deg + 540) % 360) - 180, x = x0 + clamp(d * px, -w / 2 + 8, w / 2 - 8);
+      g.fillStyle = AMBER;
+      g.beginPath();
+      if (Math.abs(d * px) < w / 2 - 8) g.moveTo(x, y + 14), g.lineTo(x + 6, y + 24), g.lineTo(x - 6, y + 24);
+      else g.moveTo(x + Math.sign(d) * 7, y + 18), g.lineTo(x - Math.sign(d) * 3, y + 12), g.lineTo(x - Math.sign(d) * 3, y + 24);
+      g.fill();
+    }
+    g.restore();
+    this.text(String(Math.round(deg) % 360).padStart(3, '0') + '°', x0, y + 37, 17 * k, PAPER, 'center', 600);
+  }
+
+  // a sliding scale with the number in a box; the scale is on the outside
+  tape(x, y, h, val, side, o) {
+    const g = this.g, L = side === 'left', dir = L ? -1 : 1, k = o.k, bw = (L ? 66 : 78) * k;
+    g.save();
+    g.beginPath();
+    g.rect(L ? x - 70 : x - 6, y - h / 2, 76, h);
+    g.clip();
+    const n = Math.ceil(h / 2 / o.px / o.small), v0 = Math.round(val / o.small) * o.small;
+    for (let i = -n; i <= n; i++) {
+      const m = v0 + i * o.small, yy = y - (m - val) * o.px;
+      if (m < 0) continue;
+      const a = 1 - Math.pow(Math.abs(yy - y) / (h / 2), 3);
+      if (a <= 0 || Math.abs(yy - y) < 15 * k) continue;
+      g.globalAlpha = a * 0.9;
+      const main = m % o.big === 0;
+      this.stroke(PAPER, 1.2, (c) => (c.moveTo(x, yy), c.lineTo(x + dir * (main ? 11 : 6), yy)));
+      if (main) this.text(L ? String(m) : m >= 10000 ? `${(m / 1000).toFixed(1)}k` : String(m), x + dir * 17, yy, 14 * k, PAPER, L ? 'right' : 'left', 500);
+    }
+    g.globalAlpha = 1;
+    if (L) {
+      // the speeds that matter: stall (red), take-off or landing (blue)
+      const mark = (kts, color) => {
+        const yy = y - (kts - val) * o.px;
+        if (Math.abs(yy - y) < h / 2) this.stroke(color, 3, (c) => (c.moveTo(x + 3, yy), c.lineTo(x - 9, yy)));
+      };
+      const ys = y - (o.spec.stall - val) * o.px;
+      if (ys < y + h / 2) (g.fillStyle = 'rgba(255,93,75,0.55)'), g.fillRect(x - 1, ys, 4, y + h / 2 - ys);
+      mark(o.flight.onGround ? o.spec.rotate : o.spec.approach, GUIDE);
+    }
+    g.restore();
+    const bx = L ? x - bw + 4 : x - 4;
+    g.fillStyle = INK + '0.62)';
+    g.beginPath();
+    g.roundRect(bx, y - 15 * k, bw, 30 * k, 4);
+    g.fill();
+    this.text(Math.round(val).toLocaleString('en-US'), L ? x - 5 : x + bw - 13 * k, y + 1, 25 * k, L && val < o.spec.stall && !o.flight.onGround ? RED : '#fff', 'right', 700, false);
+    const cap = (t, yy, c = PAPER, w = 500) => this.text(t, L ? x : x + 2, yy, 14 * k, c, L ? 'right' : 'left', w);
+    if (L) {
+      cap(o.unit, y - h / 2 - 13 * k, 'rgba(241,245,247,0.75)');
+      const mach = o.flight.speed / 661;
+      if (mach > 0.75) cap(`M ${mach.toFixed(2)}`, y + h / 2 + 14 * k);
+      if (Math.abs(o.flight.g) > 1.7) cap(`${o.flight.g.toFixed(1)} g`, y + h / 2 + (mach > 0.75 ? 32 : 14) * k, o.flight.g > 7 ? AMBER : PAPER);
+    } else {
+      cap(o.unit, y - h / 2 - 13 * k, 'rgba(241,245,247,0.75)');
+      if (o.agl * 3.281 < 2500) cap(`${Math.max(0, Math.round((o.agl * 3.281) / 5) * 5)} ${innerWidth < 760 || innerHeight < 520 ? 'agl' : 'above ground'}`, y + h / 2 + 14 * k, o.agl < 60 ? AMBER : PAPER);
+      const vs = clamp(o.vs / 6000, -1, 1) * h * 0.42;
+      if (Math.abs(vs) > 2) this.stroke(Math.abs(o.vs) > 4500 && o.agl < 400 && o.vs < 0 ? RED : GUIDE, 3, (c) => (c.moveTo(x + 73 * k, y), c.lineTo(x + 73 * k, y - vs)));
+    }
+  }
+
+  // where the plane is really going (the round mark), where the nose points (the cross)
+  project(p, camera) {
+    v.copy(p).project(camera);
+    const behind = v.z > 1;
+    return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, behind };
+  }
+  path(W, H, f, s, k) {
+    const cam = s.camera, far = 4000, d = new THREE.Vector3();
+    if (s.view === 'cockpit') {
+      // the pitch ladder, like in a fighter's glass
+      const g = this.g, fov = (cam.fov * Math.PI) / 180, R = H / 2 / Math.tan(fov / 2);
+      const fw = f.forward(d), pitch = Math.asin(clamp(fw.y, -1, 1)), bank = f.bank;
+      const look = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
+      if (look.dot(f.forward(v)) > 0.9) {
+        g.save();
+        const c0 = this.project(new THREE.Vector3().copy(cam.position).addScaledVector(f.forward(d), far), cam);
+        g.translate(c0.x, c0.y);
+        g.rotate(bank);
+        g.beginPath();
+        g.rect(-190 * k, -H * 0.27, 380 * k, H * 0.5);
+        g.clip();
+        for (let a = -90; a <= 90; a += 10) {
+          const y = -Math.tan(clamp((a * Math.PI) / 180 - pitch, -1.2, 1.2)) * R;
+          if (Math.abs(y) > H * 0.3) continue;
+          const w = a ? 74 * k : 170 * k, gap = a ? 34 * k : 46 * k;
+          g.setLineDash(a < 0 ? [7, 6] : []);
+          this.stroke('rgba(143,227,238,0.85)', a ? 1.4 : 1.8, (c) => {
+            for (const q of [-1, 1]) c.moveTo(q * gap, y), c.lineTo(q * w, y), a && c.lineTo(q * w, y + (a > 0 ? 7 : -7));
+          });
+          g.setLineDash([]);
+          if (a) this.text(String(Math.abs(a)), w + 14, y, 12 * k, GUIDE, 'center', 500), this.text(String(Math.abs(a)), -w - 14, y, 12 * k, GUIDE, 'center', 500);
+        }
+        g.restore();
+      }
+    }
+    const nose = this.project(d.copy(f.pos).addScaledVector(f.forward(v), far), cam);
+    if (!nose.behind && s.view !== 'free') {
+      this.stroke('rgba(241,245,247,0.9)', 1.6, (c) => {
+        c.moveTo(nose.x - 13, nose.y); c.lineTo(nose.x - 5, nose.y); c.moveTo(nose.x + 5, nose.y); c.lineTo(nose.x + 13, nose.y); c.moveTo(nose.x, nose.y - 9); c.lineTo(nose.x, nose.y - 4);
+      });
+    }
+    if (f.vel.lengthSq() > 100 && s.view !== 'free') {
+      const a = this.project(d.copy(f.pos).addScaledVector(v.copy(f.vel).add(f.wind).normalize(), far), cam);
+      if (!a.behind && Math.hypot(a.x - nose.x, a.y - nose.y) > 7) this.stroke(GUIDE, 1.5, (c) => (c.arc(a.x, a.y, 5, 0, 7), c.moveTo(a.x - 5, a.y), c.lineTo(a.x - 13, a.y), c.moveTo(a.x + 5, a.y), c.lineTo(a.x + 13, a.y)));
+    }
+  }
+
+  target(W, H, s, k) {
+    const t = s.target, f = s.flight, g = this.g, d = Math.hypot(t.x - f.pos.x, t.y - f.pos.y, t.z - f.pos.z);
+    const p = this.project(new THREE.Vector3(t.x, t.y, t.z), s.camera), m = 46;
+    let { x, y } = p;
+    const out = p.behind || x < m || x > W - m || y < 80 || y > H - 60;
+    if (out) {
+      let dx = x - W / 2, dy = y - H / 2;
+      if (p.behind) (dx = -dx), (dy = Math.abs(dy) + 40);
+      const q = Math.min((W / 2 - m) / Math.max(1, Math.abs(dx)), (H / 2 - 90) / Math.max(1, Math.abs(dy)));
+      x = W / 2 + dx * q;
+      y = H / 2 + dy * q;
+      g.save();
+      g.translate(x, y);
+      g.rotate(Math.atan2(dy, dx));
+      g.fillStyle = AMBER;
+      g.beginPath();
+      g.moveTo(20, 0);
+      g.lineTo(10, -7);
+      g.lineTo(10, 7);
+      g.fill();
+      g.restore();
+    }
+    g.save();
+    g.translate(x, y);
+    g.rotate(Math.PI / 4);
+    g.strokeStyle = INK + '0.5)';
+    g.lineWidth = 4;
+    g.strokeRect(-6, -6, 12, 12);
+    g.strokeStyle = AMBER;
+    g.lineWidth = 2;
+    g.strokeRect(-6, -6, 12, 12);
+    g.restore();
+    const right = x > W - 130, tx = right ? x - 18 : x + 18, al = right ? 'right' : 'left';
+    this.text(t.label, tx, y - 7 * k, 15 * k, PAPER, al, 600);
+    this.text(d > 950 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`, tx, y + 9 * k, 14 * k, AMBER, al, 600);
+  }
+  name(W, H, n, camera) {
+    const p = this.project(n.pos, camera);
+    if (p.behind || p.x < 0 || p.x > W || p.y < 0 || p.y > H) return;
+    this.text(n.name, p.x, p.y - 26, 15, n.color, 'center', 600);
+    this.text(n.info, p.x, p.y - 11, 12.5, 'rgba(241,245,247,0.85)', 'center', 500);
+  }
+
+  warnings(dt, W, H, f, s, k) {
+    this.warnT += dt;
+    const w = s.warning;
+    if (!w) return;
+    const on = this.warnT % 0.5 < 0.33;
+    if (!on) return;
+    const y = H * 0.3, g = this.g, c = w === 'PULL UP' || w === 'STALL' ? RED : AMBER;
+    g.font = `700 ${28 * k}px ${FONT}`;
+    const tw = g.measureText(w).width + 34;
+    g.fillStyle = INK + '0.55)';
+    g.beginPath();
+    g.roundRect(W / 2 - tw / 2, y - 20 * k, tw, 40 * k, 5);
+    g.fill();
+    g.strokeStyle = c;
+    g.lineWidth = 2;
+    g.stroke();
+    this.text(w, W / 2, y + 1, 28 * k, c, 'center', 700, false);
+  }
+}

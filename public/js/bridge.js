@@ -1,17 +1,16 @@
-// A big red suspension bridge across the start fjord: two towers, a road deck, two main
+// A big red suspension bridge across the mouth of Raven Fjord: two towers, a road deck, two main
 // cables and the hangers that hold the deck up. It's solid: hitting it crashes the jet
 // (fly over it, or under the deck if you're brave).
-// tools/make-terrain.js narrows the fjord here and puts tall cliffs at both ends.
+// (tools/make-world.mjs puts cliffs at both ends)
 import * as THREE from 'three';
 import { addSunShadow } from './materials.js';
+import { BRIDGE, hdgDir } from './worlddata.js';
 
-const DIR = [-Math.SQRT1_2, -Math.SQRT1_2]; // the start flight path (same as make-terrain.js)
-const BRIDGE_T = 2600; // how far along it the bridge is (same as make-terrain.js)
-const MAP = 30720; // the world repeats every 30.72 km
-const CENTER = new THREE.Vector3(DIR[0] * BRIDGE_T, 0, DIR[1] * BRIDGE_T);
-// local x runs across the fjord, local z along the flight path
-const AX = [Math.SQRT1_2, -Math.SQRT1_2]; // local +x in the world
-const AZ = [Math.SQRT1_2, Math.SQRT1_2]; // local +z in the world
+const D = hdgDir(BRIDGE.hdg); // the way ships (and brave pilots) go under it
+const CENTER = new THREE.Vector3(BRIDGE.x, 0, BRIDGE.z);
+// local x runs across the fjord, local z along it
+const AZ = [-D[0], -D[1]]; // local +z in the world
+const AX = [AZ[1], -AZ[0]]; // local +x in the world
 
 const TOWER_X = 400; // the towers stand in the water this far from the middle
 const TOWER_TOP = 212;
@@ -28,7 +27,7 @@ const back = new THREE.Vector3();
 export class Bridge {
   constructor(heightAt) {
     this.group = new THREE.Group();
-    this.group.rotation.y = Math.PI / 4; // local x -> AX
+    this.group.rotation.y = Math.atan2(AZ[0], AZ[1]); // local z -> AZ
     const toWorld = (x, z) => [CENTER.x + AX[0] * x + AZ[0] * z, CENTER.z + AX[1] * x + AZ[1] * z];
     const ground = (x) => Math.max(heightAt(...toWorld(x, -DECK_HALF)), heightAt(...toWorld(x, DECK_HALF)));
 
@@ -113,15 +112,9 @@ export class Bridge {
     return CABLE_TOP - s * 0.62 + 0.0004 * s * s; // down at about 30 degrees, a little sag
   }
 
-  // the world repeats: put the bridge copy nearest to the camera
-  update(cam) {
-    this.group.position.set(CENTER.x + Math.round((cam.x - CENTER.x) / MAP) * MAP, 0, CENTER.z + Math.round((cam.z - CENTER.z) / MAP) * MAP);
-  }
-
-  // how far (along the ground) a spot is from the middle of the nearest bridge copy
+  // how far (along the ground) a spot is from the middle of the bridge
   distance(x, z) {
-    const dx = x - CENTER.x, dz = z - CENTER.z;
-    return Math.hypot(dx - Math.round(dx / MAP) * MAP, dz - Math.round(dz / MAP) * MAP);
+    return Math.hypot(x - CENTER.x, z - CENTER.z);
   }
 
   // the same for the whole way the jet moved in this step (a fast jet moves over 20 m in a slow
@@ -134,9 +127,7 @@ export class Bridge {
 
   // does a jet at p (world) touch the bridge? (r: how big the jet is, roughly)
   hits(p, r = 3) {
-    let dx = p.x - CENTER.x, dz = p.z - CENTER.z;
-    dx -= Math.round(dx / MAP) * MAP;
-    dz -= Math.round(dz / MAP) * MAP;
+    const dx = p.x - CENTER.x, dz = p.z - CENTER.z;
     const x = dx * AX[0] + dz * AX[1], z = dx * AZ[0] + dz * AZ[1], y = p.y;
     if (Math.abs(z) > 40 || y > TOWER_TOP + 10) return false;
     const [eL, eR] = this.deckEnd;

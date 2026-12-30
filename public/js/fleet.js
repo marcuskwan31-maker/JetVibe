@@ -1,0 +1,121 @@
+// Every plane you can fly: what it is, what it costs and how it handles.
+// Speeds are in knots. The real numbers (facts) are only shown in the hangar; the flying numbers
+// are tuned for a 65 km map, so everything handles a bit more eagerly than the real thing.
+//   slow / fast  the speed it settles at with the throttle closed / fully open
+//   stall        below this it sinks and the nose drops        rotate  lifts off from here
+//   approach     a good landing speed
+//   turn         [pitch, roll, yaw] in radians per second at full control
+//   ease         how quickly it answers (big planes are lazy)
+//   push         how fast it gains speed in the air (kts per second, at most), thrust on the ground (m/s2)
+//   runway       the shortest runway it may use (m)
+//   pay          what it earns per km and unit of work, compared to a small plane
+export const CLASSES = {
+  light: { name: 'Light aircraft', short: 'Light' },
+  warbird: { name: 'Warbird', short: 'Warbird' },
+  fighter: { name: 'Fighter', short: 'Fighter' },
+  airliner: { name: 'Airliner', short: 'Airliner' },
+  heavy: { name: 'Heavy transport', short: 'Heavy' },
+  supersonic: { name: 'Supersonic', short: 'Supersonic' },
+};
+
+export const FLEET = [
+  {
+    id: 'c172', name: 'Cessna 172', nick: 'Skyhawk', maker: 'Cessna', year: 1956, cls: 'light', price: 0, cockpit: 'light', engine: 'piston', engines: 1,
+    about: 'The most-built plane in history. Slow, honest and happy on any strip you can find.',
+    facts: { 'Length': '8.3 m', 'Wingspan': '11.0 m', 'Real top speed': '163 kts', 'Seats': '4' },
+    slow: 48, fast: 132, stall: 46, rotate: 54, approach: 62, turn: [0.85, 1.45, 0.4], ease: 6, push: 7, thrust: 3.4, runway: 400, fixedGear: true, grass: true, pax: 3, cargo: 0.3, pay: 1.5,
+  },
+  {
+    id: 'f16', name: 'F-16 Fighting Falcon', nick: 'Viper', maker: 'General Dynamics', year: 1978, cls: 'fighter', price: 0, cockpit: 'fighter', engine: 'burner', engines: 1,
+    about: 'One engine, a bubble canopy and nine g on tap. The classic all-rounder, and yours from the first day.',
+    facts: { 'Length': '15.1 m', 'Wingspan': '10.0 m', 'Real top speed': 'Mach 2.0', 'Crew': '1' },
+    slow: 128, fast: 680, stall: 108, rotate: 132, approach: 150, turn: [1.25, 2.8, 0.45], ease: 8, push: 60, thrust: 10.5, runway: 700, pax: 0, cargo: 1, pay: 1.35,
+  },
+  {
+    id: 'spitfire', name: 'Spitfire Mk IX', nick: 'Merlin 66', maker: 'Supermarine', year: 1942, cls: 'warbird', price: 30000, cockpit: 'light', engine: 'merlin', engines: 1,
+    about: 'Elliptical wings and a V12 that everybody on the ground looks up for. Dances through low valleys.',
+    facts: { 'Length': '9.1 m', 'Wingspan': '11.2 m', 'Real top speed': '354 kts', 'Crew': '1' },
+    slow: 78, fast: 352, stall: 72, rotate: 82, approach: 95, turn: [1.45, 2.7, 0.5], ease: 8, push: 26, thrust: 6, runway: 450, grass: true, tail: 0.235, pax: 0, cargo: 0.3, pay: 2.1,
+  },
+  {
+    id: 'b737', name: 'Boeing 737-800', nick: 'Next Generation', maker: 'Boeing', year: 1998, cls: 'airliner', price: 90000, cockpit: 'airliner', engine: 'fan', engines: 2,
+    about: 'The workhorse of the short hop. Opens up passenger contracts at nearly every airport on the islands.',
+    facts: { 'Length': '39.5 m', 'Wingspan': '35.8 m', 'Real cruise': '453 kts', 'Seats': '189' },
+    slow: 122, fast: 478, stall: 108, rotate: 130, approach: 140, turn: [0.5, 0.95, 0.2], ease: 3.2, push: 15, thrust: 5.2, runway: 1150, pax: 189, cargo: 20, pay: 4.2,
+  },
+  {
+    id: 'f22', name: 'F-22 Raptor', nick: 'Raptor', maker: 'Lockheed Martin', year: 2005, cls: 'fighter', price: 320000, cockpit: 'fighter', engine: 'burner', engines: 2,
+    about: 'Thrust vectoring, supercruise and a shape radar can hardly see. Nothing here turns harder.',
+    facts: { 'Length': '18.9 m', 'Wingspan': '13.6 m', 'Real top speed': 'Mach 2.25', 'Crew': '1' },
+    slow: 122, fast: 800, stall: 95, rotate: 128, approach: 145, turn: [1.6, 3.1, 0.55], ease: 9, push: 75, thrust: 13, runway: 650, pax: 0, cargo: 1.5, pay: 1.6,
+  },
+  {
+    id: 'b787', name: 'Boeing 787-9', nick: 'Dreamliner', maker: 'Boeing', year: 2014, cls: 'airliner', price: 340000, cockpit: 'airliner', engine: 'fan', engines: 2,
+    about: 'Carbon-fibre wings that bend upwards in flight. Quiet, long-legged and very well paid.',
+    facts: { 'Length': '62.8 m', 'Wingspan': '60.1 m', 'Real cruise': '488 kts', 'Seats': '296' },
+    slow: 124, fast: 505, stall: 110, rotate: 135, approach: 142, turn: [0.42, 0.75, 0.17], ease: 2.7, push: 13, thrust: 4.9, runway: 1600, pax: 296, cargo: 50, pay: 6.4,
+  },
+  {
+    id: 'b747', name: 'Boeing 747-400', nick: 'Queen of the Skies', maker: 'Boeing', year: 1989, cls: 'heavy', price: 560000, cockpit: 'airliner', engine: 'fan', engines: 4,
+    about: 'Four engines, two decks and a hump everybody knows. Needs a proper runway and a gentle hand.',
+    facts: { 'Length': '70.7 m', 'Wingspan': '64.4 m', 'Real cruise': '492 kts', 'Seats': '416' },
+    slow: 130, fast: 512, stall: 116, rotate: 142, approach: 150, turn: [0.37, 0.62, 0.15], ease: 2.3, push: 12, thrust: 4.5, runway: 1850, pax: 416, cargo: 110, pay: 8.6,
+  },
+  {
+    id: 'concorde', name: 'Concorde', nick: 'Aérospatiale / BAC', maker: 'Aérospatiale / BAC', year: 1976, cls: 'supersonic', price: 780000, cockpit: 'airliner', engine: 'turbojet', engines: 4,
+    about: 'Twice the speed of sound with a glass of water on the tray table. Lands fast with its nose in the air.',
+    facts: { 'Length': '61.7 m', 'Wingspan': '25.6 m', 'Real top speed': 'Mach 2.04', 'Seats': '100' },
+    slow: 165, fast: 1090, stall: 142, rotate: 172, approach: 175, turn: [0.55, 1.25, 0.2], ease: 3.4, push: 34, thrust: 6.8, runway: 1850, aoa: 1.8, pax: 100, cargo: 12, pay: 9.5,
+  },
+  {
+    id: 'an225', name: 'Antonov An-225', nick: 'Mriya', maker: 'Antonov', year: 1988, cls: 'heavy', price: 950000, cockpit: 'airliner', engine: 'fan', engines: 6,
+    about: 'Mriya means "dream". Six engines, 32 wheels and the heaviest plane that ever flew. Only one was ever finished.',
+    facts: { 'Length': '84.0 m', 'Wingspan': '88.4 m', 'Real cruise': '430 kts', 'Cargo': '250 t' },
+    slow: 128, fast: 462, stall: 112, rotate: 138, approach: 148, turn: [0.31, 0.5, 0.13], ease: 1.9, push: 10, thrust: 4.2, runway: 1850, pax: 0, cargo: 250, pay: 12,
+  },
+  {
+    id: 'sr71', name: 'SR-71 Blackbird', nick: 'Blackbird', maker: 'Lockheed', year: 1966, cls: 'supersonic', price: 1400000, cockpit: 'fighter', engine: 'burner', engines: 2,
+    about: 'Titanium, painted black, and faster than anything sent up to catch it. The far coast is 40 seconds away.',
+    facts: { 'Length': '32.7 m', 'Wingspan': '16.9 m', 'Real top speed': 'Mach 3.3', 'Crew': '2' },
+    slow: 175, fast: 1850, stall: 145, rotate: 180, approach: 185, turn: [0.6, 1.5, 0.2], ease: 4, push: 60, thrust: 9.5, runway: 1850, pax: 0, cargo: 2, pay: 3.2,
+  },
+];
+export const byId = Object.fromEntries(FLEET.map((p) => [p.id, p]));
+export const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
+
+// ---------- paint schemes ----------  slots: main, wing, belly, engine; camo: the second colour
+// look: which painter in liveries.js draws the windows, stripes and markings
+export const PAINTS = {
+  airliner: [
+    { id: 'halden', name: 'Halden Air', price: 0, main: '#e9edf0', wing: '#a9b1b8', belly: '#b9c0c6', engine: '#16263c', a: '#16263c', b: '#f26a2e', title: 'HALDEN', look: 'rise' },
+    { id: 'aurora', name: 'Aurora', price: 9000, main: '#f1f3f2', wing: '#aab3b6', belly: '#0d5c63', engine: '#0d5c63', a: '#0d5c63', b: '#3fc9a5', title: 'AURORA', look: 'wave' },
+    { id: 'heritage', name: 'Heritage 1970', price: 12000, main: '#eef0f0', wing: '#b6bcc1', belly: '#a9aeb3', engine: '#c9cdd1', a: '#8c1f28', b: '#d9902f', title: 'NORDIC', look: 'cheat', metal: 1 },
+    { id: 'nightline', name: 'Nightline', price: 18000, main: '#1b1f25', wing: '#4a5058', belly: '#14171c', engine: '#1b1f25', a: '#c8a25a', b: '#8a6b34', title: 'NIGHTLINE', look: 'line' },
+  ],
+  an225: [
+    { id: 'mriya', name: 'Mriya', price: 0, main: '#e8ebec', wing: '#aeb5ba', belly: '#b4bbc0', engine: '#d9dde0', a: '#1c5bb5', b: '#f4c31e', title: 'МРІЯ', look: 'mriya' },
+    { id: 'haldenc', name: 'Halden Cargo', price: 15000, main: '#e9edf0', wing: '#a9b1b8', belly: '#16263c', engine: '#16263c', a: '#16263c', b: '#f26a2e', title: 'HALDEN CARGO', look: 'rise' },
+    { id: 'nightc', name: 'Night Freight', price: 25000, main: '#1b1f25', wing: '#4a5058', belly: '#14171c', engine: '#1b1f25', a: '#c8a25a', b: '#8a6b34', title: 'NIGHT FREIGHT', look: 'line' },
+  ],
+  fighter: [
+    { id: 'ghost', name: 'Ghost Grey', price: 0, main: '#7e868d', wing: '#7e868d', belly: '#959ca2', engine: '#7e868d', camo: '#646c74', scale: 0.16, a: '#4b5259', b: '#4b5259', title: 'HV', look: 'jet' },
+    { id: 'splinter', name: 'Blue Splinter', price: 12000, main: '#7fa0b8', wing: '#7fa0b8', belly: '#a9bcc8', engine: '#7fa0b8', camo: '#35526b', scale: 0.2, hard: 1, a: '#1f3346', b: '#c33a2c', title: '07', look: 'jet' },
+    { id: 'mesa', name: 'Mesa', price: 12000, main: '#b79a72', wing: '#b79a72', belly: '#a5a59c', engine: '#b79a72', camo: '#7c5a3c', scale: 0.16, a: '#4a3525', b: '#4a3525', title: '21', look: 'jet' },
+    { id: 'ember', name: 'Ember Demo', price: 26000, main: '#16181b', wing: '#16181b', belly: '#16181b', engine: '#16181b', a: '#e4572a', b: '#f0a23a', title: 'EMBER', look: 'demo' },
+  ],
+  spitfire: [
+    { id: 'temperate', name: 'Temperate', price: 0, main: '#56603a', wing: '#56603a', belly: '#9fb0b0', engine: '#56603a', camo: '#5f4a35', scale: 0.32, hard: 1, a: '#d8dccf', b: '#9c2b22', title: 'HV A', look: 'warbird' },
+    { id: 'coast', name: 'Coastal', price: 6000, main: '#5c6d78', wing: '#5c6d78', belly: '#a7b1b4', engine: '#5c6d78', camo: '#46545d', scale: 0.32, hard: 1, a: '#d8dccf', b: '#d9b23a', title: 'JV E', look: 'warbird' },
+    { id: 'silver', name: 'Silver Racer', price: 16000, main: '#c3c8cc', wing: '#c3c8cc', belly: '#c3c8cc', engine: '#c3c8cc', a: '#a3221c', b: '#a3221c', title: '92', look: 'racer', metal: 1 },
+  ],
+  sr71: [
+    { id: 'black', name: 'Blackbird', price: 0, main: '#1a1c20', wing: '#1a1c20', belly: '#1a1c20', engine: '#1a1c20', a: '#1a1c20', b: '#a02c25', title: '17976', look: 'sr' },
+    { id: 'titanium', name: 'Bare Titanium', price: 60000, main: '#9b9a97', wing: '#9b9a97', belly: '#8d8c89', engine: '#85817b', a: '#1a1c20', b: '#a02c25', title: '972', look: 'sr', metal: 1 },
+  ],
+  light: [
+    { id: 'blue', name: 'Club Blue', price: 0, main: '#e9ecee', wing: '#e4e7e9', belly: '#d8dcdf', engine: '#e9ecee', a: '#1c4f8c', b: '#3c8fd0', title: 'HV-172', look: 'club' },
+    { id: 'red', name: 'Flying School', price: 2500, main: '#eeeeea', wing: '#e6e6e2', belly: '#dcdcd8', engine: '#eeeeea', a: '#b3261e', b: '#e07a33', title: 'HV-SKY', look: 'club' },
+    { id: 'bush', name: 'Bush Yellow', price: 5000, main: '#e0a526', wing: '#e0a526', belly: '#c98f1c', engine: '#e0a526', a: '#22262a', b: '#22262a', title: 'HV-BSH', look: 'club' },
+  ],
+};
+export const paintsFor = (id) => PAINTS[id] || PAINTS[{ light: 'light', fighter: 'fighter' }[byId[id].cls] || 'airliner'];

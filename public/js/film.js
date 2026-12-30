@@ -9,7 +9,8 @@
 //   5. warm highlights and blue shadows, a light vignette and fine film grain
 import * as THREE from 'three';
 
-export const EXPOSURE = 1.35;
+export const EXPOSURE = 1.35; // (times the time of day's own exposure, see atmosphere.js)
+export const exposure = { value: 1 };
 const BLOOM_LEVELS = 6;
 const BLOOM_THRESHOLD = 8; // (after exposure: the sky is about 0.3-2, the haze under the sun 4, the sun 100)
 const BLOOM_KNEE = 3;
@@ -138,17 +139,19 @@ export class Film {
     // bloom: shrink the bright parts down in steps (13 samples each), then grow them back
     // up, adding every size together, for a soft glow that's wide but still bright in the middle
     this.downMat = quadMat(
-      { tColor: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 1 } },
+      { tColor: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 1 }, uExp: exposure },
       /* glsl */ `
         uniform sampler2D tColor;
         uniform vec2 uTexel;
         uniform float uFirst;
+        uniform float uExp;
         varying vec2 vUv;
         vec3 s( float x, float y ) { return texture2D( tColor, vUv + vec2( x, y ) * uTexel ).rgb; }
         // the first step: keep only what's really bright (with a soft knee), and weigh tiny
         // very bright dots down so sun glints don't flicker
         vec3 bright( vec3 c ) {
-          c *= ${EXPOSURE.toFixed(3)};
+          c = min( max( c, vec3( 0.0 ) ), vec3( 6e4 ) ); // (also turns a broken NaN pixel into black, so it can't spread)
+          c *= ${EXPOSURE.toFixed(3)} * uExp;
           float br = max( c.r, max( c.g, c.b ) );
           float soft = clamp( br - ${(BLOOM_THRESHOLD - BLOOM_KNEE).toFixed(2)}, 0.0, ${(2 * BLOOM_KNEE).toFixed(2)} );
           soft = soft * soft / ${(4 * BLOOM_KNEE).toFixed(2)};
@@ -200,10 +203,11 @@ export class Film {
     this.finishMat = quadMat(
       {
         tColor: { value: null }, tBloom: { value: null }, uBloom: { value: BLOOM_AMOUNT },
-        uSize: { value: new THREE.Vector2() }, uSeed: { value: 0 },
+        uSize: { value: new THREE.Vector2() }, uSeed: { value: 0 }, uExp: exposure,
       },
       /* glsl */ `
         uniform sampler2D tColor;
+        uniform float uExp;
         uniform sampler2D tBloom;
         uniform float uBloom;
         uniform vec2 uSize;
@@ -239,13 +243,15 @@ export class Film {
           c.g = texture2D( tColor, vUv ).g;
           c.b = texture2D( tColor, vUv - shift ).b;
           c += texture2D( tBloom, vUv ).rgb * uBloom;
-          c = jvTone( c * ${EXPOSURE.toFixed(3)} );
+          c = jvTone( c * ${EXPOSURE.toFixed(3)} * uExp );
 
           // colour: warm highlights, blue shadows
           float lum = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
           float sh = 1.0 - smoothstep( 0.0, 0.35, lum );
           float hi = smoothstep( 0.35, 0.95, lum );
           c *= 1.0 + sh * vec3( - 0.04, - 0.005, 0.06 ) + hi * vec3( 0.025, 0.006, - 0.03 );
+
+          c = mix( vec3( lum ), c, 1.12 ); // a bit more colour
 
           // a light vignette
           c *= 1.0 - 0.22 * smoothstep( 0.15, 0.85, r2 );
@@ -260,10 +266,13 @@ export class Film {
     );
   }
 
-  // the jet: its own motion goes into the velocity buffer (it moves along with the camera)
+  // the plane: its own motion goes into the velocity buffer (it moves along with the camera).
+  // Only one thing is tracked at a time
   track(object) {
+    for (const g of this.ghosts) this.velScene.remove(g.ghost), g.ghost.material.dispose();
+    this.ghosts = [];
     object.traverse((o) => {
-      if (!o.isMesh) return;
+      if (!o.isMesh || o.userData.noTrack) return;
       const mat = new THREE.ShaderMaterial({
         uniforms: { uModelRel: { value: new THREE.Matrix4() }, uPrevModelRel: { value: new THREE.Matrix4() }, uVP: { value: new THREE.Matrix4() }, uPrevVP: { value: new THREE.Matrix4() } },
         vertexShader: /* glsl */ `

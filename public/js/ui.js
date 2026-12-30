@@ -1,0 +1,303 @@
+// Everything you click: the home screen, contracts, challenges, hangar, rooms, settings, pause
+// and results. The game itself is in main.js (game.*).
+import { FLEET, byId, CLASSES, paintsFor, money } from './fleet.js';
+import { AIRPORTS, LANDMARKS } from './worlddata.js';
+import { TIMES } from './atmosphere.js';
+import { save, store, spend, earn, rank, onMoney, resetSave } from './save.js';
+import { contracts, KINDS, RACES, LANDINGS, airport, canUse, buildRace, raceTimes, fmtTime } from './missions.js';
+import { BigMap } from './map.js';
+import { COLORS } from './net.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const BACK = '<button class="back" data-go="home" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>';
+const MEDALS = ['gold', 'silver', 'bronze'];
+const medal = (k) => `<i class="medal ${MEDALS[k] || 'none'}"></i>`;
+
+export class UI {
+  constructor(game) {
+    this.game = game;
+    this.el = $('menu');
+    this.screen = '';
+    this.pick = 0;
+    this.tab = 'races';
+    this.sel = { from: save.home, time: save.settings.time, start: 'runway' };
+    this.el.addEventListener('click', (e) => this.click(e));
+    this.el.addEventListener('input', (e) => this.input(e));
+    this.el.addEventListener('dblclick', (e) => e.target.closest('.row') && this.el.querySelector('[data-do=go]')?.click());
+    onMoney(() => this.cash(true));
+    this.cash();
+  }
+  cash(flash) {
+    const c = $('cash');
+    c.textContent = money(save.money);
+    if (flash) c.classList.remove('up'), void c.offsetWidth, c.classList.add('up');
+    this.el.querySelectorAll('[data-cash]').forEach((x) => (x.textContent = money(save.money)));
+  }
+  hide() {
+    this.screen = '';
+    this.el.hidden = true;
+    this.el.innerHTML = '';
+  }
+  show(screen, arg) {
+    this.screen = screen;
+    this.el.hidden = false;
+    this.el.className = 'menu ' + (screen === 'hangar' ? 'hang-screen' : '');
+    this.el.innerHTML = this[screen](arg);
+    this.after?.();
+    this.after = null;
+    this.game.screen(screen);
+  }
+  sheet(title, body, foot = '', side = '', back = 'home') {
+    return `<section class="sheet"><header>${BACK.replace('home', back)}<h2>${title}</h2><span class="cash" data-cash>${money(save.money)}</span></header><div class="body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}</section>${side}`;
+  }
+  // keep the list where it was after redrawing it
+  redraw(arg) {
+    const b = this.el.querySelector('.body'), top = b ? b.scrollTop : 0;
+    this.show(this.screen, arg);
+    const n = this.el.querySelector('.body');
+    if (n) n.scrollTop = top;
+  }
+
+  // ---------- home ----------
+  home() {
+    const p = byId[save.plane], r = rank(), net = this.game.net;
+    return `<div class="home"><h1 class="wordmark">JETVIBE</h1>
+      <nav>
+        <button class="fly" data-go="free">Fly</button>
+        <button data-go="contracts">Contracts <span>${esc(airport(save.home).name)}</span></button>
+        <button data-go="challenges">Challenges <span>${Object.keys(save.medals).length} of ${RACES.length + LANDINGS.length} medals</span></button>
+        <button data-go="hangar">Hangar <span>${save.owned.length} of ${FLEET.length} planes</span></button>
+        <button data-go="room">Fly together ${net.active ? `<span>Room ${esc(net.code)}, ${net.players.length} pilots</span>` : ''}</button>
+        <button data-go="settings">Settings</button>
+      </nav>
+      <div class="plate"><div><h2>${esc(p.name)}</h2><p>${CLASSES[p.cls].name}, parked at ${esc(airport(save.home).name)}</p></div>
+      <div class="keys"><kbd>W</kbd> <kbd>S</kbd> nose &nbsp; <kbd>A</kbd> <kbd>D</kbd> roll &nbsp; <kbd>Q</kbd> <kbd>E</kbd> rudder<br><kbd>Shift</kbd> <kbd>Ctrl</kbd> throttle &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>Tab</kbd> map</div></div>
+      <div class="wallet"><b data-cash>${money(save.money)}</b><div>${r.name}</div><div class="bar"><i style="width:${Math.round(r.part * 100)}%"></i></div>${r.next ? `<div style="opacity:.75">${money(r.need)} to ${r.next}</div>` : ''}</div></div>`;
+  }
+
+  // ---------- free flight ----------
+  free() {
+    const s = this.sel, spec = byId[save.plane];
+    if (!canUse(spec, airport(s.from))) s.from = 'HLD';
+    const rows = AIRPORTS.map((a) => {
+      const ok = canUse(spec, a);
+      return `<button class="row ${s.from === a.id ? 'sel' : ''} ${ok ? '' : 'locked'}" data-from="${a.id}" ${ok ? '' : 'disabled'}><div class="t"><span>${a.name}</span></div><div class="m"><span>Runway ${a.len.toLocaleString('en-US')} m</span>${ok ? '' : `<span class="warn">Too short for the ${esc(spec.nick)}</span>`}</div></button>`;
+    }).join('');
+    this.after = () => this.map((x, z) => {
+      const a = AIRPORTS.filter((q) => canUse(spec, q)).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z))[0];
+      if (Math.hypot(a.x - x, a.z - z) < 4000) (s.from = a.id), this.redraw();
+    }, { home: save.home, sel: s.from, locked: (a) => !canUse(spec, a) });
+    return this.sheet('Fly', `<span class="cap" style="margin-top:0">Time of day</span>${this.times(s.time)}
+      <span class="cap">Start</span><div class="seg" style="width:max-content"><button data-start="runway" class="${s.start === 'runway' ? 'on' : ''}">On the runway</button><button data-start="air" class="${s.start === 'air' ? 'on' : ''}">In the air</button></div>
+      <span class="cap">From</span>${rows}`, `<button class="btn main big" data-do="go">Fly the ${esc(spec.nick)}</button>`, '<div class="side"><canvas></canvas></div>');
+  }
+  times(now) {
+    return `<div class="seg" style="width:max-content">${Object.entries(TIMES).map(([id, t]) => `<button data-time="${id}" class="${now === id ? 'on' : ''}">${t.name}</button>`).join('')}</div>`;
+  }
+  map(onPick, state) {
+    const c = this.el.querySelector('.side canvas');
+    if (!c || !c.clientWidth) return;
+    this.bm = new BigMap(c, onPick);
+    this.bm.draw(state);
+  }
+
+  // ---------- contracts ----------
+  contracts() {
+    const spec = byId[save.plane], home = airport(save.home), here = canUse(spec, home);
+    const list = (this.offers = here ? contracts(save.home, spec) : []);
+    this.pick = Math.min(this.pick, Math.max(0, list.length - 1));
+    const body = `<p class="lead">Leaving from ${esc(home.name)} in the ${esc(spec.name)}. Land gently for a bonus.</p>` + (here ? list.map((o, i) => `<button class="row ${i === this.pick ? 'sel' : ''}" data-pick="${i}"><div class="t"><span>${esc(airport(o.to).name)}</span><em>${money(o.pay)}</em></div><div class="s">${KINDS[o.kind]}: ${esc(o.what)}</div><div class="m"><span>${o.km.toFixed(0)} km</span><span>${TIMES[o.time].name}</span>${o.via ? `<span class="warn">Over ${esc(o.via.name)}</span>` : ''}${o.rule && !o.via ? `<span class="warn">${o.rule}</span>` : ''}</div></button>`).join('') : `<p>The runway here is too short for this plane. Fly something smaller, or start from another airport.</p>`);
+    this.after = () => this.map((x, z) => {
+      const i = list.findIndex((o) => Math.hypot(airport(o.to).x - x, airport(o.to).z - z) < 3500);
+      if (i >= 0) (this.pick = i), this.redraw();
+    }, { offers: list, pick: this.pick, home: save.home });
+    return this.sheet('Contracts', body, `<button class="btn quiet" data-go="hangar">Change plane</button><button class="btn main big" data-do="go" ${list.length ? '' : 'disabled'}>Accept</button>`, '<div class="side"><canvas></canvas></div>');
+  }
+
+  // ---------- races and landings ----------
+  challenges() {
+    const races = this.tab === 'races', L = races ? RACES : LANDINGS, spec = byId[save.plane];
+    this.pick = Math.min(this.pick, L.length - 1);
+    const d = L[this.pick];
+    const rows = L.map((q, i) => {
+      const id = (races ? 'race-' : 'land-') + q.id, k = save.medals[id], best = save.best[races ? `${id}-${spec.id}` : id];
+      return `<button class="row ${i === this.pick ? 'sel' : ''}" data-pick="${i}"><div class="t"><span>${medal(k)}${esc(q.name)}</span><em>${money(q.pay)}</em></div><div class="s">${esc(q.about)}</div><div class="m"><span>${esc(races ? q.place : byId[q.plane].name)}</span>${races ? '' : `<span>${airport(q.at).name}</span><span>${TIMES[q.time].name}</span>`}${best ? `<span>Best ${races ? fmtTime(best, 1) : best + ' points'}</span>` : ''}</div></button>`;
+    }).join('');
+    let extra = '';
+    if (races) {
+      const b = buildRace(d, this.game.top), t = raceTimes(d, b.len, spec);
+      extra = `<p class="lead">Medal times for the ${esc(spec.nick)}: <b class="gold">${fmtTime(t[0], 1)}</b>, <b class="silver">${fmtTime(t[1], 1)}</b>, <b class="bronze">${fmtTime(t[2], 1)}</b></p>`;
+      this.after = () => this.map(null, { gates: b.gates });
+    } else {
+      extra = '<p class="lead">The plane is lent to you, so this is a good way to try one before you buy it.</p>';
+      this.after = () => this.map(null, { sel: d.at });
+    }
+    return this.sheet('Challenges', `<div class="tabs"><button data-tab="races" class="${races ? 'on' : ''}">Ring races</button><button data-tab="landings" class="${races ? '' : 'on'}">Landings</button></div>${extra}${rows}`, `${races ? '<button class="btn quiet" data-go="hangar">Change plane</button>' : ''}<button class="btn main big" data-do="go">Start</button>`, '<div class="side"><canvas></canvas></div>');
+  }
+
+  // ---------- hangar ----------
+  hangar() {
+    const show = (this.look ||= save.plane), p = byId[show], owned = save.owned.includes(show), inUse = save.plane === show;
+    const paints = paintsFor(show), have = (q) => q.price === 0 || save.paints.includes(`${show}:${q.id}`), now = this.tryPaint || paints.find((q) => q.id === save.paint[show]) || paints[0];
+    const rows = FLEET.map((q) => {
+      const own = save.owned.includes(q.id);
+      return `<button class="row hang ${q.id === show ? 'sel' : ''}" data-plane="${q.id}"><img src="planes/${q.id}.webp" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><div><div class="t"><span>${esc(q.name)}</span></div><div class="m"><span>${CLASSES[q.cls].short}</span>${own ? `<span style="color:var(--sky)">${save.plane === q.id ? 'In use' : 'Owned'}</span>` : `<span class="${save.money >= q.price ? 'warn' : ''}">${money(q.price)}</span>`}</div></div></button>`;
+    }).join('');
+    const stat = (n, v, t) => `<div class="stat"><span>${n}</span><div class="bar"><i style="width:${Math.round(Math.max(0.03, Math.min(1, v)) * 100)}%"></i></div><span>${t}</span></div>`;
+    let act;
+    if (!owned) act = save.money >= p.price ? `<button class="btn main big" data-do="buy">Buy for ${money(p.price)}</button>` : `<button class="btn big" disabled>${money(p.price - save.money)} more to go</button>`;
+    else if (!have(now)) act = save.money >= now.price ? `<button class="btn main big" data-do="paint">Paint it for ${money(now.price)}</button>` : `<button class="btn big" disabled>Paint costs ${money(now.price)}</button>`;
+    else act = inUse ? '<button class="btn main big" data-go="free">Fly it</button>' : '<button class="btn main big" data-do="use">Use this plane</button>';
+    const info = `<aside class="info"><h2>${esc(p.name)}</h2><p>${esc(p.about)}</p>
+      ${stat('Top speed', Math.pow(p.fast / 1850, 0.55), `${p.fast} kts`)}${stat('Agility', p.turn[1] / 3.1, `${Math.round((p.turn[1] / 3.1) * 100)}%`)}${stat('Runway', p.runway / 1900, `${p.runway.toLocaleString('en-US')} m`)}${stat('Contract pay', Math.pow(p.pay / 12, 0.7), `×${p.pay}`)}
+      <dl class="facts"><dt>First flown in service</dt><dd>${p.year}</dd>${Object.entries(p.facts).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+      <div class="paints">${paints.map((q) => `<button class="paint ${q === now ? 'on' : ''} ${have(q) ? '' : 'locked'}" data-paint="${q.id}" title="${esc(q.name)}" style="background:linear-gradient(115deg, ${q.main} 0 46%, ${q.camo || q.a} 46% 74%, ${q.b} 74%)"></button>`).join('')}</div>
+      <div class="paint-name"><span>${esc(now.name)}</span><span>${have(now) ? 'Yours' : money(now.price)}</span></div>${act}</aside>`;
+    return this.sheet('Hangar', rows, '', info);
+  }
+
+  // ---------- rooms ----------
+  room(err = '') {
+    const n = this.game.net;
+    if (n.active) {
+      const list = n.players.map((p) => `<div><i style="background:${COLORS[p.color % COLORS.length]}"></i>${esc(p.name)}${p.id === n.id ? ' (you)' : ''}<span>${esc((byId[p.plane] || byId.f16).name)}</span></div>`).join('');
+      return this.sheet('Fly together', `<span class="cap" style="margin-top:0">Room code</span><div class="code-big">${esc(n.code)}</div><p class="lead">Friends open JetVibe, choose Fly together and type this code. Up to 8 pilots.</p><div class="pilots">${list}</div><button class="btn quiet" data-do="copy">Copy the code</button>`, '<button class="btn quiet" data-do="leave">Leave the room</button><button class="btn main big" data-go="free">Fly</button>');
+    }
+    return this.sheet('Fly together', `<p class="lead">Fly around the islands with friends. Everyone sees each other's plane, and you can race or fly in formation.</p>
+      <label class="cap" for="nm">Your name</label><input class="text" id="nm" maxlength="14" value="${esc(save.settings.name)}" placeholder="Pilot" autocomplete="off">
+      <span class="cap">New room</span><button class="btn main big" style="width:100%" data-do="create">Make a room</button>
+      <label class="cap" for="cd">Join a friend</label><input class="text code" id="cd" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters">
+      <button class="btn big" style="width:100%;margin-top:9px" data-do="join">Join</button><p class="err" id="room-err">${esc(err)}</p>`);
+  }
+
+  // ---------- settings ----------
+  settings(from) {
+    this.setFrom = from || this.setFrom || 'home';
+    const s = save.settings, q = s.quality || this.game.quality, sw = (id, name, note) => `<div class="field"><label for="${id}">${name}</label><input type="checkbox" id="${id}" data-set="${id}" ${s[id] ? 'checked' : ''}>${note ? `<small>${note}</small>` : ''}</div>`;
+    const range = (id, name) => `<div class="field"><label for="${id}">${name}</label><input type="range" id="${id}" data-set="${id}" min="0" max="1" step="0.05" value="${s[id]}"></div>`;
+    return this.sheet('Settings', `<div class="field"><span>Graphics</span><div class="seg">${[1, 2, 3, 4, 5, 6].map((i) => `<button data-q="${i}" class="${i === q ? 'on' : ''}">${i}</button>`).join('')}</div><small>Lower is faster. ${this.game.fps ? `Now running at ${this.game.fps} pictures a second.` : ''}</small></div>
+      ${range('volume', 'Sound')}${range('music', 'Music')}${sw('voice', 'Spoken heights and warnings')}
+      ${sw('invert', 'Flight-sim controls', 'S or stick back = nose up')}${sw('guide', 'Landing guide', 'Blue frames that show the way down to the runway')}
+      <span class="cap">Keys</span><div class="keyhelp"><span><kbd>W</kbd> <kbd>S</kbd></span><span>Nose up, down (or arrow keys)</span><span><kbd>A</kbd> <kbd>D</kbd></span><span>Roll left, right. Steer on the ground</span><span><kbd>Q</kbd> <kbd>E</kbd></span><span>Rudder</span><span><kbd>Shift</kbd> <kbd>Ctrl</kbd></span><span>More, less throttle. Closed throttle = brakes on the ground</span><span><kbd>C</kbd> <kbd>V</kbd></span><span>Next camera, cockpit. Drag to look around</span><span><kbd>L</kbd></span><span>Landing gear by hand (it's automatic otherwise)</span><span><kbd>Tab</kbd></span><span>Map</span><span><kbd>H</kbd></span><span>Hide the instruments for screenshots</span><span><kbd>G</kbd> <kbd>M</kbd></span><span>Graphics quality, sound</span><span><kbd>R</kbd></span><span>Record a video</span><span><kbd>Esc</kbd></span><span>Pause</span></div>
+      <span class="cap">Progress</span><p class="lead">${save.landings} landings, ${save.contracts} contracts, ${Math.round(save.km).toLocaleString('en-US')} km flown, ${save.found.filter((f) => !f.startsWith('ap-')).length} of ${LANDMARKS.length} landmarks found.</p><button class="btn quiet" data-do="reset">${this.sure ? 'Press again to erase everything' : 'Start over'}</button>`, '', '', this.setFrom);
+  }
+
+  // ---------- pause, results ----------
+  pause() {
+    const m = this.game.mission;
+    return `<div class="dim"></div><div class="dialog"><h2>Paused</h2><p class="sub">${esc(m ? m.title : 'Free flight')}</p><div class="stack"><button class="btn main big" data-do="resume">Continue</button>${m ? '<button class="btn" data-do="again">Start again</button>' : '<button class="btn" data-do="again">Back to the runway</button>'}<button class="btn" data-do="settings">Settings</button><button class="btn quiet" data-do="quit">${m ? 'Give up and go to the menu' : 'Main menu'}</button></div></div>`;
+  }
+  result(r) {
+    const neg = (n) => (n < 0 ? `<b class="neg">-${money(-n)}</b>` : `<b>${n ? '+' + money(n) : money(0)}</b>`);
+    const stats = [];
+    if (r.time) stats.push(['Time', fmtTime(r.time, 1)]);
+    if (r.times) stats.push(['Gold time', fmtTime(r.times[0], 1)]);
+    if (r.score !== undefined) stats.push(['Landing', `${r.score} / 100`]);
+    if (r.detail) stats.push(...r.detail.filter((d) => d[1]));
+    return `<div class="dim"></div><div class="dialog">${r.medal >= 0 ? `<div class="big-medal ${MEDALS[r.medal]}"></div>` : ''}<h2>${esc(r.title)}</h2><p class="sub">${esc(r.sub)}${r.record ? '. New record!' : ''}</p>
+      ${stats.length ? `<div class="bill soft">${stats.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
+      ${r.rows ? `<div class="bill">${r.rows.map(([k, n], i) => `<div style="animation-delay:${0.15 + i * 0.12}s"><span>${esc(k)}</span>${neg(n)}</div>`).join('')}<div class="sum" style="animation-delay:${0.2 + r.rows.length * 0.12}s"><span>Total</span><b>${money(Math.max(0, r.total))}</b></div></div>` : ''}
+      <div class="stack">${r.again ? '<button class="btn main big" data-do="again">Try again</button><button class="btn" data-go="challenges">More challenges</button>' : r.crash ? '<button class="btn main big" data-do="again">Try again</button>' : '<button class="btn main big" data-go="contracts">Next contract</button><button class="btn" data-do="stay">Keep flying</button>'}<button class="btn quiet" data-do="quit">Main menu</button></div></div>`;
+  }
+
+  // ---------- clicks ----------
+  click(e) {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    const d = b.dataset, g = this.game, s = this.sel;
+    g.sound.start();
+    g.sound.click();
+    if (d.go) {
+      if (d.go === 'pause') return this.show('pause');
+      if (g.state !== 'menu' && ['contracts', 'challenges', 'home', 'hangar', 'free'].includes(d.go)) return g.toMenu(d.go);
+      if (d.go === 'hangar') (this.look = save.plane), (this.tryPaint = null);
+      if (d.go !== this.screen) this.pick = 0;
+      this.sure = false;
+      return this.show(d.go);
+    }
+    if (d.from) return (s.from = d.from), this.redraw();
+    if (d.time) return (s.time = save.settings.time = d.time), store(), this.redraw(), g.previewTime(d.time);
+    if (d.start) return (s.start = d.start), this.redraw();
+    if (d.pick) return (this.pick = +d.pick), this.redraw();
+    if (d.tab) return (this.tab = d.tab), (this.pick = 0), this.show('challenges');
+    if (d.q) return g.setQuality(+d.q), this.redraw();
+    if (d.plane) return (this.look = d.plane), (this.tryPaint = null), this.redraw(), g.showPlane(d.plane);
+    if (d.paint) {
+      const q = paintsFor(this.look).find((x) => x.id === d.paint);
+      this.tryPaint = q;
+      if (save.owned.includes(this.look) && (q.price === 0 || save.paints.includes(`${this.look}:${q.id}`))) (save.paint[this.look] = q.id), store(), g.cardChanged();
+      this.redraw();
+      return g.showPlane(this.look, q);
+    }
+    const act = {
+      go: () => {
+        if (this.screen === 'free') return g.startFree(s.from, s.time, s.start);
+        if (this.screen === 'contracts') return g.startContract(this.offers[this.pick]);
+        if (this.screen === 'challenges') return this.tab === 'races' ? g.startRace(RACES[this.pick]) : g.startLanding(LANDINGS[this.pick]);
+      },
+      buy: () => {
+        const p = byId[this.look];
+        if (!spend(p.price)) return;
+        save.owned.push(p.id);
+        save.plane = p.id;
+        store(true);
+        g.sound.win();
+        g.cardChanged();
+        this.redraw();
+      },
+      paint: () => {
+        if (!spend(this.tryPaint.price)) return;
+        save.paints.push(`${this.look}:${this.tryPaint.id}`);
+        save.paint[this.look] = this.tryPaint.id;
+        store(true);
+        g.sound.cash();
+        g.cardChanged();
+        this.redraw();
+      },
+      use: () => ((save.plane = this.look), store(), g.cardChanged(), this.redraw()),
+      create: () => this.connect(() => g.net.create(g.card())),
+      join: () => {
+        const c = $('cd').value.trim();
+        if (c.length !== 4) return ($('room-err').textContent = 'The code has 4 letters.');
+        this.connect(() => g.net.join(c, g.card()));
+      },
+      leave: () => (g.net.leave(), g.roomLeft(), this.show('room')),
+      copy: () => navigator.clipboard?.writeText(g.net.code).then(() => (b.textContent = 'Copied')).catch(() => {}),
+      reset: () => {
+        if (!this.sure) return (this.sure = true), this.redraw();
+        this.sure = false;
+        resetSave();
+        location.reload();
+      },
+      resume: () => g.resume(),
+      again: () => g.again(),
+      stay: () => g.resume(),
+      quit: () => g.toMenu('home'),
+      settings: () => this.show('settings', 'pause'),
+    }[d.do];
+    if (act) act();
+  }
+  async connect(fn) {
+    save.settings.name = $('nm').value.trim().slice(0, 14);
+    store();
+    this.el.querySelectorAll('.sheet button').forEach((b) => (b.disabled = true));
+    $('room-err').style.color = 'var(--soft)';
+    $('room-err').textContent = 'Connecting...';
+    try {
+      await fn();
+      this.show('room');
+    } catch (e) {
+      if (this.screen === 'room') this.show('room', e.message);
+    }
+  }
+  input(e) {
+    const id = e.target.dataset.set, s = save.settings;
+    if (!id) return;
+    s[id] = e.target.type === 'checkbox' ? e.target.checked : +e.target.value;
+    store();
+    this.game.sound.setVolume();
+    this.game.soundIcon();
+  }
+}
+export { earn };

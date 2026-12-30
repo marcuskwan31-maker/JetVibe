@@ -3,66 +3,57 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#4f9fe0">
+  <meta name="theme-color" content="#0b1219">
+  <meta name="description" content="Fly real planes over the Halden Isles: take contracts, race through canyons, land the giants, and fly with friends. Free, in your browser.">
   <title>JetVibe</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/BarlowCondensed-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
-<body>
+<body class="loading">
   <canvas id="game"></canvas>
+  <canvas id="hudc" hidden></canvas>
 
-  <!-- HUD while flying -->
+  <!-- while flying -->
   <div id="hud" hidden>
-    <div class="hud-top">
-      <button id="btn-pause" class="round-btn" title="Pause (Esc)" aria-label="Pause">&#10074;&#10074;</button>
-      <button id="btn-sound" class="round-btn" title="Sound on/off (M)" aria-label="Sound on/off">&#128266;</button>
+    <div class="top-left">
+      <button id="btn-pause" class="icon" title="Pause (Esc)" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+      <button id="btn-map" class="icon" title="Map (Tab)" aria-label="Map"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg></button>
+      <button id="btn-cam" class="icon" title="Camera (C)" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
+      <button id="btn-sound" class="icon" title="Sound (M)" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4v-13l-5 4z"/><path class="waves" d="M16.5 9a4.5 4.5 0 010 6M19 6.5a8 8 0 010 11"/></svg></button>
     </div>
-    <div id="pullup" class="pullup" hidden>PULL UP</div>
-    <div class="hud-bottom">
-      <div class="gfx">
-        <span>GRAPHICS</span>
-        <div id="gfx-bars" class="gfx-bars" title="Graphics quality (G)"></div>
-      </div>
-      <div class="readout">
-        <b id="speed">0</b><small>KTS</small>
-        <b id="alt">0</b><small>FT</small>
-      </div>
+    <div id="task" class="task" hidden></div>
+    <div class="top-right"><div id="cash" class="cash"></div><div id="crew" class="crew"></div></div>
+    <div id="toasts" class="toasts"></div>
+    <div id="mini" class="mini" title="Open the map (Tab)"><canvas id="mini-map"></canvas></div>
+    <div class="gear" id="gear"></div>
+    <div class="thr" id="thr">
+      <button id="thr-up" title="More throttle (hold, or Shift)" aria-label="More throttle"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button>
+      <div class="thr-meter" id="throttle" title="Throttle"><i id="thr-level"></i><b id="thr-num">0</b></div>
+      <button id="thr-down" title="Less throttle (hold, or Ctrl)" aria-label="Less throttle"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
     </div>
+    <div id="touch" class="touch" hidden><div id="stick" class="stick"><i id="stick-knob"></i></div></div>
     <div id="hint" class="hint"></div>
-    <!-- throttle buttons (hold them; Shift / Ctrl work too) -->
-    <div class="thr-btns">
-      <button id="thr-up" title="More throttle (hold, or Shift)" aria-label="More throttle">&#9650;</button>
-      <div class="thr-meter" title="Throttle"><i id="thr-level"></i></div>
-      <span>THR</span>
-      <button id="thr-down" title="Less throttle (hold, or Ctrl)" aria-label="Less throttle">&#9660;</button>
-    </div>
-    <!-- phones: stick on the left, throttle on the right -->
-    <div id="touch" class="touch" hidden>
-      <div id="stick" class="stick"><i id="stick-knob"></i></div>
-      <div id="throttle" class="throttle"><i id="throttle-fill"></i><span>THR</span></div>
-    </div>
+  </div>
+  <div id="rec" class="rec" hidden><i></i>REC <span id="rec-time">0.0</span> s</div>
+
+  <!-- the big map -->
+  <div id="mapview" class="mapview" hidden>
+    <canvas id="big-map"></canvas>
+    <div class="map-bar"><h2>Halden Isles</h2><p id="map-tip">Click anywhere to set a waypoint. Scroll to zoom, drag to move.</p><button id="map-clear" class="btn quiet" hidden>Clear waypoint</button><button id="map-close" class="btn">Back to the plane</button></div>
   </div>
 
-  <!-- recording -->
-  <div id="rec" class="rec" hidden><i></i>REC <span id="rec-time">0.0</span>s</div>
+  <!-- menus -->
+  <div id="menu" class="menu" hidden></div>
+  <div id="fade" class="fade"></div>
 
-  <!-- title / pause screen -->
-  <div id="menu" class="menu">
-    <div class="menu-card">
-      <h1 class="logo">Jet<span>Vibe</span></h1>
-      <p class="tag">No missions. No rush. Just fly.</p>
-      <button id="btn-fly" class="fly-btn" disabled>Loading...</button>
-      <div class="controls">
-        <div><kbd>W</kbd><kbd>S</kbd> nose up / down</div>
-        <div><kbd>A</kbd><kbd>D</kbd> roll left / right</div>
-        <div><kbd>Q</kbd><kbd>E</kbd> turn (rudder)</div>
-        <div><kbd>Shift</kbd><kbd>Ctrl</kbd> throttle up / down</div>
-        <div><kbd>C</kbd> camera &middot; <kbd>G</kbd> graphics &middot; <kbd>M</kbd> sound &middot; <kbd>R</kbd> record &middot; <kbd>Esc</kbd> pause</div>
-      </div>
-      <label class="invert"><input id="opt-invert" type="checkbox"> Flight-sim controls (S = nose up)</label>
-    </div>
+  <div id="loader" class="loader">
+    <div class="wordmark">JETVIBE</div>
+    <div class="load-line"><i id="load-bar"></i></div>
+    <p id="load-text">Unfolding the map</p>
   </div>
-
+  <noscript>JetVibe needs JavaScript.</noscript>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>
