@@ -3,7 +3,7 @@ const KEY = 'jetvibe_save_v2';
 const FRESH = () => ({
   v: 2, money: 4000, earned: 0, plane: 'f16', owned: ['f16', 'c172'], paint: {}, paints: [], home: 'HLD',
   flights: 0, landings: 0, best: {}, medals: {}, found: [], km: 0, crashes: 0, bestLanding: 0, contracts: 0, topSpeed: 0, seen: {}, day: '',
-  settings: { quality: 0, invert: false, volume: 0.8, music: 0.5, voice: true, guide: true, time: 'day', camera: 0, name: '' },
+  settings: { quality: 0, invert: false, volume: 0.8, music: 0.5, voice: true, guide: true, assist: true, time: 'day', camera: 0, name: '' },
 });
 
 export const save = load();

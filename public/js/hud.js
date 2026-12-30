@@ -64,7 +64,8 @@ export class Hud {
     if (s.target) this.target(W, H, s, k);
     for (const n of s.names || []) this.name(W, H, n, s.camera);
     this.warnings(dt, W, H, f, s, k);
-    if (s.stunts && s.stunts.pot * s.stunts.mult > 40) {
+    if (s.advice) this.advice(W, H, s, k, small);
+    if (s.stunts && s.stunts.pot * s.stunts.mult > 40 && !(s.advice && small)) {
       const t = s.stunts, n = Math.round((t.pot * t.mult) / 5) * 5, a = clamp(3.2 - t.quiet, 0, 1), y = H * (small ? 0.72 : 0.74);
       g.globalAlpha = a;
       this.text(`$${n.toLocaleString('en-US')}`, W / 2, y, 30 * k, AMBER, 'center', 700);
@@ -95,7 +96,7 @@ export class Hud {
     g.globalAlpha = 1;
     if (s.target) {
       const want = (Math.atan2(s.target.x - f.pos.x, -(s.target.z - f.pos.z)) * 180) / Math.PI, d = ((want - deg + 540) % 360) - 180, x = x0 + clamp(d * px, -w / 2 + 8, w / 2 - 8);
-      g.fillStyle = AMBER;
+      g.fillStyle = s.target.guide ? GUIDE : AMBER;
       g.beginPath();
       if (Math.abs(d * px) < w / 2 - 8) g.moveTo(x, y + 14), g.lineTo(x + 6, y + 24), g.lineTo(x - 6, y + 24);
       else g.moveTo(x + Math.sign(d) * 7, y + 18), g.lineTo(x - Math.sign(d) * 3, y + 12), g.lineTo(x - Math.sign(d) * 3, y + 24);
@@ -204,19 +205,20 @@ export class Hud {
 
   target(W, H, s, k) {
     const t = s.target, f = s.flight, g = this.g, d = Math.hypot(t.x - f.pos.x, t.y - f.pos.y, t.z - f.pos.z);
-    const p = this.project(new THREE.Vector3(t.x, t.y, t.z), s.camera), m = 46;
+    const p = this.project(new THREE.Vector3(t.x, t.y, t.z), s.camera), m = 46, color = t.guide ? GUIDE : AMBER;
     let { x, y } = p;
     const out = p.behind || x < m || x > W - m || y < 80 || y > H - 60;
     if (out) {
       let dx = x - W / 2, dy = y - H / 2;
       if (p.behind) (dx = -dx), (dy = Math.abs(dy) + 40);
-      const q = Math.min((W / 2 - m) / Math.max(1, Math.abs(dx)), (H / 2 - 90) / Math.max(1, Math.abs(dy)));
+      const low = dy > 0 && s.advice && s.view !== 'cockpit' ? 186 : 90; // (not behind the landing helper)
+      const q = Math.min((W / 2 - m) / Math.max(1, Math.abs(dx)), (H / 2 - low) / Math.max(1, Math.abs(dy)));
       x = W / 2 + dx * q;
       y = H / 2 + dy * q;
       g.save();
       g.translate(x, y);
       g.rotate(Math.atan2(dy, dx));
-      g.fillStyle = AMBER;
+      g.fillStyle = color;
       g.beginPath();
       g.moveTo(20, 0);
       g.lineTo(10, -7);
@@ -230,19 +232,52 @@ export class Hud {
     g.strokeStyle = INK + '0.5)';
     g.lineWidth = 4;
     g.strokeRect(-6, -6, 12, 12);
-    g.strokeStyle = AMBER;
+    g.strokeStyle = color;
     g.lineWidth = 2;
     g.strokeRect(-6, -6, 12, 12);
     g.restore();
     const right = x > W - 130, tx = right ? x - 18 : x + 18, al = right ? 'right' : 'left';
     this.text(t.label, tx, y - 7 * k, 15 * k, PAPER, al, 600);
-    this.text(d > 950 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`, tx, y + 9 * k, 14 * k, AMBER, al, 600);
+    this.text(d > 950 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`, tx, y + 9 * k, 14 * k, color, al, 600);
   }
   name(W, H, n, camera) {
     const p = this.project(n.pos, camera);
     if (p.behind || p.x < 0 || p.x > W || p.y < 0 || p.y > H) return;
     this.text(n.name, p.x, p.y - 26, 15, n.color, 'center', 600);
     this.text(n.info, p.x, p.y - 11, 12.5, 'rgba(241,245,247,0.85)', 'center', 500);
+  }
+
+  // the landing helper: one thing to do, and a little picture of where the way down is
+  advice(W, H, s, k, small) {
+    const a = s.advice, g = this.g, pic = a.x !== undefined, S = pic ? 64 * k : 0, color = a.good ? GUIDE : AMBER;
+    const y = s.view === 'cockpit' ? H * 0.2 + 8 : small ? (W > H ? H - 74 : H - 236) : H - 112;
+    g.font = `700 ${27 * k}px ${FONT}`;
+    let w = g.measureText(a.main).width;
+    g.font = `500 ${17 * k}px ${FONT}`;
+    w = Math.max(w, g.measureText(a.sub).width);
+    const pad = 16 * k, gap = pic ? 15 * k : 0, bw = pad * 2 + S + gap + w, bh = (pic ? 80 : 64) * k, x = W / 2 - bw / 2;
+    g.fillStyle = INK + '0.62)';
+    g.beginPath();
+    g.roundRect(x, y - bh / 2, bw, bh, 7);
+    g.fill();
+    if (pic) {
+      const cx = x + pad + S / 2, R = S / 2;
+      g.strokeStyle = 'rgba(241,245,247,0.32)';
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.rect(cx - R, y - R, S, S);
+      g.moveTo(cx - R, y), g.lineTo(cx + R, y), g.moveTo(cx, y - R), g.lineTo(cx, y + R);
+      g.stroke();
+      // you're in the middle; the blue frame is the way down: fly towards it
+      const fx = cx + a.x * R * 0.72, fy = y - a.y * R * 0.72, q = 10 * k;
+      this.stroke(PAPER, 1.8, (c) => (c.moveTo(cx - 7 * k, y), c.lineTo(cx + 7 * k, y), c.moveTo(cx, y - 5 * k), c.lineTo(cx, y)));
+      g.strokeStyle = color;
+      g.lineWidth = 2.6;
+      g.strokeRect(fx - q, fy - q * 0.75, q * 2, q * 1.5);
+    }
+    const tx = x + pad + S + gap;
+    this.text(a.main, tx, y - 11 * k, 27 * k, color, 'left', 700, false);
+    this.text(a.sub, tx, y + 15 * k, 17 * k, PAPER, 'left', 500, false);
   }
 
   warnings(dt, W, H, f, s, k) {

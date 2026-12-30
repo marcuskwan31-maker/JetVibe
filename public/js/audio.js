@@ -23,7 +23,7 @@ export class Sound {
   }
   // browsers only allow sound after a click / key press
   start() {
-    if (this.ctx) return this.ctx.state === 'suspended' && !this.held && this.ctx.resume();
+    if (this.ctx) return this.ctx.state === 'suspended' && !this.silent && this.ctx.resume();
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ctx = (this.ctx = new AC());
@@ -31,7 +31,8 @@ export class Sound {
     const lim = ctx.createDynamicsCompressor();
     lim.threshold.value = -14;
     lim.ratio.value = 6;
-    this.master.connect(lim).connect(ctx.destination);
+    this.out = ctx.createGain(); // (closed while the game is paused)
+    this.master.connect(lim).connect(this.out).connect(ctx.destination);
     // everything outside the cockpit goes through a filter, which closes when you sit inside
     this.world = ctx.createBiquadFilter();
     this.world.type = 'lowpass';
@@ -63,6 +64,7 @@ export class Sound {
     this.setVolume();
     this.makeMusic();
     if (this.type) this.engine(this.type, true);
+    if (this.silent) this.pause('silent');
   }
   band(buffer, type, freq, q) {
     const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
@@ -101,7 +103,7 @@ export class Sound {
   }
   // every frame. s: { rpm 0..1, fire 0..1, speed (kts), inside, near 0..1 (how loud), pitch (doppler), wheels 0..1 }
   update(s) {
-    if (!this.ctx || !this.type) return;
+    if (!this.ctx || !this.type || this.silent) return;
     const t = this.ctx.currentTime, E = ENGINES[this.type], k = 0.12, set = (p, v) => p.setTargetAtTime(v, t, k), dop = s.pitch || 1, n = s.near ?? 1;
     const r = Math.max(0, (s.rpm - 0.28) / 0.72), on = Math.min(1, s.rpm / 0.28);
     E.tones.forEach(([, f0, f1, v, l0, l1], i) => {
@@ -123,12 +125,12 @@ export class Sound {
     set(this.wheels.f.frequency, 60 + s.speed * 0.9);
     set(this.wheels.g.gain, (s.wheels || 0) * Math.min(1, s.speed / 90) * 0.5);
     set(this.world.frequency, s.inside ? 1100 : 17000);
-    set(this.worldGain.gain, s.quiet ? 0.25 : s.inside ? 0.85 : 1);
+    set(this.worldGain.gain, s.quiet ? 0.25 : this.held ? 0 : s.inside ? 0.85 : 1);
   }
 
   // ---- short sounds ----
   beep(freq, at, len, vol, type = 'sine', to = this.ui) {
-    if (!this.ctx) return;
+    if (!this.ctx || this.silent) return;
     const t = this.ctx.currentTime + at, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type;
     o.frequency.value = freq;
@@ -140,7 +142,7 @@ export class Sound {
     o.stop(t + len + 0.05);
   }
   burst(buffer, len, vol, f0, f1, type = 'lowpass', at = 0) {
-    if (!this.ctx) return;
+    if (!this.ctx || this.silent) return;
     const t = this.ctx.currentTime + at, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
     s.buffer = buffer;
     f.type = type;
@@ -199,7 +201,7 @@ export class Sound {
   }
   // a height or a warning, spoken
   say(text, now = false) {
-    if (!save.settings.voice || this.muted || !window.speechSynthesis || !this.ctx) return;
+    if (!save.settings.voice || this.muted || this.silent || !window.speechSynthesis || !this.ctx) return;
     try {
       if (now) speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
@@ -234,12 +236,10 @@ export class Sound {
     if (save.settings.music <= 0 || this.muted || this.ctx.state !== 'running') return void (this.nextChord = Math.max(this.nextChord, this.ctx.currentTime + 0.2));
     // two parts that take turns, as note numbers, each chord 5 seconds
     const A = [[50, 57, 62, 65], [46, 53, 62, 65], [53, 57, 60, 65], [48, 55, 60, 64]], B = [[55, 58, 62, 65], [50, 57, 62, 65], [46, 53, 58, 62], [45, 52, 57, 60]];
-    const PLUCK = [74, 77, 79, 81, 84, 86];
     while (this.nextChord < this.ctx.currentTime + 1) {
       const t = this.nextChord, part = Math.floor(this.chord / 8) % 3 === 2 ? B : A, notes = part[this.chord % 4];
       for (const n of notes) this.pad(n, t, 5.6, 0.03);
       this.pad(notes[0] - 12, t, 5.6, 0.05);
-      for (let k = 0; k < 5; k++) if (Math.random() < 0.42) this.pluck(PLUCK[Math.floor(Math.random() * PLUCK.length)], t + k + (Math.random() < 0.3 ? 0.5 : 0));
       this.chord++;
       this.nextChord += 5;
     }
@@ -268,22 +268,18 @@ export class Sound {
     }
     f.connect(g).connect(this.music);
   }
-  pluck(note, t) {
-    const ctx = this.ctx, o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = 'sine';
-    o.frequency.value = this.freq(note);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.045, t + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.9);
-    o.connect(g).connect(this.music);
-    o.start(t);
-    o.stop(t + 2);
-  }
-  pause(on) {
-    this.held = on;
+  // how: false (flying), 'menu' (no engines, but the music goes on) or 'silent' (paused: no sound at all)
+  pause(how) {
+    this.held = !!how;
+    this.silent = how === 'silent';
+    if (how && window.speechSynthesis) speechSynthesis.cancel();
     if (!this.ctx) return;
-    // (quiet engines, but the music goes on)
-    this.worldGain.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, 0.08);
-    if (on && window.speechSynthesis) speechSynthesis.cancel();
+    clearTimeout(this.stopT);
+    const t = this.ctx.currentTime;
+    this.out.gain.cancelScheduledValues(t);
+    this.out.gain.setTargetAtTime(this.silent ? 0 : 1, t, this.silent ? 0.015 : 0.06);
+    this.worldGain.gain.setTargetAtTime(how ? 0 : 1, t, 0.08);
+    if (this.silent) this.stopT = setTimeout(() => this.ctx.suspend(), 90); // (after a very short fade, so it doesn't click)
+    else if (this.ctx.state === 'suspended') this.ctx.resume();
   }
 }

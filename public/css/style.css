@@ -203,14 +203,19 @@ kbd { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 4px
 .big-medal { float: right; width: 58px; height: 58px; border-radius: 50%; background: currentColor; box-shadow: inset 0 0 0 5px rgba(0, 0, 0, 0.18), inset 0 0 0 7px rgba(255, 255, 255, 0.25); animation: medal 0.6s 0.15s both cubic-bezier(0.2, 1.6, 0.4, 1); }
 @keyframes medal { from { opacity: 0; transform: scale(2.2) rotate(-40deg); } }
 
-.fade { position: fixed; inset: 0; background: var(--ink); opacity: 0; pointer-events: none; transition: opacity 0.28s; z-index: 8; }
-.fade.on { opacity: 1; }
+.fade { position: fixed; inset: 0; background: var(--ink); opacity: 0; pointer-events: none; }
+.tip-cap { font: 600 15px var(--head); color: var(--amber); }
 .loader { position: fixed; inset: 0; z-index: 9; background: var(--ink); display: flex; flex-direction: column; justify-content: flex-end; padding: 0 var(--safe-r) 9vh max(7vw, 24px); transition: opacity 0.7s; }
 .loader.done { opacity: 0; pointer-events: none; }
+/* the one between flights */
+.loader.fade { opacity: 0; pointer-events: none; transition: opacity 0.28s; z-index: 8; }
+.loader.fade.on { opacity: 1; }
 .loader .wordmark { font-size: clamp(74px, 15vw, 190px); margin-left: -0.04em; }
-.load-line { height: 3px; background: rgba(238, 243, 246, 0.16); margin: 24px 0 13px; width: min(460px, 80vw); }
+.load-line { height: 3px; flex: none; background: rgba(238, 243, 246, 0.16); margin: 24px 0 15px; width: min(460px, 80vw); }
 .load-line i { display: block; height: 100%; width: 0; background: var(--amber); transition: width 0.3s; }
-.loader p { font: 500 19px var(--head); color: var(--soft); }
+.loader p { font: 500 21px/1.4 var(--head); color: var(--paper); max-width: 640px; min-height: 60px; }
+.loader p.new { animation: tip 0.5s both; }
+@keyframes tip { from { opacity: 0; transform: translateY(5px); } }
 
 @media (max-width: 1080px) { .info { width: 300px; } .sheet { width: min(430px, 100%); } .side { left: min(430px, 100%); } }
 @media (max-width: 760px) {

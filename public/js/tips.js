@@ -1,0 +1,35 @@
+// Tips for the loading screen (and the short black pause before a flight).
+const touch = matchMedia('(pointer: coarse)').matches;
+const TIPS = [
+  'If the game gets glitchy or slow, pick a lower Graphics number in Settings.',
+  touch ? 'Tap the runway button while you fly and the game shows you the way down.' : 'Press F while you fly and the game shows you the way down to the nearest runway.',
+  touch ? 'Landing: slide the throttle down early. Slow planes are easy to land.' : 'Landing: hold Ctrl early. Slow planes are easy to land.',
+  'Fly through the blue frames and the runway will be right in front of you.',
+  'Just before the wheels touch, lift the nose a little for a soft landing. Soft landings pay more.',
+  'The Cessna is slow and friendly. It is the easiest plane to practise landings with.',
+  'Landing challenges lend you the plane, so you can try the big ones before you buy them.',
+  'Flying low and fast, rolling and looping all earn money. Do different tricks to earn more.',
+  'There is a big red bridge over Raven Fjord. Flying under it pays well.',
+  'Heavy planes need longer runways, but their contracts pay much more.',
+  'The Antonov An-225 Mriya has six engines and 32 wheels. Only one was ever finished.',
+  'Every airport and landmark you visit for the first time gives you a bonus.',
+  'Want company? Choose Fly together, make a room and give your friends the code.',
+  'Flying too slowly makes the plane stall and drop. Nose down and more throttle fixes it.',
+  'Click an airport on the map and the game guides you there.',
+  ...(touch ? [] : ['Press V to free the mouse, and V again to lock it.', 'Press C to change the camera. There is a cockpit, a wing seat and a fly-by view.', 'Press R to record a video of your flight.', 'Press H to hide the instruments for a nice screenshot.', 'Too close or too far away? Scroll to move the camera.']),
+];
+let left = [];
+export function nextTip() {
+  if (!left.length) left = TIPS.slice(1).sort(() => Math.random() - 0.5);
+  return left.pop();
+}
+// keep showing new ones in this element; returns a function that stops it
+export function rotateTips(el, every = 4200) {
+  const timer = setInterval(() => {
+    el.classList.remove('new');
+    void el.offsetWidth;
+    el.textContent = nextTip();
+    el.classList.add('new');
+  }, every);
+  return () => clearInterval(timer);
+}

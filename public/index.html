@@ -21,6 +21,7 @@
       <button id="btn-pause" class="icon" title="Pause (Esc)" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
       <button id="btn-map" class="icon" title="Map (Tab)" aria-label="Map"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg></button>
       <button id="btn-cam" class="icon" title="Camera (C)" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
+      <button id="btn-land" class="icon" title="Show me the way to a runway (F)" aria-label="Help me land"><svg viewBox="0 0 24 24"><path d="M3 20h18M3.5 9.5l4 1 3-1.2L6 4l2-.6 7 4.6 4-1.4c1.300-.4 2.500 0 2.700.800s-.6 1.700-1.800 2.100L7 14 3.500 9.500z"/></svg></button>
       <button id="btn-sound" class="icon" title="Sound (M)" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4v-13l-5 4z"/><path class="waves" d="M16.5 9a4.5 4.5 0 010 6M19 6.5a8 8 0 010 11"/></svg></button>
     </div>
     <div id="task" class="task" hidden></div>
@@ -46,12 +47,19 @@
 
   <!-- menus -->
   <div id="menu" class="menu" hidden></div>
-  <div id="fade" class="fade"></div>
+  <!-- the loading screen between flights -->
+  <div id="fade" class="fade loader">
+    <div class="wordmark">JETVIBE</div>
+    <div class="load-line"><i id="fade-bar"></i></div>
+    <span class="tip-cap">Tip</span>
+    <p id="fade-tip"></p>
+  </div>
 
   <div id="loader" class="loader">
     <div class="wordmark">JETVIBE</div>
     <div class="load-line"><i id="load-bar"></i></div>
-    <p id="load-text">Unfolding the map</p>
+    <span class="tip-cap">Tip</span>
+    <p id="load-text" class="new">If the game gets glitchy or slow, pick a lower Graphics number in Settings.</p>
   </div>
   <noscript>JetVibe needs JavaScript.</noscript>
   <script type="module" src="js/main.js"></script>

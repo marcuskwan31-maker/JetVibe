@@ -6,6 +6,7 @@ import { FLEET, byId, money } from './fleet.js';
 import { save, store, earn } from './save.js';
 import { surfaceAt, heightAt } from './ground.js';
 import { KTS } from './flight.js';
+import { SLOPE, aim } from './landing.js';
 
 export const airport = (id) => AIRPORTS.find((a) => a.id === id);
 const km = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) / 1000;
@@ -510,14 +511,13 @@ export class Markers {
     this.beam.visible = false;
     this.group.add(this.beam);
     this.t = 0;
-    this.end = null;
   }
   hide() {
     for (const r of this.rings) r.visible = false;
     this.path.visible = this.beam.visible = false;
-    this.end = null;
   }
-  update(dt, g, mission, target, guide) {
+  // e: the runway end the landing helper picked (landing.js), or null
+  update(dt, g, mission, target, e) {
     this.t += dt;
     const p = g.flight.pos;
     if (mission && mission.type === 'race') {
@@ -531,27 +531,18 @@ export class Markers {
         r.scale.set(s, s, s * Math.max(1, d / 2500));
       });
     } else for (const r of this.rings) r.visible = false;
-    const a = target && target.airport, d = target ? Math.hypot(target.x - p.x, target.z - p.z) : 0;
+    const d = target ? Math.hypot(target.x - p.x, target.z - p.z) : 0;
     this.beam.visible = !!target && !(mission && mission.type === 'race') && d > 2600;
     if (this.beam.visible) {
       this.beam.position.set(target.x, target.y, target.z);
       const w = Math.max(8, d * 0.0032);
       this.beam.scale.set(w, 1700 + d * 0.05, w);
     }
-    const show = guide && a && !g.flight.onGround && d < 14000;
-    this.path.visible = !!show;
-    if (!show) return void (this.end = null);
-    // stick with one runway end unless you clearly go for the other
-    if (!this.end || this.end.a !== a || (this.pickT = (this.pickT || 0) - dt) < 0) {
-      const e = bestEnd(a, p.x, p.z, g.spec.runway), old = this.end;
-      const dist = (q) => Math.hypot(q.x - q.dx * 3500 - p.x, q.z - q.dz * 3500 - p.z);
-      const infront = old && (p.x - old.x) * old.dx + (p.z - old.z) * old.dz < 0;
-      if (!old || old.a !== a || (e.name !== old.name && dist(e) < dist(old) - 2500 && !infront)) this.end = e;
-      this.pickT = 1;
-    }
-    const e = this.end, m = new THREE.Matrix4(), rot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -e.hdg), aim = 320;
+    this.path.visible = !!e && !g.flight.onGround && Math.hypot(e.x - p.x, e.z - p.z) < 14000;
+    if (!this.path.visible) return;
+    const m = new THREE.Matrix4(), rot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -e.hdg);
     for (let k = 0; k < 14; k++) {
-      const u = 500 + k * 480, y = e.y + (u + aim) * 0.0524 + 4, s = 34 + k * 1.6;
+      const u = 500 + k * 480, y = e.y + (u + aim(e)) * SLOPE + 4, s = 34 + k * 1.6;
       const x = e.x - e.dx * u, z = e.z - e.dz * u, near = Math.hypot(x - p.x, y - p.y, z - p.z);
       const past = (p.x - x) * e.dx + (p.z - z) * e.dz > 0, hide = past || near < 60 || surfaceAt(x, z) > y - 20;
       m.compose(new THREE.Vector3(x, y, z), rot, new THREE.Vector3(s, s, s).multiplyScalar(hide ? 0.0001 : 1));

@@ -21,6 +21,7 @@ export class Flight {
     this.pitch = this.roll = this.yaw = 0; // smoothed controls
     this.reverse = false;
     this.manualGear = null;
+    this.easy = true; // landing help: softer air near the ground and stronger wheels
   }
   setPlane(spec, stand, bottom) {
     this.spec = spec;
@@ -177,7 +178,7 @@ export class Flight {
     const landing = this.gear > 0.5 && this.speed < s.approach * 1.35;
     if (landing && low < 16 && this.vel.y < -1.2 && input.pitch > -0.3 && f.y < -0.01) {
       const axis = t2.crossVectors(f, Y).normalize();
-      q.premultiply(tq.setFromAxisAngle(axis, 0.05 * (1 - low / 16) * dt * (this.speed / 60)));
+      q.premultiply(tq.setFromAxisAngle(axis, (this.easy ? 0.08 : 0.05) * (1 - low / 16) * dt * (this.speed / 60)));
     }
     const under = W.ground(p.x, p.z);
     p.addScaledVector(this.vel, dt).addScaledVector(this.wind, dt);
@@ -205,7 +206,8 @@ export class Flight {
       const sink = Math.max(0, (W.ground(p.x, p.z) - under) / dt - vy), bankNow = Math.abs(this.bank), nose = Math.asin(clamp(f.y, -1, 1));
       if (W.water(p.x, p.z)) return this.events.push({ type: 'crash', why: 'water' });
       const ground = W.ground(p.x, p.z), steep = Math.abs(W.ground(p.x + f.x * 20, p.z + f.z * 20) - ground) / 20;
-      const why = steep > 0.3 || sink > 16 ? 'ground' : this.gear < 0.9 ? 'gear' : sink > 9.5 ? 'hard' : bankNow > 0.32 || nose < -0.24 ? 'angle' : this.speed > s.approach * 1.75 ? 'fast' : steep > 0.16 ? 'ground' : null;
+      const L = this.easy ? [12, 0.5, -0.3, 2] : [9.5, 0.32, -0.24, 1.75]; // how hard, how tilted, how steep, how fast is still fine
+      const why = steep > 0.3 || sink > 16 ? 'ground' : this.gear < 0.9 ? 'gear' : sink > L[0] ? 'hard' : bankNow > L[1] || nose < L[2] ? 'angle' : this.speed > s.approach * L[3] ? 'fast' : steep > 0.16 ? 'ground' : null;
       if (why) return this.events.push({ type: 'crash', why });
       this.onGround = true;
       this.hdg = this.heading;

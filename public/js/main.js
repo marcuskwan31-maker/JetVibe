@@ -25,6 +25,8 @@ import { Net } from './net.js';
 import { Parked, Traffic, Others } from './traffic.js';
 import { Cockpit } from './cockpit.js';
 import { UI } from './ui.js';
+import { Landing } from './landing.js';
+import { nextTip, rotateTips } from './tips.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -48,7 +50,7 @@ sun.shadow.radius = 3;
 scene.add(sun, sun.target);
 const clouds = new CloudSystem(), sky = makeSky(), atmo = new Atmosphere(renderer), film = new Film(renderer), sea = new Sea(scene, renderer);
 scene.add(sky);
-const recorder = new Recorder(), sound = new Sound(), hud = new Hud($('hudc')), puffs = new Puffs(scene), markers = new Markers(scene), stunts = new Stunts();
+const recorder = new Recorder(), sound = new Sound(), hud = new Hud($('hudc')), puffs = new Puffs(scene), markers = new Markers(scene), stunts = new Stunts(), landing = new Landing(isTouch);
 const shadow = new PlaneShadow(renderer, scene, isTouch ? 256 : 512);
 const tips = [new Ribbon(scene, 70), new Ribbon(scene, 70)], trails = [new Ribbon(scene, 90), new Ribbon(scene, 90)];
 let ground, nearby, scenery, bridge, parked, traffic, others, cockpit;
@@ -226,7 +228,7 @@ const net = (game.net = new Net({
   },
 }));
 const ui = new UI(game);
-window.JetVibe = Object.assign(game, { net, ui, renderer, scene, atmo, clouds, film, sea, light, save, worldTime, others: () => others, nearby: () => nearby, stunts, markers, setView, H: surfaceAt, smooth, sun, shadow, film, atmo, tick(dt) { update(dt); draw(0); film.present(dt, camera, atmo.rt.depthTexture); overlays(dt); }, parts: { update: (dt) => update(dt), draw: () => draw(0), overlays: (dt) => overlays(dt), sea, clouds, traffic: () => traffic, parked: () => parked }, setLook: (y, p) => ((look.yaw = y), (look.pitch = p), (look.t = -9)), keys: () => keys, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt); } });
+window.JetVibe = Object.assign(game, { net, ui, renderer, scene, atmo, clouds, film, sea, light, save, worldTime, others: () => others, nearby: () => nearby, stunts, markers, landing, landHere, mouse: () => mouse, setView, H: surfaceAt, smooth, sun, shadow, film, atmo, tick(dt) { update(dt); draw(0); film.present(dt, camera, atmo.rt.depthTexture); overlays(dt); }, parts: { update: (dt) => update(dt), draw: () => draw(0), overlays: (dt) => overlays(dt), sea, clouds, traffic: () => traffic, parked: () => parked }, setLook: (y, p) => ((look.yaw = y), (look.pitch = p), (look.t = -9)), keys: () => keys, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt); } });
 
 function roomLeft() {
   others.clear();
@@ -238,6 +240,7 @@ function crew() {
 
 // ---------- getting going ----------
 async function fade(on) {
+  if (on) ($('fade-tip').textContent = nextTip()), ($('fade-bar').style.width = '6%');
   $('fade').classList.toggle('on', on);
   if (on) await wait(300);
 }
@@ -245,12 +248,20 @@ async function fade(on) {
 async function settle(ms = 3500) {
   const t = performance.now();
   await wait(120);
-  while (nearby.waiting > 3 && performance.now() - t < ms) await wait(60);
+  // (the bar follows the work, and the tip gets time to be read)
+  let most = 1, p = 0;
+  for (let k = 0; (k = performance.now() - t) < ms && (nearby.waiting > 3 || k < 1500); await wait(60)) {
+    most = Math.max(most, nearby.waiting);
+    p = Math.max(p, Math.min(1 - nearby.waiting / most, k / 1500));
+    $('fade-bar').style.width = 6 + p * 94 + '%';
+  }
+  $('fade-bar').style.width = '100%';
 }
 async function begin(setup) {
   if (busy) return;
   busy = true;
   sound.start();
+  lockMouse(true); // (now, because browsers only allow it right after a click)
   await fade(true);
   try {
     crashT = 0;
@@ -258,6 +269,8 @@ async function begin(setup) {
     mission = null;
     flight.wind.set(0, 0, 0);
     stunts.reset();
+    landing.reset();
+    offered = false;
     $('toasts').innerHTML = '';
     await setup();
     model.group.visible = true;
@@ -317,7 +330,7 @@ function startFree(id = save.home, time = save.settings.time, how = 'runway') {
     }
   });
 }
-const startHint = () => hint(isTouch ? 'Slide the throttle up, then push the stick up to lift off' : `Hold Shift for full throttle, then W at ${spec.rotate} kts to lift off`, 9);
+const startHint = () => hint(isTouch ? 'Slide the throttle up, then push the stick up to lift off' : `Hold Shift for full throttle, then W at ${spec.rotate} kts to lift off`, 9, isTouch ? '' : 'V frees the mouse. F shows you the way to a runway');
 function startContract(o) {
   restart = () => startContract(o);
   return begin(async () => {
@@ -368,6 +381,8 @@ function finish(r) {
     if (state !== 'flying') return;
     mission = null;
     state = 'result';
+    lockMouse(false);
+    sound.pause('menu');
     ui.show('result', r);
     $('hud').hidden = $('hudc').hidden = true;
   }, r.medal >= 0 || r.again ? 900 : 1300);
@@ -375,6 +390,7 @@ function finish(r) {
 async function toMenu(screen = 'home') {
   if (busy) return;
   busy = true;
+  lockMouse(false);
   const first = state === 'loading';
   if (!first) await fade(true);
   try {
@@ -389,7 +405,7 @@ async function toMenu(screen = 'home') {
     model.group.visible = true;
     state = 'menu';
     $('hud').hidden = $('hudc').hidden = true;
-    sound.pause(true);
+    sound.pause('menu');
     place();
     ui.show(screen);
     update(0);
@@ -417,13 +433,15 @@ function pauseGame() {
   if (state !== 'flying' || busy) return;
   if (mapOpen) return openMap(false);
   state = 'paused';
-  sound.pause(true);
+  sound.pause('silent');
+  lockMouse(false);
   ui.show('pause');
   $('hud').hidden = $('hudc').hidden = true;
 }
 function resume() {
   if (state !== 'paused' && state !== 'result') return;
   state = 'flying';
+  lockMouse(true);
   ui.hide();
   $('hud').hidden = $('hudc').hidden = false;
   keys.clear();
@@ -432,9 +450,11 @@ function resume() {
 }
 
 // ---------- messages ----------
-function hint(text, secs = 2.4) {
+let hintNext = '';
+function hint(text, secs = 2.4, then = '') {
   $('hint').textContent = text;
   hintT = secs;
+  hintNext = then;
 }
 function toast(title, sub = '', kind = '') {
   const t = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span');
@@ -470,6 +490,7 @@ addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code) && state === 'flying') e.preventDefault();
   if (e.repeat) return;
   const k = e.code;
+  if (k === 'Escape' && performance.now() - mouse.lost < 400) return; // (Esc has just freed the mouse, and that paused the game)
   if (k === 'Escape' || k === 'KeyP') {
     if (state === 'flying') pauseGame();
     else if (state === 'paused') ui.screen === 'pause' ? resume() : ui.show('pause');
@@ -482,7 +503,9 @@ addEventListener('keydown', (e) => {
   if (state !== 'flying') return;
   if (k === 'Tab') openMap(!mapOpen);
   if (k === 'KeyC') setView((view + 1) % VIEWS.length);
-  if (k === 'KeyV') setView(view === 2 ? 0 : 2);
+  if (k === 'KeyB') setView(view === 2 ? 0 : 2);
+  if (k === 'KeyV') freeMouse();
+  if (k === 'KeyF') landHere();
   if (k === 'KeyH') (hidden = !hidden), ($('hud').style.opacity = hidden ? 0 : 1);
   if (k === 'KeyL' && !spec.fixedGear && !flight.onGround) {
     flight.manualGear = flight.gear > 0.5 ? 0 : 1;
@@ -505,7 +528,7 @@ function readInput() {
   const yaw = (down('KeyE') ? 1 : 0) - (down('KeyQ') ? 1 : 0);
   let throttle = (down('ShiftLeft', 'ShiftRight', 'KeyX') ? 1 : 0) - (down('ControlLeft', 'ControlRight', 'KeyZ') ? 1 : 0) + thrButton;
   if (throttle) touch.throttle = null;
-  if (touch.throttle !== null) (flight.throttle = touch.throttle), (throttle = 0);
+  if (touch.throttle !== null) (flight.throttle = touch.throttle), (throttle = 0), (touch.throttle = null);
   return { pitch: clamp(pitch, -1, 1), roll: clamp(roll, -1, 1), yaw, throttle: clamp(throttle, -1, 1) };
 }
 function setupTouch() {
@@ -541,12 +564,49 @@ function setupTouch() {
   thr.addEventListener('pointerdown', (e) => (thr.setPointerCapture(e.pointerId), set(e)));
   thr.addEventListener('pointermove', (e) => e.buttons && set(e));
 }
-// dragging on the picture: look around
+// ---------- the mouse ----------
+// While flying it's locked to the game: moving it looks around. V frees it (for the buttons on the
+// screen) and locks it again. Esc frees it too, and pauses.
+const mouse = { free: false, want: false, lost: -9999 }, canvas = $('game'), locked = () => document.pointerLockElement === canvas;
+async function lockMouse(on, again = true) {
+  if (isTouch || !canvas.requestPointerLock) return;
+  if (!on) return (mouse.want = false), void (locked() && document.exitPointerLock());
+  if (mouse.free || locked()) return;
+  mouse.want = true;
+  try {
+    await canvas.requestPointerLock();
+  } catch (e) {
+    // (right after Esc the browser wants a moment)
+    if (again) setTimeout(() => mouse.want && lockMouse(true, false), 1300);
+    else if (state === 'flying' && hintT <= 0) hint('Click the picture to lock the mouse', 4);
+  }
+}
+document.addEventListener('pointerlockchange', () => {
+  if (locked()) return (look.held = false), void (mouse.want || document.exitPointerLock());
+  if (!mouse.want) return;
+  mouse.want = false;
+  mouse.lost = performance.now();
+  if (state === 'flying' && !mapOpen) pauseGame();
+});
+function freeMouse() {
+  if (isTouch) return;
+  mouse.free = locked() || mouse.want;
+  lockMouse(!mouse.free);
+  hint(mouse.free ? 'Mouse free. V locks it again' : 'Mouse locked. Move it to look around', 3);
+}
+// moving the locked mouse, or dragging on the picture: look around
 const look = { yaw: 0, pitch: 0, held: false, t: 0 }, orbit = { a: 0.75, up: 0.16, zoom: 1, t: 9 };
-$('game').addEventListener('pointerdown', (e) => ((look.held = e.pointerId), $('game').setPointerCapture(e.pointerId)));
-$('game').addEventListener('pointermove', (e) => {
-  if (look.held !== e.pointerId) return;
-  const k = 3.4 / Math.min(innerWidth, innerHeight);
+canvas.addEventListener('pointerdown', (e) => {
+  if (locked()) return;
+  look.held = e.pointerId;
+  canvas.setPointerCapture(e.pointerId);
+  if (state === 'flying' && e.pointerType === 'mouse') lockMouse(true);
+});
+canvas.addEventListener('pointermove', (e) => {
+  const lock = locked();
+  if (!lock && look.held !== e.pointerId) return;
+  if (lock && (state !== 'flying' || busy || Math.abs(e.movementX) + Math.abs(e.movementY) > 400)) return; // (browsers sometimes send one huge jump)
+  const k = (3.4 / Math.min(innerWidth, innerHeight)) * (lock ? 0.45 : 1);
   if (state === 'menu') (orbit.a -= e.movementX * k), (orbit.up = clamp(orbit.up + e.movementY * k * 0.6, 0.02, 1.1)), (orbit.t = 0);
   else (look.yaw = clamp(look.yaw - e.movementX * k, -Math.PI, Math.PI)), (look.pitch = clamp(look.pitch - e.movementY * k, -1.2, 1.2)), (look.t = 0);
 });
@@ -569,6 +629,7 @@ function toggleSound() {
 }
 $('btn-sound').onclick = toggleSound;
 $('btn-pause').onclick = pauseGame;
+$('btn-land').onclick = () => landHere();
 $('btn-cam').onclick = () => setView((view + 1) % VIEWS.length);
 $('btn-map').onclick = $('mini').onclick = () => openMap(true);
 $('map-close').onclick = () => openMap(false);
@@ -581,7 +642,8 @@ function openMap(on) {
   if (state !== 'flying') return;
   mapOpen = on;
   $('mapview').hidden = !on;
-  sound.pause(on && !net.active);
+  if (state === 'flying') sound.pause(on && !net.active ? 'silent' : false);
+  lockMouse(!on);
   if (!on) return clock.getDelta();
   bigMap ||= new BigMap($('big-map'), (x, z) => {
     if (mission) return;
@@ -601,6 +663,26 @@ function drawBigMap() {
   bigMap.draw({ pos: flight.pos, hdg: flight.heading, waypoint: t || null, others: friends(), gates: mission && mission.gates, sel: t && t.airport && t.airport.id });
 }
 const target = () => (mission && !mission.over ? mission.target : waypoint);
+// F: show the way to the nearest runway this plane can use (F again: never mind)
+let offered = false;
+function landHere() {
+  if (state !== 'flying' || crashT > 0) return;
+  if (mission) return hint(mission.type === 'race' ? 'Finish the race first' : target().airport ? `The guide is taking you to ${airport(target().label).name}` : `First: ${target().label}`, 3);
+  if (waypoint && waypoint.airport) return (waypoint = null), landing.reset(), hint('Landing guide off');
+  const n = landing.nearest(flight, spec);
+  if (!n || (flight.onGround && flight.speed < 30)) return hint('Take off first, then press F to be guided back down', 3);
+  waypoint = { x: n.a.x, z: n.a.z, y: n.a.elev, label: n.a.id, airport: n.a };
+  toast(`Landing at ${n.a.name}`, 'Do what it says at the bottom of the screen', 'find');
+}
+// what the landing helper and the blue frames go for this moment
+function guideLanding(dt) {
+  const m = mission && !mission.over ? mission : null, t = target();
+  if (m && m.type === 'race') return landing.reset();
+  landing.update(dt, flight, spec, t && t.airport ? t.airport : null, m && m.type === 'landing' ? (m.e ||= m.end(spec)) : null);
+  if (m || waypoint || offered || flight.onGround || flight.airTime < 30 || flight.height > 900 || flight.speed > spec.approach * 1.7 || landing.end || hintT > 0) return;
+  const n = landing.nearest(flight, spec);
+  if (n && n.d < 7000) (offered = true), hint(isTouch ? 'Want to land? Tap the runway button' : 'Want to land? Press F and follow the guide', 6);
+}
 
 // ---------- cameras ----------
 const VIEWS = ['Chase view', 'Far view', 'Cockpit', 'Wing view', 'Fly-by'];
@@ -752,7 +834,8 @@ function crash(why) {
       if (state !== 'flying') return;
       mission = null;
       state = 'result';
-      sound.pause(true);
+      lockMouse(false);
+      sound.pause('menu');
       ui.show('result', { title: 'Crashed', sub: `${title}: ${(WHY[why] || '').toLowerCase()}`, crash: true });
       $('hud').hidden = $('hudc').hidden = true;
     }, 1900);
@@ -820,7 +903,11 @@ function fly1(dt) {
     else if (crashT <= 0) crashT = 0.01;
     return;
   }
-  const input = readInput(), old = t3.copy(flight.pos);
+  let input = readInput();
+  const old = t3.copy(flight.pos);
+  guideLanding(dt);
+  flight.easy = save.settings.assist;
+  if (save.settings.assist) input = landing.help(dt, flight, spec, input, mission && mission.type === 'landing' && mission.def.stars > 2 ? 0.6 : 1);
   flight.step(dt, input);
   // the edge of the map: turn back gently
   const edge = Math.max(Math.abs(flight.pos.x), Math.abs(flight.pos.z)) - (MAP_HALF - 1500);
@@ -852,6 +939,7 @@ function fly1(dt) {
           toast(G.name, `${G.fpm} ft/min, ${G.score} points   +${money(pay)}`, G.score >= 82 ? 'pay' : '');
         } else toast(G.name, `${G.fpm} ft/min, ${G.score} points`);
       }
+      if (waypoint && G.airport && waypoint.airport === G.airport) waypoint = null;
       if (G.airport) firstVisit(G.airport, game), mission || ((save.home = G.airport.id), store());
       lastLift = sinceStart;
     }
@@ -864,15 +952,15 @@ function fly1(dt) {
   if (!mission || mission.type === 'contract') discover(game);
 
   // warnings
-  const f = flight, agl = f.height, landing = f.gear > 0.5 && f.speed < spec.approach * 1.7;
+  const f = flight, agl = f.height, slowIn = f.gear > 0.5 && f.speed < spec.approach * 1.7;
   warning = '';
   if (!f.onGround) {
     if (f.stalling) warning = 'STALL';
-    else if (!landing && agl < 1500) {
+    else if (!slowIn && agl < 1500) {
       for (const s of [1.2, 2.2, 3.2]) if (f.pos.y + f.vel.y * s < surfaceAt(f.pos.x + f.vel.x * s, f.pos.z + f.vel.z * s) + 2) warning = 'PULL UP';
       if (!warning && agl < 70 && f.vel.y < -1 && f.speed < spec.approach * 1.15 && f.gear < 0.5) warning = 'GEAR UP';
-    } else if (landing && agl < 90 && agl > 3 && f.vel.y < -9) warning = 'SINK RATE';
-    if (landing && f.vel.y < -0.5) callouts(agl);
+    } else if (slowIn && agl < 90 && agl > 3 && f.vel.y < -9) warning = 'SINK RATE';
+    if (slowIn && f.vel.y < -0.5) callouts(agl);
     if (agl > 220) called = 0;
   }
   if (warning && (alarmT -= dt) < 0) {
@@ -905,7 +993,7 @@ function update(dt, newFrame = true) {
   others.update(dt, camera);
   traffic.update(d, camera);
   parked.update(d, camera, f.pos);
-  if (state === 'flying') markers.update(d, game, mission && !mission.over ? mission : null, target(), save.settings.guide);
+  if (state === 'flying') markers.update(d, game, mission && !mission.over ? mission : null, target(), save.settings.guide ? landing.end : null);
 
   // the world follows the camera
   sky.position.copy(camera.position);
@@ -928,7 +1016,7 @@ function update(dt, newFrame = true) {
     const p = f.pos, r = (x, k = 100) => Math.round(x * k) / k, q = model.group.quaternion;
     net.sendState({ x: r(p.x), y: r(p.y), z: r(p.z), q: [r(q.x, 1e4), r(q.y, 1e4), r(q.z, 1e4), r(q.w, 1e4)], v: r(frozen ? 0 : f.speed), th: r(f.throttle), g: f.gear, f: f.flaps, c: on ? 0 : 1, r: r(f.roll), p: r(f.pitch), T: Math.round(performance.now()) });
   }
-  if (hintT > 0 && (hintT -= dt) <= 0) $('hint').textContent = '';
+  if (hintT > 0 && (hintT -= dt) <= 0) hintNext ? hint(hintNext, 6) : ($('hint').textContent = '');
 }
 
 // ---------- the page parts of the HUD, ten times a second ----------
@@ -971,7 +1059,7 @@ function overlays(dt) {
   if (view === 2 && state !== 'menu' && crashT <= 0) cockpit.render(dt, { flight, spec, model, camera, target: target(), light, look });
   if (state !== 'flying' || $('hudc').hidden) return;
   hud.draw(dt, {
-    flight, spec, camera, target: target(), view: hidden || crashT > 0 || mapOpen ? 'clean' : ['chase', 'chase', 'cockpit', 'chase', 'free'][view], agl: flight.height, stunts, warning,
+    flight, spec, camera, target: (save.settings.guide && landing.mark) || target(), advice: save.settings.guide ? landing.advice : null, view: hidden || crashT > 0 || mapOpen ? 'clean' : ['chase', 'chase', 'cockpit', 'chase', 'free'][view], agl: flight.height, stunts, warning,
     glassCockpit: spec.cockpit === 'airliner',
     names: others.list().filter((o) => o.model && o.model.group.visible).map((o) => ({ pos: o.pos, name: o.name, color: o.color, info: o.d > 950 ? `${(o.d / 1000).toFixed(1)} km` : `${Math.round(o.d)} m` })),
   });
@@ -1028,18 +1116,20 @@ function frame() {
 }
 
 // ---------- loading ----------
-const progress = (p, text) => (($('load-bar').style.width = p + '%'), text && ($('load-text').textContent = text));
+const progress = (p) => ($('load-bar').style.width = p + '%');
+let stopTips;
 async function load() {
   const tex = (u) => new THREE.TextureLoader().loadAsync(u);
   let done = 0;
+  stopTips = rotateTips($('load-text'));
   const step = (p) => p.then((r) => (progress(8 + ++done * 9), r));
   const [, , color, trees] = await Promise.all([step(loadLand()), step(clouds.load()), step(tex(isTouch ? 'world/color2k.webp' : 'world/color.webp')), step(tex('world/trees.webp')), step(usePlaneEarly()), document.fonts.load('600 20px "Barlow Condensed"').catch(() => 0)]);
-  progress(52, 'Raising the mountains');
+  progress(52);
   await wait(20);
   trees.flipY = false;
   ground = new Ground(scene, color, makeRockTexture());
   nearby = new Nearby(renderer, scene, ground, trees, isTouch ? 1 : 2);
-  progress(62, 'Switching on the runway lights');
+  progress(62);
   await wait(20);
   scenery = new Scenery(scene);
   scenery.group.traverse((o) => (o.castShadow = o.receiveShadow = false));
@@ -1051,17 +1141,18 @@ async function load() {
   traffic = new Traffic(scene, isTouch ? 1 : 4);
   others = new Others(scene);
   cockpit = new Cockpit(renderer);
-  progress(74, 'Waiting for the sun');
+  progress(74);
   await wait(20);
   worldTime(save.settings.time);
   await makeMap();
   applyQuality();
-  progress(84, 'Fuelling the plane');
+  progress(84);
   await usePlane(save.plane);
   await toMenu('home');
-  progress(94, 'Ready');
+  progress(94);
   for (let i = 0; i < 2; i++) update(0.016), draw(0), film.present(0.016, camera, atmo.rt.depthTexture);
   progress(100);
+  stopTips();
   $('loader').classList.add('done');
   document.body.classList.remove('loading');
   setTimeout(() => $('loader').remove(), 900);
@@ -1071,5 +1162,6 @@ if (isTouch) setupTouch();
 soundIcon();
 load().then(frame).catch((e) => {
   console.error(e);
+  stopTips();
   $('load-text').textContent = "Couldn't load the world. Refresh the page to try again.";
 });
