@@ -15,12 +15,12 @@ const TIPS = [
   'Every airport and landmark you visit for the first time gives you a bonus.',
   'Want company? Choose Fly together, make a room and give your friends the code.',
   'Flying too slowly makes the plane stall and drop. Nose down and more throttle fixes it.',
-  'The F-16, F-22 and B-2 carry practice weapons. Look for the red and white targets on the map.',
+  'The F-16, F-22 and B-2 carry practice bombs. Look for the red and white targets on the map.',
   'Bombs land inside the ring you see on the ground. Fly level and drop when it turns blue.',
   'Hit several targets quickly after each other and each one pays more.',
   'Target practice lends you a B-2 Spirit, so you can try the flying wing for free.',
   'Click an airport on the map and the game guides you there.',
-  ...(touch ? [] : ['Space fires, and T switches between missiles and bombs.', 'Press V to free the mouse, and V again to lock it.', 'Press C to change the camera. There is a cockpit, a wing seat and a fly-by view.', 'Press R to record a video of your flight.', 'Press H to hide the instruments for a nice screenshot.', 'Too close or too far away? Scroll to move the camera.']),
+  ...(touch ? [] : ['Space drops a practice bomb at the target ranges.', 'Press V to free the mouse, and V again to lock it.', 'Press C to change the camera. There is a cockpit, a wing seat and a fly-by view.', 'Press R to record a video of your flight.', 'Press H to hide the instruments for a nice screenshot.', 'Too close or too far away? Scroll to move the camera.']),
 ];
 let left = [];
 export function nextTip() {

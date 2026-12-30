@@ -199,14 +199,10 @@ export class Sound {
     this.burst(this.noise, 1.9, 0.7, 2400, 260);
     this.burst(this.brown, 1.2, 1.2, 300, 60);
   }
-  // practice weapons: letting go, the lock, and the bang (which takes a moment to reach you)
-  shot(kind) {
+  // practice bombs: letting go, and the bang (which takes a moment to reach you)
+  drop() {
     if (!this.ctx) return;
-    if (kind === 'missile') this.burst(this.noise, 1.6, 0.42, 2600, 240, 'bandpass', 0.22), this.burst(this.brown, 1.3, 0.9, 700, 90, 'lowpass', 0.22);
     this.burst(this.brown, 0.18, 0.8, 260, 80);
-  }
-  locked() {
-    this.beep(740, 0, 0.09, 0.09, 'square');
   }
   blast(dist, size, water) {
     if (!this.ctx) return;

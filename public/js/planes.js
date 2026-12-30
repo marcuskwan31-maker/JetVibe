@@ -232,7 +232,6 @@ export class PlaneModel {
     this.group.name = 'plane-' + kit.id;
     this.parts = {};
     this.bodies = [];
-    this.meshes = []; // (for trim() in speed.js: small far away parts aren't drawn)
     this.flames = [];
     this.lamps = {};
     const hold = (key, target) => {
@@ -242,9 +241,6 @@ export class PlaneModel {
         m.castShadow = true;
         m.receiveShadow = true;
         if (kind === 'body') this.bodies.push(m);
-        if (!g[kind].boundingSphere) g[kind].computeBoundingSphere();
-        m.userData.r = g[kind].boundingSphere.radius;
-        this.meshes.push(m);
         target.add(m);
       }
     };

@@ -28,7 +28,6 @@ import { UI } from './ui.js';
 import { Landing } from './landing.js';
 import { nextTip, rotateTips } from './tips.js';
 import { Weapons, RANGES, ARMS } from './weapons.js';
-import { glue, freeze, warm, asScene, FINE } from './speed.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -41,11 +40,9 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: !isTouc
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NoToneMapping; // (film.js does the exposure and tone curve)
 const scene = new THREE.Scene();
-scene.matrixWorldAutoUpdate = false; // (once a frame, in draw(), instead of for every picture)
 // the air is drawn by the Atmosphere pass; this simple fog is only for the water's mirror picture
 scene.fog = new THREE.Fog(0xffffff, 1e8, 2e8);
 const camera = new THREE.PerspectiveCamera(60, 1, 3, 90000);
-camera.layers.enable(FINE);
 const sun = new THREE.DirectionalLight();
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0006;
@@ -80,9 +77,7 @@ function applyQuality() {
   film.setQuality(blur, bloom);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * sharp * smooth.k);
   sea.setQuality(refl);
-  // clouds and air for every 2 x 2 pixels, except on small screens that can keep up
-  const wide = innerWidth * Math.min(window.devicePixelRatio || 1, 2) * sharp;
-  atmo.setQuality(steps, samples, FAR, wide >= 1280 || (wide >= 800 && smooth.k < 0.95));
+  atmo.setQuality(steps, samples, FAR);
   if (nearby) (nearby.treeFar = trees), (nearby.treeAmount = amount);
   if (renderer.shadowMap.enabled !== shadows) {
     renderer.shadowMap.enabled = sun.castShadow = shadows;
@@ -171,7 +166,7 @@ async function usePlane(id, paint = paintFor(id)) {
   }
   spec = byId[id];
   flight.setPlane(spec, model.stand, kit.bottom);
-  weapons.setPlane(spec, model);
+  weapons.setPlane(spec);
   sound.engine(spec.engine);
   game.model = model;
   game.spec = spec;
@@ -259,7 +254,7 @@ async function settle(ms = 3500) {
   await wait(120);
   // (the bar follows the work, and the tip gets time to be read)
   let most = 1, p = 0;
-  for (let k = 0; (k = performance.now() - t) < ms && (nearby.waiting > (running ? 3 : 16) || k < 1500); await wait(60)) {
+  for (let k = 0; (k = performance.now() - t) < ms && (nearby.waiting > 3 || k < 1500); await wait(60)) {
     most = Math.max(most, nearby.waiting);
     p = Math.max(p, Math.min(1 - nearby.waiting / most, k / 1500));
     $('fade-bar').style.width = 6 + p * 94 + '%';
@@ -389,7 +384,7 @@ function startStrike(def) {
     mission = new Strike(def, weapons);
     const r = mission.range, a = rad(def.from), x = r.x + Math.sin(a) * def.km * 1000, z = r.z - Math.cos(a) * def.km * 1000, h = a + Math.PI;
     flight.air(x, Math.max(surfaceAt(x, z), 0) + def.h, z, h, lerp(spec.slow, spec.fast, 0.5), 0.6);
-    hint(isTouch ? 'Fly to the targets and tap Fire' : 'Fly to the targets. Space fires', 6, spec.arms.bomb && !spec.arms.missile ? 'The ring on the ground shows where a bomb lands' : isTouch ? '' : 'T switches between missiles and bombs');
+    hint(isTouch ? 'Fly to the targets and tap the round button' : 'Fly to the targets. Space drops a bomb', 6, 'The ring on the ground shows where a bomb lands');
   });
 }
 // finished: r is what ui.result shows
@@ -690,7 +685,7 @@ function drawBigMap() {
 // (over the range the targets have their own marks)
 const atRange = () => weapons.near9?.length > 0 && !target()?.airport && RANGES.some((r) => target() && target().label === r.name && Math.hypot(r.x - flight.pos.x, r.z - flight.pos.z) < 7000);
 const target = () => (mission && !mission.over ? mission.target : waypoint);
-// Space or the Fire button: the practice weapons
+// Space or the Fire button: the practice bombs
 function fire() {
   if (!spec.arms || crashT > 0 || mapOpen || busy) return;
   const no = weapons.fire(game);
@@ -1037,7 +1032,7 @@ function update(dt, newFrame = true) {
   const d = frozen ? 0 : dt;
   place();
   const f = flight, on = crashT <= 0;
-  model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, night: light.night, dist: camera.position.distanceTo(f.pos), bay: weapons.open > 0 && weapons.now && weapons.now.kind !== 'missile' ? 1 : 0 });
+  model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, night: light.night, dist: camera.position.distanceTo(f.pos), bay: weapons.open > 0 ? 1 : 0 });
   if (state !== 'menu' || d) updateCamera(frozen ? 0 : dt);
   const inside = view === 2 && state !== 'menu' && on;
   weapons.update(d, game, playing && on);
@@ -1096,15 +1091,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 // draw the water's mirror, then the scene and the air over it into the film finish's picture
 // (seed: a different jitter for each picture of a recorded frame)
 function draw(seed) {
-  scene.updateMatrixWorld();
-  shadow.update(model, heightAt, crashT > 0 ? 0 : shade(), camera.near, ground.frustum);
+  shadow.update(model, heightAt, crashT > 0 ? 0 : shade(), camera.near);
   const t = film.begin();
   scene.fog.near = 20000;
   scene.fog.far = 60000;
   if (camera.position.y < 1600) sea.renderReflection(renderer, scene, camera, (rc) => {
     clouds.setMirror(rc);
     sky.useMirror(!!rc);
-  }, !seed && camera.position.y > 45 && flight.pos.y > 45);
+  });
   scene.fog.near = 1e8;
   scene.fog.far = 2e8;
   atmo.render(scene, camera, t, seed);
@@ -1121,7 +1115,7 @@ function overlays(dt) {
   if (state !== 'flying' || $('hudc').hidden) return;
   hud.draw(dt, {
     flight, spec, camera, target: (save.settings.guide && landing.mark) || (atRange() ? null : target()), advice: save.settings.guide ? landing.advice : null, view: hidden || crashT > 0 || mapOpen ? 'clean' : ['chase', 'chase', 'cockpit', 'chase', 'free'][view], agl: flight.height, stunts, warning,
-    arms: weapons.now && { lock: weapons.lock, aim: weapons.aim, near: weapons.near9 || [], kind: weapons.now.kind },
+    arms: weapons.now && { aim: weapons.aim, near: weapons.near9 || [], kind: weapons.now.kind },
     glassCockpit: spec.cockpit === 'airliner',
     names: others.list().filter((o) => o.model && o.model.group.visible).map((o) => ({ pos: o.pos, name: o.name, color: o.color, info: o.d > 950 ? `${(o.d / 1000).toFixed(1)} km` : `${Math.round(o.d)} m` })),
   });
@@ -1163,14 +1157,9 @@ function recordFrame() {
 }
 
 const clock = new THREE.Clock();
-let fN = 0, fT = 0, drawn = 0, running = false;
+let fN = 0, fT = 0, running = false;
 function frame() {
   requestAnimationFrame(frame);
-  // nothing moves while it's paused, and nobody watches the hangar behind another window:
-  // draw less often and keep the computer cool
-  const rest = state === 'paused' && !net.active ? 120 : state === 'menu' && !document.hasFocus() ? 45 : 0, now = performance.now();
-  if (rest && now - drawn < rest) return;
-  drawn = now;
   const raw = clock.getDelta(), dt = Math.min(raw, 0.05);
   if (state === 'loading') return;
   if ((fT += raw), ++fN === 30) (game.fps = Math.round(30 / fT)), (fN = fT = 0);
@@ -1185,18 +1174,33 @@ function frame() {
 // ---------- loading ----------
 const progress = (p) => ($('load-bar').style.width = p + '%');
 let stopTips;
-// the shaders: the full-screen steps don't need any files, so they start right away
+// Build the shaders ahead of time and side by side, so the first pictures don't freeze.
+// jobs: [scene, camera, the picture it will be drawn into (or null: the screen)]
+async function warm(...jobs) {
+  const old = renderer.getRenderTarget(), wait = [];
+  for (const [s, cam, target] of jobs) {
+    renderer.setRenderTarget(target);
+    wait.push(renderer.compileAsync(s, cam));
+  }
+  renderer.setRenderTarget(old);
+  await Promise.all(wait);
+}
+// the full-screen steps don't need any files, so they start right away
 function warmFilm() {
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), f = film, linear = film.begin();
-  return warm(renderer, [[asScene(atmo.cloudMat), cam, atmo.crt], [asScene(sky.material), cam, linear], ...[atmo.mat, f.camVelMat, f.blurMat, f.downMat, f.upMat].map((m) => [asScene(m), cam, linear]), [asScene(f.finishMat), cam, null]]);
+  const full = (material, target = linear) => {
+    const s = new THREE.Scene();
+    s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
+    return [s, cam, target];
+  };
+  return warm(full(atmo.cloudMat, atmo.crt), ...[sky.material, atmo.mat, f.camVelMat, f.blurMat, f.downMat, f.upMat].map((m) => full(m)), full(f.finishMat, null));
 }
 function warmWorld() {
-  scene.updateMatrixWorld();
-  const jobs = warm(renderer, [[scene, camera, atmo.rt]]);
+  const jobs = warm([scene, camera, atmo.rt], [film.velScene, camera, film.vel]);
   sky.useMirror(true);
-  const mirror = warm(renderer, [[scene, camera, sea.rt]]);
+  const mirror = warm([scene, camera, sea.rt]);
   sky.useMirror(false);
-  return Promise.all([jobs, mirror, warm(renderer, [[film.velScene, camera, film.vel]])]);
+  return Promise.all([jobs, mirror]);
 }
 async function load() {
   const film1 = warmFilm(), rock = makeRockTexture();
@@ -1214,10 +1218,8 @@ async function load() {
   await wait(20);
   scenery = new Scenery(scene);
   scenery.group.traverse((o) => (o.castShadow = o.receiveShadow = false));
-  glue(scenery.group, new Set([...scenery.spinners, ...scenery.movers.map((m) => m.g)]));
   bridge = new Bridge(heightAt);
   scene.add(bridge.group);
-  freeze(bridge.group);
   weapons = new Weapons(scene, { sound, puffs, film });
   sea.setGround(softHeightTexture());
   parked = new Parked(scene, scenery);

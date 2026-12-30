@@ -116,10 +116,9 @@ const AIR_GLSL = /* glsl */ `
     Lc = vec3( 0.0 ); Tcl = vec3( 1.0 );
     bool got = false;
     float prev = 0.0;
-    int n = int( clamp( D / 110.0, 6.0, float( uSteps ) ) ); // (close things have little air in front of them)
     for ( int i = 0; i < 64; i ++ ) {
-      if ( i >= n ) break;
-      float s = ( float( i ) + jit ) / float( n );
+      if ( i >= uSteps ) break;
+      float s = ( float( i ) + jit ) / float( uSteps );
       float t = D * s * s; // more steps close to the camera
       if ( ! got && t >= tc ) { got = true; Lc = L; Tcl = T; }
       float dt = t - prev;
@@ -207,8 +206,6 @@ export class Atmosphere {
     this.far = 60000; // where everything has faded into the sky
     this.steps = 24;
     this.samples = 0;
-    this.half = true;
-    this.size = new THREE.Vector2();
     this.makeTarget(4, 4);
     this.uniforms = {
       tColor: { value: null },
@@ -269,11 +266,6 @@ export class Atmosphere {
           float jvFlat = max( length( d.xz ), 0.05 );
           if ( z < 1.0 ) col = mix( col, jvSky( d ), smoothstep( uFar * 0.55, uFar, dist * jvFlat ) );
 
-          if ( uCloudDiv < 1.5 ) { // (they were worked out for every pixel)
-            ivec2 q = ivec2( gl_FragCoord.xy );
-            gl_FragColor = vec4( texelFetch( tAirA, q, 0 ).rgb + texelFetch( tAirB, q, 0 ).rgb * col, 1.0 );
-            return;
-          }
           // the clouds and the air (marched at half the resolution by the cloud pass): blend the
           // 4 nearest, but mostly the ones about as far away as what this pixel sees, so the
           // edges of the jet and the mountains stay sharp
@@ -281,15 +273,7 @@ export class Atmosphere {
           vec2 hp = floor( gl_FragCoord.xy ) / uCloudDiv;
           ivec2 c0 = ivec2( floor( hp ) );
           vec2 cf = hp - vec2( c0 );
-          float myD = log( clamp( dist, 1.0, 60000.0 ) ); // (these pictures can't hold numbers over 65504)
-          // (nearly always all four see the same thing: then the graphics card can blend them itself)
-          vec4 four = vec4( texelFetch( tCloudD, c0, 0 ).y, texelFetch( tCloudD, min( c0 + ivec2( 1, 0 ), csz - 1 ), 0 ).y, texelFetch( tCloudD, min( c0 + ivec2( 0, 1 ), csz - 1 ), 0 ).y, texelFetch( tCloudD, min( c0 + 1, csz - 1 ), 0 ).y );
-          vec4 off = abs( log( max( four, 1.0 ) ) - myD );
-          if ( max( max( off.x, off.y ), max( off.z, off.w ) ) < 0.012 ) {
-            vec2 huv = ( hp + 0.5 ) / vec2( csz );
-            gl_FragColor = vec4( textureLod( tAirA, huv, 0.0 ).rgb + textureLod( tAirB, huv, 0.0 ).rgb * col, 1.0 );
-            return;
-          }
+          float myD = log( clamp( dist, 1.0, 90000.0 ) );
           vec4 acc = vec4( 0.0 );
           vec3 airA = vec3( 0.0 ), airB = vec3( 0.0 );
           float wsum = 0.0, tcA = 0.0, tcW = 0.0, best = 1e9;
@@ -369,7 +353,7 @@ export class Atmosphere {
           jvClouds( uCamPos, d, min( dist, 70000.0 ), jvHash( gl_FragCoord.xy + uSeed * vec2( 37.13, 17.71 ) ), uCloudSteps, uLightSteps, true, Cc, Tc, tc );
           Cc = mix( Cc, jvSky( d ) * ( 1.0 - Tc ), smoothstep( 18000.0, 52000.0, tc * max( length( d.xz ), 0.05 ) ) ); // far clouds fade into the sky
           oCloud = vec4( Cc, Tc );
-          oDist = vec4( min( tc, 60000.0 ), min( dist, 60000.0 ), 0.0, 1.0 );
+          oDist = vec4( min( tc, 60000.0 ), min( dist, 90000.0 ), 0.0, 1.0 );
           // then the air from the camera to what this pixel sees, around the clouds:
           // the picture is airA + airB * scene (the air pass puts them together at full size)
           vec3 Lc, Tcl, L, T;
@@ -403,8 +387,7 @@ export class Atmosphere {
       depthTexture: new THREE.DepthTexture(w, h),
     });
     this.rtSamples = this.samples;
-    const div = this.half ? 2 : 1;
-    this.rtHalf = this.half;
+    const div = w >= 1280 ? 2 : 1;
     if (this.uniforms) this.uniforms.uCloudDiv.value = div; // (not made yet the very first time)
     this.crt = new THREE.WebGLRenderTarget(Math.ceil(w / div), Math.ceil(h / div), {
       count: 4, // the clouds' light, their distance, the air's light, how much shows through
@@ -413,12 +396,9 @@ export class Atmosphere {
       magFilter: THREE.NearestFilter,
       depthBuffer: false,
     });
-    for (const i of [2, 3]) this.crt.textures[i].minFilter = this.crt.textures[i].magFilter = THREE.LinearFilter;
   }
 
-  // half: the clouds and the air for every 2 x 2 pixels instead of every one
-  setQuality(steps, samples, far, half = true) {
-    this.half = half;
+  setQuality(steps, samples, far) {
     this.steps = steps;
     this.samples = samples;
     this.far = far;
@@ -427,8 +407,8 @@ export class Atmosphere {
   // draw the scene, then the air over it, into 'target' (the film finish's picture)
   render(scene, camera, target = null, seed = 0) {
     const r = this.renderer;
-    const size = r.getDrawingBufferSize(this.size);
-    if (this.rt.width !== size.x || this.rt.height !== size.y || this.rtSamples !== this.samples || this.rtHalf !== this.half) this.makeTarget(size.x, size.y);
+    const size = r.getDrawingBufferSize(new THREE.Vector2());
+    if (this.rt.width !== size.x || this.rt.height !== size.y || this.rtSamples !== this.samples) this.makeTarget(size.x, size.y);
     r.setRenderTarget(this.rt);
     r.render(scene, camera);
     r.setRenderTarget(null);

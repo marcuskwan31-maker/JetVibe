@@ -134,7 +134,6 @@ export class Nearby {
       src.dispose();
       s.busy = false;
       s.fade = 0.01;
-      this.fading = true;
     } else {
       const key = `${d.i},${d.j}`;
       if (this.plots.get(key) !== 'busy') return;
@@ -166,14 +165,8 @@ export class Nearby {
     this.treeU.uKeep.value = this.treeAmount;
     // which 8 x 8 squares are around us?
     const ci = Math.round(cam.x / PAINT), cj = Math.round(cam.z / PAINT), jobs = [];
-    const pi = Math.floor(cam.x / PLOT), pj = Math.floor(cam.z / PLOT), here = `${pi},${pj},${this.treeFar}`;
-    // (looking for work: when we get somewhere new or there was more to do, and now and then to be sure)
-    const look = this.workers.some((w) => w.jobs < work + 1) && (this.waiting !== 0 || here !== this.here || ++this.idle > 12);
-    if (look) (this.here = here), (this.idle = 0);
     const low = cam.y - Math.max(0, this.ground.heightHere || 0) < 4500;
     let changed = false;
-    if (look || ci !== this.ci || cj !== this.cj || this.fading) {
-    (this.ci = ci), (this.cj = cj), (this.fading = false);
     for (let j = cj - TILES / 2; j < cj + TILES / 2; j++) for (let i = ci - TILES / 2; i < ci + TILES / 2; i++) {
       const k = this.slot(i, j), s = this.slots[k], key = `${i},${j}`;
       if (s.key !== key) {
@@ -183,19 +176,18 @@ export class Nearby {
       if (s.fade > 0 && s.fade < 1) {
         s.fade = Math.min(1, s.fade + dt * 2.5);
         this.ok.image.data[k] = Math.round(s.fade * 255);
-        changed = this.fading = true;
+        changed = true;
       }
       if (s.fade === 0 && !s.busy && low) {
         const dx = (i + 0.5) * PAINT - cam.x - vel.x * 3, dz = (j + 0.5) * PAINT - cam.z - vel.z * 3, d = Math.hypot(dx, dz);
         if (d < 3900) jobs.push({ d: d + 500, type: 'paint', i, j, s });
       }
     }
-    }
     if (changed) this.ok.needsUpdate = true;
 
     // trees: the plots around us
-    const R = this.treeFar + PLOT * 0.7, pr = Math.ceil(R / PLOT);
-    if (look) for (let j = pj - pr; j <= pj + pr; j++) for (let i = pi - pr; i <= pi + pr; i++) {
+    const R = this.treeFar + PLOT * 0.7, pi = Math.floor(cam.x / PLOT), pj = Math.floor(cam.z / PLOT), pr = Math.ceil(R / PLOT);
+    for (let j = pj - pr; j <= pj + pr; j++) for (let i = pi - pr; i <= pi + pr; i++) {
       const d = Math.hypot((i + 0.5) * PLOT - cam.x, (j + 0.5) * PLOT - cam.z), key = `${i},${j}`;
       if (d < R && low && !this.plots.has(key)) jobs.push({ d: Math.hypot((i + 0.5) * PLOT - cam.x - vel.x * 3, (j + 0.5) * PLOT - cam.z - vel.z * 3), type: 'plant', i, j });
     }
@@ -220,7 +212,6 @@ export class Nearby {
     }
     this.shown = shown;
 
-    if (!look) return;
     // hand out the most important jobs
     this.waiting = jobs.length;
     jobs.sort((a, b) => a.d - b.d);

@@ -31,8 +31,8 @@ Every plane has its own handling and paint schemes. The airline names on them ar
 - **Contracts**: fly passengers, freight, express parcels or a photo run from one airport to another.
   A gentle landing earns a bonus.
 - **Ring races** and **landing challenges**: eight of each, with bronze, silver and gold.
-- **Target practice**: the F-16, F-22 and B-2 carry practice missiles and bombs. Four challenges, plus
-  contracts, at three ranges far away from the towns (red and white targets on the map). Weapons only
+- **Target practice**: the F-16, F-22 and B-2 carry practice bombs. Three challenges, plus
+  contracts, at three ranges far away from the towns (red and white targets on the map). They only
   work on the practice targets, never near towns and airports.
 - **Stunts**: low passes, rolls, loops, near misses, flying under the red bridge. The same trick over
   and over pays less each time.
@@ -52,7 +52,7 @@ Progress is saved in your browser.
 | Next camera / cockpit | `C` / `B` | camera button |
 | Free the mouse, or lock it again | `V` | |
 | Guide me to the nearest runway | `F` | landing button |
-| Fire / switch weapon | `Space` / `T` | the round button / the weapon's name |
+| Drop a bomb / switch size | `Space` / `T` | the round button / the weapon's name |
 | Look around, zoom | move the mouse, scroll | drag |
 | Map and waypoints | `Tab` | map button |
 | Landing gear by hand (normally automatic) | `L` | |
@@ -85,14 +85,13 @@ work, because the game uses JavaScript modules.) Vercel serves the same folder o
 | `fleet.js`, `flight.js` | the planes' numbers, and how they fly and roll |
 | `planes.js`, `liveries.js`, `cockpit.js` | the plane models, their paint, the four kinds of cockpit |
 | `missions.js`, `save.js` | contracts, races, landings, target challenges, stunts; what the game remembers |
-| `landing.js`, `weapons.js`, `tips.js` | the landing guide and help; missiles, bombs and targets; tips for the loading screens |
+| `landing.js`, `weapons.js`, `tips.js` | the landing guide and help; bombs and targets; tips for the loading screens |
 | `net.js`, `traffic.js` | flying together; parked planes and other air traffic |
 | `worlddata.js` | where every island, airport, town, road and landmark is |
 | `ground.js`, `groundpaint.js`, `groundworker.js`, `nearby.js`, `worldnoise.js` | the land, its colours and its trees |
 | `scenery.js`, `bridge.js` | airports, the city, towns, ships, the red bridge |
 | `sea.js`, `clouds.js`, `atmosphere.js`, `skymodel.js` | water, clouds, air and sky |
 | `materials.js`, `rockworker.js`, `effects.js`, `film.js` | shared materials, smoke and trails, the final look |
-| `speed.js` | less work for the same picture: glues still things together, skips what's too small to see, builds shaders early |
 | `audio.js`, `recorder.js` | all the sound (made in code), video recording |
 
 ## Rebuilding the world and the planes
@@ -112,8 +111,3 @@ work, because the game uses JavaScript modules.) Vercel serves the same folder o
 
 Graphics go from 1 to 6 (4 is the default, 2 on phones). If a computer can't hold 60 frames a second,
 the game lowers the sharpness a little by itself and raises it again when it can.
-
-What keeps it fast: the water's mirror is only drawn when there is water in the picture (and every
-other frame when nothing is near it), clouds and air are worked out for every 2 x 2 pixels, shadows and
-textures that can't be seen are skipped, buildings are drawn in a few big pieces, and a paused game
-hardly draws at all.

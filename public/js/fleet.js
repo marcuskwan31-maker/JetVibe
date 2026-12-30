@@ -9,9 +9,8 @@
 //   push         how fast it gains speed in the air (kts per second, at most), thrust on the ground (m/s2)
 //   runway       the shortest runway it may use (m)
 //   pay          what it earns per km and unit of work, compared to a small plane
-//   hang         where the ones you can see hang: [kind, right, up, back] (on both sides)
 //   high         looks down on it more from behind (a flying wing is only a line from the back)
-//   arms         practice weapons and how many it carries (weapons.js), only for the target ranges
+//   arms         practice bombs and how many it carries (weapons.js), only for the target ranges
 export const CLASSES = {
   light: { name: 'Light aircraft', short: 'Light' },
   warbird: { name: 'Warbird', short: 'Warbird' },
@@ -33,7 +32,7 @@ export const FLEET = [
     id: 'f16', name: 'F-16 Fighting Falcon', nick: 'Viper', maker: 'General Dynamics', year: 1978, cls: 'fighter', price: 0, cockpit: 'fighter', engine: 'burner', engines: 1,
     about: 'One engine, a bubble canopy and nine g on tap. The classic all-rounder, and yours from the first day.',
     facts: { 'Length': '15.1 m', 'Wingspan': '10.0 m', 'Real top speed': 'Mach 2.0', 'Crew': '1' },
-    slow: 128, fast: 680, stall: 108, rotate: 132, approach: 150, turn: [1.25, 2.8, 0.45], ease: 8, push: 60, thrust: 10.5, runway: 700, pax: 0, cargo: 1, pay: 1.35, arms: { missile: 4, bomb: 4 }, hang: [['missile', 2.6, -0.42, 1.2], ['missile', 3.5, -0.4, 1.7], ['bomb', 1.75, -0.5, 1.0]],
+    slow: 128, fast: 680, stall: 108, rotate: 132, approach: 150, turn: [1.25, 2.8, 0.45], ease: 8, push: 60, thrust: 10.5, runway: 700, pax: 0, cargo: 1, pay: 1.35, arms: { bomb: 4 },
   },
   {
     id: 'spitfire', name: 'Spitfire Mk IX', nick: 'Merlin 66', maker: 'Supermarine', year: 1942, cls: 'warbird', price: 30000, cockpit: 'light', engine: 'merlin', engines: 1,
@@ -51,7 +50,7 @@ export const FLEET = [
     id: 'f22', name: 'F-22 Raptor', nick: 'Raptor', maker: 'Lockheed Martin', year: 2005, cls: 'fighter', price: 320000, cockpit: 'fighter', engine: 'burner', engines: 2,
     about: 'Thrust vectoring, supercruise and a shape radar can hardly see. Nothing here turns harder.',
     facts: { 'Length': '18.9 m', 'Wingspan': '13.6 m', 'Real top speed': 'Mach 2.25', 'Crew': '1' },
-    slow: 122, fast: 800, stall: 95, rotate: 128, approach: 145, turn: [1.6, 3.1, 0.55], ease: 9, push: 75, thrust: 13, runway: 650, pax: 0, cargo: 1.5, pay: 1.6, arms: { missile: 8, bomb: 2 },
+    slow: 122, fast: 800, stall: 95, rotate: 128, approach: 145, turn: [1.6, 3.1, 0.55], ease: 9, push: 75, thrust: 13, runway: 650, pax: 0, cargo: 1.5, pay: 1.6, arms: { bomb: 2 },
   },
   {
     id: 'b787', name: 'Boeing 787-9', nick: 'Dreamliner', maker: 'Boeing', year: 2014, cls: 'airliner', price: 340000, cockpit: 'airliner', engine: 'fan', engines: 2,

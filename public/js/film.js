@@ -267,7 +267,7 @@ export class Film {
   }
 
   // the plane: its own motion goes into the velocity buffer (it moves along with the camera).
-  // Only one plane is tracked at a time; also() adds other things that fly along (missiles, bombs)
+  // Only one plane is tracked at a time; also() adds other things that fly along (bombs)
   track(object) {
     for (const g of this.ghosts) if (!g.keep) this.velScene.remove(g.ghost), g.ghost.material.dispose();
     this.ghosts = this.ghosts.filter((g) => g.keep);

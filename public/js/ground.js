@@ -255,13 +255,10 @@ export class Ground {
             float jvPx = max( length( dFdx( vJvWorld.xz ) ), length( dFdy( vJvWorld.xz ) ) ); // meters per pixel
             vec2 jvP = vJvWorld.xz;
             // texture detail in four sizes; each fades out where it's too small to see
-            // (and isn't even looked up from there on)
-            vec3 jvWx = dFdx( vJvWorld ), jvWy = dFdy( vJvWorld );
+            vec4 jvA = texture2D( uDetail, jvP / 6.3 );
+            vec4 jvB = texture2D( uDetail, jvP.yx / 31.0 );
+            vec4 jvC = texture2D( uDetail, jvP / 173.0 );
             float jvFa = 1.0 - smoothstep( 0.05, 0.4, jvPx ), jvFb = 1.0 - smoothstep( 0.3, 2.5, jvPx ), jvFc = 1.0 - smoothstep( 2.0, 16.0, jvPx );
-            vec4 jvA = vec4( 0.5 ), jvB = vec4( 0.5 ), jvC = vec4( 0.5 );
-            if ( jvFa > 0.0 ) jvA = textureGrad( uDetail, jvP / 6.3, jvWx.xz / 6.3, jvWy.xz / 6.3 );
-            if ( jvPx < 14.0 ) jvB = textureGrad( uDetail, jvP.yx / 31.0, jvWx.zx / 31.0, jvWy.zx / 31.0 );
-            if ( jvFc > 0.0 ) jvC = textureGrad( uDetail, jvP / 173.0, jvWx.xz / 173.0, jvWy.xz / 173.0 );
             // the picture of the ground (16 m per dot), its dots roughened up by noise close by
             vec2 jvWob = ( vec2( jvB.r, jvB.b ) - 0.5 ) * 15.0 * jvFb + ( vec2( jvA.b, jvA.r ) - 0.5 ) * 3.0 * jvFa;
             // (close by, its dots get sharp edges instead of a blur)
@@ -273,10 +270,8 @@ export class Ground {
             // the detailed picture (4 m per dot) where it's ready
             vec2 jvAway = abs( jvP - uTreeEye.xz );
             float jvNear = ( 1.0 - smoothstep( 2500.0, 3050.0, max( jvAway.x, jvAway.y ) ) ) * ( 1.0 - smoothstep( 5.0, 11.0, jvPx ) );
-            if ( jvNear > 0.0 ) { // (these two have no smaller sizes, so they can be looked up in here)
-              jvNear *= textureLod( uNearOk, jvP / 8192.0, 0.0 ).r;
-              jvBase = mix( jvBase, textureLod( uNearTex, ( jvP + jvWob * 0.32 ) / 8192.0, 0.0 ).rgb, jvNear );
-            }
+            jvNear *= texture2D( uNearOk, jvP / 8192.0 ).r;
+            jvBase = mix( jvBase, texture2D( uNearTex, ( jvP + jvWob * 0.32 ) / 8192.0 ).rgb, jvNear );
             jvBase = pow( jvBase, vec3( 1.45 ) ) * 0.72;
             jvBase = mix( jvBase, vec3( dot( jvBase, vec3( 0.3, 0.6, 0.1 ) ) ), 0.14 );
             float jvLum = dot( jvBase, vec3( 0.3, 0.6, 0.1 ) );
@@ -288,17 +283,14 @@ export class Ground {
 
             // rock on steep ground, projected from the sides so it doesn't smear
             float jvSteep = smoothstep( 0.80, 0.66, jvN.y + ( jvB.a - 0.5 ) * 0.1 * jvFb );
-            if ( jvSteep > 0.0 ) {
-            bool jvSx = abs( jvN.x ) > abs( jvN.z );
-            vec2 jvS = jvSx ? vJvWorld.zy : vJvWorld.xy, jvS1 = jvSx ? jvWx.zy : jvWx.xy, jvS2 = jvSx ? jvWy.zy : jvWy.xy;
-            vec4 jvR1 = textureGrad( uDetail, jvS / 9.0, jvS1 / 9.0, jvS2 / 9.0 ), jvR2 = textureGrad( uDetail, jvS / 47.0, jvS1 / 47.0, jvS2 / 47.0 ), jvR3 = textureGrad( uDetail, jvS / 210.0, jvS1 / 210.0, jvS2 / 210.0 );
+            vec2 jvS = abs( jvN.x ) > abs( jvN.z ) ? vJvWorld.zy : vJvWorld.xy;
+            vec4 jvR1 = texture2D( uDetail, jvS / 9.0 ), jvR2 = texture2D( uDetail, jvS / 47.0 ), jvR3 = texture2D( uDetail, jvS / 210.0 );
             float jvBand = sin( ( vJvWorld.y + ( jvR3.r - 0.5 ) * 40.0 + ( jvR2.a - 0.5 ) * 9.0 ) * 0.17 ) * 0.5 + 0.5;
             vec3 jvRock = mix( mix( ${lin(0x4b4742)}, ${lin(0x7f7a72)}, jvR2.r * 0.5 + jvR3.a * 0.5 ), mix( ${lin(0x7d4530)}, ${lin(0xb27d55)}, jvBand ), jvGr.a );
             jvRock *= mix( 1.0, 0.5 + jvR1.a * 0.85, jvFa ) * mix( 1.0, 0.5 + jvR2.a * 0.85, jvFb ) * mix( 1.0, mix( 0.8, 1.15, jvBand ), jvGr.a ) * ( 0.5 + 0.5 * jvR3.a );
             jvCol = mix( jvCol, jvRock, jvSteep * 0.85 );
             jvBump = mix( jvBump, jvR1.a * 0.8 * jvFa + jvR2.a * 4.5 * jvFb, jvSteep );
             jvRough = mix( jvRough, 0.85, jvSteep );
-            }
 
             // forests too far away for separate trees: rough, dark treetops
             float jvForest = smoothstep( 0.15, 0.5, jvGr.b ) * smoothstep( uTreeFar * 0.7, uTreeFar, jvDist );
@@ -330,7 +322,7 @@ export class Ground {
     mat.customProgramCacheKey = () => 'jv-ground';
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
-    // (no receiveShadow: the plane's shadow is laid over the ground by PlaneShadow, in effects.js)
+    this.mesh.receiveShadow = true;
     scene.add(this.mesh);
     this.buildBounds();
     this.frustum = new THREE.Frustum();
@@ -398,10 +390,7 @@ export class Ground {
           return;
         }
       }
-      if (count < max) {
-        const o = count++ * 4;
-        (out[o] = x0 - bx), (out[o + 1] = z0 - bz), (out[o + 2] = size), (out[o + 3] = l);
-      }
+      if (count < max) out.set([x0 - bx, z0 - bz, size, l], count++ * 4);
     };
     visit(LEVELS - 1, 0, 0, false);
     this.nodes.clearUpdateRanges();

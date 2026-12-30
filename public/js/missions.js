@@ -370,9 +370,8 @@ export class LandingTest {
 // ---------- target practice ----------  (the plane is lent to you)
 // what: which targets count; from: the side you come from (heading); par: gold, silver, bronze in seconds
 export const STRIKES = [
-  { id: 'first', name: 'First Shots', plane: 'f16', range: 'raven', what: ['stack', 'truck'], time: 'day', from: 60, km: 7, h: 650, stars: 1, pay: 4000, par: [105, 150, 230], about: 'Old containers and trucks in the desert, missiles and bombs under your wings.' },
-  { id: 'row', name: 'Barge Row', plane: 'f16', range: 'sound', what: ['barge', 'hulk'], time: 'golden', from: 300, km: 8, h: 700, stars: 2, pay: 7000, par: [100, 145, 220], about: 'Empty barges and a rusty old ship, out on the evening sea.' },
-  { id: 'drones', name: 'Drone Hunt', plane: 'f22', range: 'south', what: ['drone'], time: 'morning', from: 20, km: 9, h: 600, stars: 3, pay: 9000, par: [60, 90, 150], about: 'Orange drones that never fly straight. Nobody is on board, so no mercy.' },
+  { id: 'first', name: 'First Shots', plane: 'f16', range: 'raven', what: ['stack', 'truck'], time: 'day', from: 60, km: 7, h: 650, stars: 1, pay: 4000, par: [150, 220, 330], about: 'Old containers and trucks in the desert, and four practice bombs on board.' },
+  { id: 'row', name: 'Barge Row', plane: 'f16', range: 'sound', what: ['barge', 'hulk'], time: 'golden', from: 300, km: 8, h: 700, stars: 2, pay: 7000, par: [130, 190, 290], about: 'Empty barges and a rusty old ship, out on the evening sea.' },
   { id: 'spirit', name: 'Night Spirit', plane: 'b2', range: 'raven', what: ['stack', 'truck', 'tower', 'dish'], time: 'night', from: 80, km: 9, h: 900, stars: 4, pay: 14000, par: [240, 330, 480], about: 'One flying wing, sixteen bombs, and a whole range to clear in the dark.' },
 ];
 export class Strike {
