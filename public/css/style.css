@@ -91,7 +91,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .stick i { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; background: rgba(238, 243, 246, 0.72); }
 .has-touch .mini { left: auto; right: var(--safe-r); bottom: auto; top: calc(var(--safe-t) + 42px); width: 112px; height: 112px; }
 .has-touch .hint { bottom: 12px; white-space: normal; text-align: center; width: 46vw; font-size: 16px; }
-.has-touch .gear { display: none; }
+.has-touch .gear, .has-touch .arms:not([hidden]) ~ .gear { display: none; }
 
 /* ---------- the big map ---------- */
 .mapview { position: fixed; inset: 0; background: #0f2f45; z-index: 5; }

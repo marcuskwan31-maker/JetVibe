@@ -2,7 +2,7 @@
 
 A 3D flying game in the browser. Fly real planes over the Halden Isles, a 65 km map with eight
 airports, fjords, a city, a volcano and a desert. Take contracts, race through gates, practise
-difficult landings, buy bigger planes, and fly with friends.
+difficult landings, hit targets on the ranges, buy bigger planes, and fly with friends.
 
 Made with [Three.js](https://threejs.org) and [PeerJS](https://peerjs.com). Everything the game needs
 is in `public`; only flying together uses other services (PeerJS's free server and public STUN
@@ -21,6 +21,7 @@ servers, so the players' browsers can find each other).
 | Boeing 747-400 | Heavy transport | $560,000 |
 | Concorde | Supersonic | $780,000 |
 | Antonov An-225 Mriya | Heavy transport | $950,000 |
+| Northrop B-2 Spirit | Stealth bomber | $1,150,000 |
 | SR-71 Blackbird | Supersonic | $1,400,000 |
 
 Every plane has its own handling and paint schemes. The airline names on them are made up.
@@ -30,6 +31,9 @@ Every plane has its own handling and paint schemes. The airline names on them ar
 - **Contracts**: fly passengers, freight, express parcels or a photo run from one airport to another.
   A gentle landing earns a bonus.
 - **Ring races** and **landing challenges**: eight of each, with bronze, silver and gold.
+- **Target practice**: the F-16, F-22 and B-2 carry practice missiles and bombs. Four challenges, plus
+  contracts, at three ranges far away from the towns (red and white targets on the map). Weapons only
+  work on the practice targets, never near towns and airports.
 - **Stunts**: low passes, rolls, loops, near misses, flying under the red bridge. The same trick over
   and over pays less each time.
 - **Discoveries**: find the landmarks, and land at every airport.
@@ -45,14 +49,20 @@ Progress is saved in your browser.
 | Rudder | `Q` / `E` | |
 | Throttle | `Shift` / `Ctrl`, or the buttons | slide the bar, or the buttons |
 | Brakes | close the throttle on the ground | same |
-| Next camera / cockpit | `C` / `V` | camera button |
-| Look around, zoom | drag, scroll | drag |
+| Next camera / cockpit | `C` / `B` | camera button |
+| Free the mouse, or lock it again | `V` | |
+| Guide me to the nearest runway | `F` | landing button |
+| Fire / switch weapon | `Space` / `T` | the round button / the weapon's name |
+| Look around, zoom | move the mouse, scroll | drag |
 | Map and waypoints | `Tab` | map button |
 | Landing gear by hand (normally automatic) | `L` | |
 | Hide the instruments | `H` | |
 | Graphics quality, sound | `G`, `M` | settings, sound button |
 | Record a video | `R` | |
 | Pause | `Esc` or `P` | pause button |
+
+The landing guide says what to do next (slow down, turn, hold the nose there) and **Landing help**
+steadies the plane on the way down. Both can be turned off in the settings.
 
 Turn on **Flight-sim controls** in the settings if you want `S` to be nose up.
 
@@ -74,13 +84,15 @@ work, because the game uses JavaScript modules.) Vercel serves the same folder o
 | `ui.js`, `hud.js`, `map.js` | menus, flight instruments, maps |
 | `fleet.js`, `flight.js` | the planes' numbers, and how they fly and roll |
 | `planes.js`, `liveries.js`, `cockpit.js` | the plane models, their paint, the four kinds of cockpit |
-| `missions.js`, `save.js` | contracts, races, landings, stunts; what the game remembers |
+| `missions.js`, `save.js` | contracts, races, landings, target challenges, stunts; what the game remembers |
+| `landing.js`, `weapons.js`, `tips.js` | the landing guide and help; missiles, bombs and targets; tips for the loading screens |
 | `net.js`, `traffic.js` | flying together; parked planes and other air traffic |
 | `worlddata.js` | where every island, airport, town, road and landmark is |
 | `ground.js`, `groundpaint.js`, `groundworker.js`, `nearby.js`, `worldnoise.js` | the land, its colours and its trees |
 | `scenery.js`, `bridge.js` | airports, the city, towns, ships, the red bridge |
 | `sea.js`, `clouds.js`, `atmosphere.js`, `skymodel.js` | water, clouds, air and sky |
-| `materials.js`, `effects.js`, `film.js` | shared materials, smoke and trails, the final look |
+| `materials.js`, `rockworker.js`, `effects.js`, `film.js` | shared materials, smoke and trails, the final look |
+| `speed.js` | less work for the same picture: glues still things together, skips what's too small to see, builds shaders early |
 | `audio.js`, `recorder.js` | all the sound (made in code), video recording |
 
 ## Rebuilding the world and the planes
@@ -100,3 +112,8 @@ work, because the game uses JavaScript modules.) Vercel serves the same folder o
 
 Graphics go from 1 to 6 (4 is the default, 2 on phones). If a computer can't hold 60 frames a second,
 the game lowers the sharpness a little by itself and raises it again when it can.
+
+What keeps it fast: the water's mirror is only drawn when there is water in the picture (and every
+other frame when nothing is near it), clouds and air are worked out for every 2 x 2 pixels, shadows and
+textures that can't be seen are skipped, buildings are drawn in a few big pieces, and a paused game
+hardly draws at all.
