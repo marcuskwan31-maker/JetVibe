@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Terrain, loadHeightmap, heightAt, surfaceAt, CHUNK } from './world.js';
 import { makeJetModel, Flight } from './jet.js';
 import { Sound } from './audio.js';
-import { makeEnvironment, makeSunMap } from './materials.js';
+import { makeEnvironment, makeSunMap, sunShadow } from './materials.js';
 import { Sea } from './sea.js';
 import { makeSky, Atmosphere, SUN_DIR, SUN_COLOR, SUN_INTENSITY, HORIZON_COLOR } from './atmosphere.js';
 import { CloudSystem } from './clouds.js';
@@ -533,9 +533,14 @@ function update(dt, newFrame) {
 function draw(seed) {
   const target = film.begin();
   [scene.fog.near, scene.fog.far] = mirrorFog;
-  sea.renderReflection(renderer, scene, camera, (rc) => clouds.setMirror(rc));
+  sunShadow.uFarCull.value = 1e9; // (the mirror's fog doesn't hide far things completely: draw them all)
+  sea.renderReflection(renderer, scene, camera, (rc) => {
+    clouds.setMirror(rc);
+    sky.useMirror(!!rc);
+  });
   scene.fog.near = 1e8;
   scene.fog.far = 2e8;
+  sunShadow.uFarCull.value = atmo.far; // (past this the air pass paints the sky over everything)
   atmo.render(scene, camera, target, seed);
 }
 

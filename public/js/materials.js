@@ -91,6 +91,10 @@ export function makeRockTexture(size = 512) {
 export const sunShadow = {
   uSunMap: { value: null },
   uMapSize: { value: 30720 },
+  // past this distance (along the ground) the air pass fades everything completely into the
+  // sky, so trees and houses there aren't drawn (main.js sets it; huge = draw everything, as
+  // in the water's mirror)
+  uFarCull: { value: 1e9 },
 };
 // heightAt: the terrain; n, cell: map size; sunDir: towards the sun. Soft shadow: rays toward
 // the sun that pass close over a ridge get a bit darker (a soft edge), blocked ones go dark.
@@ -144,11 +148,19 @@ export function sunLights() {
   );
 }
 
+// a whole tree or house past the end of the world (where the air hides it completely) isn't drawn
+const FAR_CULL_VERT = /* glsl */ `
+  #ifdef USE_INSTANCING
+    vec3 jvC = ( modelMatrix * vec4( instanceMatrix[ 3 ].xyz, 1.0 ) ).xyz;
+    if ( length( jvC.xz - cameraPosition.xz ) > uFarCull + 30.0 ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );
+  #endif
+`;
+
 // Trees, houses: keep the material, but let the mountains shadow them too.
 export function addSunShadow(material) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sunShadow);
-    shader.vertexShader = 'varying vec3 vJvWorld;\n' + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + WORLD_VERT);
+    shader.vertexShader = 'varying vec3 vJvWorld;\nuniform float uFarCull;\n' + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + WORLD_VERT + FAR_CULL_VERT);
     shader.fragmentShader = SUN_FRAG_PARS + shader.fragmentShader.replace('#include <lights_fragment_begin>', sunLights());
   };
   material.customProgramCacheKey = () => 'jv-sun';

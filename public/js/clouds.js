@@ -46,8 +46,7 @@ export const cloudUniforms = {
   uLightSteps: { value: 4 },
   uCloudSun: { value: new THREE.Vector3() }, // set by atmosphere.js
   uCloudAmb: { value: new THREE.Vector3() },
-  uMirror: { value: 0 },
-  uCloudCam: { value: new THREE.Vector3() },
+  uCloudCam: { value: new THREE.Vector3() }, // (the mirror camera, for the sky dome's clouds in the water)
 };
 
 // The host shader declares uSunDir and defines JV_SUNVIS(p) (1 = the mountains don't block the sun).
@@ -334,7 +333,6 @@ export class CloudSystem {
 
   // for the water's mirror: the sky dome draws (cheap) clouds as seen from the mirror camera
   setMirror(mirrorCam) {
-    this.uniforms.uMirror.value = mirrorCam ? 1 : 0;
     if (mirrorCam) this.uniforms.uCloudCam.value.set(wrap(mirrorCam.position.x), mirrorCam.position.y, wrap(mirrorCam.position.z));
   }
 }

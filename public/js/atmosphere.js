@@ -1,9 +1,13 @@
 // The sky and the air.
 //   - the sky: Rayleigh + Mie single scattering (skymodel.js), worked out once as a small
 //     picture, with the sun about 10 degrees above the horizon
-//   - the air: after the scene is drawn, every pixel marches through the air between the
-//     camera and what it sees, adding Rayleigh, Mie and height fog. At every step it checks
+//   - the air: after the scene is drawn, rays march through the air between the camera and
+//     what each pixel sees, adding Rayleigh, Mie and height fog. At every step they check
 //     whether the mountains block the sun there, so shadowed air stays dark: light shafts.
+//     (The air changes slowly across the screen, so it's marched at half the resolution,
+//     together with the clouds, and blended back in at full size, each pixel taking its
+//     neighbours that see about as far as it does. Thin things and edges that none of them
+//     match march their own ray.)
 //   - far away, everything fades into the colour of the sky
 import * as THREE from 'three';
 import * as S from './skymodel.js';
@@ -57,41 +61,104 @@ const SKY_GLSL = /* glsl */ `
   }
 `;
 
+// The march through the air between the camera and what a pixel sees (D meters along d).
+// Lc, Tcl: the light and see-through of the air in front of the clouds (tc meters away);
+// L, T: the same for all of it. The host shader declares uShadowH, uShadowOff, uMapSize,
+// uCamPos and uSunDir.
+const AIR_GLSL = /* glsl */ `
+  uniform vec3 uSunE;     // sunlight reaching the low air
+  uniform vec3 uAmb;      // average sky light
+  uniform int uSteps;
+  uniform float uFogD;
+  uniform float uFogH;
+  const vec3 BETA_R = ${v3(S.BETA_R)};
+  const float BETA_M = ${S.BETA_M.toExponential(6)};
+  const float BETA_M_EXT = ${S.BETA_M_EXT.toExponential(6)};
+  float jvHG( float mu, float g ) {
+    float k = 1.0 + g * g - 2.0 * g * mu;
+    return ( 1.0 - g * g ) / ( 12.5663706 * k * sqrt( k ) );
+  }
+  void jvAir( vec3 d, float D, float tc, float jit, out vec3 Lc, out vec3 Tcl, out vec3 L, out vec3 T ) {
+    float mu = dot( d, uSunDir );
+    float pR = 0.0596831 * ( 1.0 + mu * mu );
+    float pM = jvHG( mu, 0.6 );
+    T = vec3( 1.0 ); L = vec3( 0.0 );
+    Lc = vec3( 0.0 ); Tcl = vec3( 1.0 );
+    bool got = false;
+    float prev = 0.0;
+    for ( int i = 0; i < 64; i ++ ) {
+      if ( i >= uSteps ) break;
+      float s = ( float( i ) + jit ) / float( uSteps );
+      float t = D * s * s; // more steps close to the camera
+      if ( ! got && t >= tc ) { got = true; Lc = L; Tcl = T; }
+      float dt = t - prev;
+      prev = t;
+      vec3 p = uCamPos + d * t;
+      float y = max( p.y, 0.0 );
+      float rR = exp( - y / ${S.H_R.toFixed(1)} ), rM = exp( - y / ${S.H_M.toFixed(1)} );
+      float fog = uFogD * exp( - y / uFogH );
+      vec3 sR = BETA_R * rR;
+      float sM = BETA_M * rM + fog;
+      vec3 ext = sR + BETA_M_EXT * rM + fog;
+      // do the mountains block the sun here?
+      float sh = texture2D( uShadowH, ( p.xz + uShadowOff ) / uMapSize ).r;
+      float lit = smoothstep( - 25.0, 25.0, p.y - sh );
+      vec3 src = uSunE * lit * ( sR * pR + sM * pM ) + ( sR + sM ) * uAmb;
+      vec3 a = exp( - ext * dt );
+      L += T * src * ( 1.0 - a ) / ext;
+      T *= a;
+    }
+    if ( ! got ) { Lc = L; Tcl = T; }
+  }
+`;
+
 // ---------- the sky dome ----------
+// Two looks: the plain sky (for the scene; the air pass adds the real clouds), and the sky with
+// cheap clouds for the water's mirror. They're separate shaders because the cloud code makes a
+// shader slow to run even where it's skipped, so the plain one stays light.
+// (useMirror(true / false) switches the dome between them)
 export function makeSky() {
   const sunDisc = new THREE.Vector3(...SUN_T).multiplyScalar(S.SUN_E * 9); // bright, but not so bright it overflows
-  const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-    uniforms: Object.assign({ uSkyLut: { value: lut }, uSunDir: { value: SUN_DIR }, uSunDisc: { value: sunDisc } }, cloudUniforms),
-    vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: /* glsl */ `
-      ${SKY_GLSL}
-      uniform vec3 uSunDir;
-      uniform vec3 uSunDisc;
-      uniform float uMirror;
-      uniform vec3 uCloudCam;
-      varying vec3 vDir;
-      #define JV_SUNVIS( p ) 1.0
-      ${CLOUD_GLSL}
-      void main() {
-        vec3 d = normalize( vDir );
-        vec3 c = jvSky( d );
-        c += uSunDisc * smoothstep( 0.99994, 0.99997, dot( d, uSunDir ) ); // the sun itself
-        // in the water's mirror: the clouds, cheaply (the real ones are drawn by the air pass)
-        if ( uMirror > 0.5 && d.y > 0.0 ) {
-          vec3 Cc; float Tc, tc;
-          jvClouds( uCloudCam, d, 30000.0, jvHash( gl_FragCoord.xy ), 12, 2, false, Cc, Tc, tc );
-          Cc = mix( Cc, jvSky( d ) * ( 1.0 - Tc ), smoothstep( 9000.0, 24000.0, tc * length( d.xz ) ) );
-          c = c * Tc + Cc;
-        }
-        gl_FragColor = vec4( c, 1.0 ); // linear light (the film finish tone maps it)
-      }`,
-  });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(20000, 32, 16), mat);
-  sky.renderOrder = -1;
+  const uniforms = Object.assign({ uSkyLut: { value: lut }, uSunDir: { value: SUN_DIR }, uSunDisc: { value: sunDisc } }, cloudUniforms);
+  const make = (clouds) =>
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms,
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `
+        ${SKY_GLSL}
+        uniform vec3 uSunDir;
+        uniform vec3 uSunDisc;
+        uniform vec3 uCloudCam;
+        varying vec3 vDir;
+        #define JV_SUNVIS( p ) 1.0
+        ${clouds ? CLOUD_GLSL : ''}
+        void main() {
+          vec3 d = normalize( vDir );
+          vec3 c = jvSky( d );
+          c += uSunDisc * smoothstep( 0.99994, 0.99997, dot( d, uSunDir ) ); // the sun itself
+          ${
+            clouds
+              ? /* glsl */ `
+          // in the water's mirror: the clouds, cheaply (the real ones are drawn by the air pass)
+          if ( d.y > 0.0 ) {
+            vec3 Cc; float Tc, tc;
+            jvClouds( uCloudCam, d, 30000.0, jvHash( gl_FragCoord.xy ), 12, 2, false, Cc, Tc, tc );
+            Cc = mix( Cc, jvSky( d ) * ( 1.0 - Tc ), smoothstep( 9000.0, 24000.0, tc * length( d.xz ) ) );
+            c = c * Tc + Cc;
+          }`
+              : ''
+          }
+          gl_FragColor = vec4( c, 1.0 ); // linear light (the film finish tone maps it)
+        }`,
+    });
+  const plain = make(false), mirror = make(true);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(20000, 32, 16), plain);
+  sky.renderOrder = 1; // after the ground, sea and jet, so it's only worked out where it shows
   sky.frustumCulled = false;
+  sky.useMirror = (on) => (sky.material = on ? mirror : plain);
   return sky;
 }
 
@@ -148,6 +215,8 @@ export class Atmosphere {
       uFogH: { value: 320 }, // ...halving every ~220 m up
       tCloud: { value: null }, // the clouds, marched at half the resolution: light + how much shows through
       tCloudD: { value: null }, // ...how far away they are, and how far away the scene behind them is
+      tAirA: { value: null }, // the air (also at half the resolution): its light, with the clouds'...
+      tAirB: { value: null }, // ...and how much of the scene shows through
       uFullSize: { value: new THREE.Vector2(1, 1) },
       uCloudDiv: { value: 2 }, // (1 = full size, for small screens and low graphics)
       uSeed: { value: 0 }, // changes the jitter (recordings average several pictures, so the grain smooths out)
@@ -168,25 +237,16 @@ export class Atmosphere {
         uniform mat4 uCamRot;
         uniform vec3 uCamPos;   // x, z wrapped to the map size
         uniform vec3 uSunDir;
-        uniform vec3 uSunE;     // sunlight reaching the low air
-        uniform vec3 uAmb;      // average sky light
         uniform float uFar;
-        uniform int uSteps;
-        uniform float uFogD;
-        uniform float uFogH;
         uniform sampler2D tCloud;
         uniform sampler2D tCloudD;
+        uniform sampler2D tAirA;
+        uniform sampler2D tAirB;
         uniform float uCloudDiv;
         uniform float uSeed;
         varying vec2 vUv;
         ${SKY_GLSL}
-        const vec3 BETA_R = ${v3(S.BETA_R)};
-        const float BETA_M = ${S.BETA_M.toExponential(6)};
-        const float BETA_M_EXT = ${S.BETA_M_EXT.toExponential(6)};
-        float jvHG( float mu, float g ) {
-          float k = 1.0 + g * g - 2.0 * g * mu;
-          return ( 1.0 - g * g ) / ( 12.5663706 * k * sqrt( k ) );
-        }
+        ${AIR_GLSL}
         void main() {
           vec3 col = texture2D( tColor, vUv ).rgb;
           float z = texture2D( tDepth, vUv ).r;
@@ -199,68 +259,48 @@ export class Atmosphere {
           float jvFlat = max( length( d.xz ), 0.05 );
           if ( z < 1.0 ) col = mix( col, jvSky( d ), smoothstep( uFar * 0.55, uFar, dist * jvFlat ) );
 
-          // march through the air from the camera to what this pixel sees
-          float D = min( dist, uFar / jvFlat );
-          float mu = dot( d, uSunDir );
-          float pR = 0.0596831 * ( 1.0 + mu * mu );
-          float pM = jvHG( mu, 0.6 );
-          float jit = fract( ${IGN} + uSeed * 0.618034 );
-
-          // the clouds in front of what this pixel sees (marched at half the resolution by the cloud
-          // pass): blend the 4 nearest, but mostly the ones about as far away as what this pixel
-          // sees, so the edges of the jet and the mountains stay sharp
+          // the clouds and the air (marched at half the resolution by the cloud pass): blend the
+          // 4 nearest, but mostly the ones about as far away as what this pixel sees, so the
+          // edges of the jet and the mountains stay sharp
           ivec2 csz = textureSize( tCloud, 0 );
           vec2 hp = floor( gl_FragCoord.xy ) / uCloudDiv;
           ivec2 c0 = ivec2( floor( hp ) );
           vec2 cf = hp - vec2( c0 );
           float myD = log( clamp( dist, 1.0, 60000.0 ) );
           vec4 acc = vec4( 0.0 );
-          float wsum = 0.0, tcA = 0.0, tcW = 0.0;
+          vec3 airA = vec3( 0.0 ), airB = vec3( 0.0 );
+          float wsum = 0.0, tcA = 0.0, tcW = 0.0, best = 1e9;
           for ( int k = 0; k < 4; k ++ ) {
             ivec2 o = ivec2( k - 2 * ( k / 2 ), k / 2 );
             ivec2 q = min( c0 + o, csz - 1 );
             vec4 cl = texelFetch( tCloud, q, 0 );
             vec2 cd = texelFetch( tCloudD, q, 0 ).xy;
-            float w = mix( 1.0 - cf.x, cf.x, float( o.x ) ) * mix( 1.0 - cf.y, cf.y, float( o.y ) );
-            w *= exp( - abs( log( max( cd.y, 1.0 ) ) - myD ) * 25.0 ) + 1e-4;
+            float bw = mix( 1.0 - cf.x, cf.x, float( o.x ) ) * mix( 1.0 - cf.y, cf.y, float( o.y ) );
+            float diff = abs( log( max( cd.y, 1.0 ) ) - myD );
+            if ( bw > 0.0 ) best = min( best, diff );
+            float w = bw * ( exp( - diff * 25.0 ) + 1e-4 );
             acc += cl * w;
+            airA += texelFetch( tAirA, q, 0 ).rgb * w;
+            airB += texelFetch( tAirB, q, 0 ).rgb * w;
             wsum += w;
             float wt = w * ( 1.0 - cl.a ) + 1e-6;
             tcA += cd.x * wt;
             tcW += wt;
           }
-          acc /= max( wsum, 1e-8 );
+          wsum = max( wsum, 1e-8 );
+          // one of them sees about the same thing: its air is right for this pixel too
+          // (A: the light of the air and the clouds, B: how much of the scene shows through)
+          if ( best < 0.04 ) {
+            gl_FragColor = vec4( airA / wsum + airB / wsum * col, 1.0 );
+            return;
+          }
+          // a thin thing or an edge none of them sees: march the air for this pixel itself
+          acc /= wsum;
           vec3 Cc = acc.rgb;
           float Tc = acc.a;
           float tc = Tc > 0.999 ? 1e9 : tcA / tcW;
-
-          vec3 T = vec3( 1.0 ), L = vec3( 0.0 );
-          vec3 Lc = vec3( 0.0 ), Tcl = vec3( 1.0 ); // the air between the camera and the clouds
-          bool got = false;
-          float prev = 0.0;
-          for ( int i = 0; i < 64; i ++ ) {
-            if ( i >= uSteps ) break;
-            float s = ( float( i ) + jit ) / float( uSteps );
-            float t = D * s * s; // more steps close to the camera
-            if ( ! got && t >= tc ) { got = true; Lc = L; Tcl = T; }
-            float dt = t - prev;
-            prev = t;
-            vec3 p = uCamPos + d * t;
-            float y = max( p.y, 0.0 );
-            float rR = exp( - y / ${S.H_R.toFixed(1)} ), rM = exp( - y / ${S.H_M.toFixed(1)} );
-            float fog = uFogD * exp( - y / uFogH );
-            vec3 sR = BETA_R * rR;
-            float sM = BETA_M * rM + fog;
-            vec3 ext = sR + BETA_M_EXT * rM + fog;
-            // do the mountains block the sun here?
-            float sh = texture2D( uShadowH, ( p.xz + uShadowOff ) / uMapSize ).r;
-            float lit = smoothstep( - 25.0, 25.0, p.y - sh );
-            vec3 src = uSunE * lit * ( sR * pR + sM * pM ) + ( sR + sM ) * uAmb;
-            vec3 a = exp( - ext * dt );
-            L += T * src * ( 1.0 - a ) / ext;
-            T *= a;
-          }
-          if ( ! got ) { Lc = L; Tcl = T; }
+          vec3 Lc, Tcl, L, T;
+          jvAir( d, min( dist, uFar / jvFlat ), tc, fract( ${IGN} + uSeed * 0.618034 ), Lc, Tcl, L, T );
           // air in front of the clouds, the clouds, then the rest of the air and the scene behind
           // (still bright, linear light: the film finish in film.js tone maps it)
           gl_FragColor = vec4( Lc + Tcl * Cc + Tc * ( L - Lc + T * col ), 1.0 );
@@ -285,9 +325,13 @@ export class Atmosphere {
         uniform vec2 uFullSize;
         uniform float uCloudDiv;
         uniform float uSeed;
+        uniform float uFar;
         layout( location = 0 ) out vec4 oCloud;
         layout( location = 1 ) out vec4 oDist;
+        layout( location = 2 ) out vec4 oAirA;
+        layout( location = 3 ) out vec4 oAirB;
         ${SKY_GLSL}
+        ${AIR_GLSL}
         #define JV_SUNVIS( p ) smoothstep( - 25.0, 25.0, ( p ).y - texture2D( uShadowH, ( ( p ).xz + uShadowOff ) / uMapSize ).r )
         ${CLOUD_GLSL}
         void main() {
@@ -305,6 +349,13 @@ export class Atmosphere {
           Cc = mix( Cc, jvSky( d ) * ( 1.0 - Tc ), smoothstep( 9000.0, 24000.0, tc * max( length( d.xz ), 0.05 ) ) ); // far clouds fade into the sky
           oCloud = vec4( Cc, Tc );
           oDist = vec4( min( tc, 60000.0 ), min( dist, 60000.0 ), 0.0, 1.0 );
+          // then the air from the camera to what this pixel sees, around the clouds:
+          // the picture is airA + airB * scene (the air pass puts them together at full size)
+          vec3 Lc, Tcl, L, T;
+          float jvFlat = max( length( d.xz ), 0.05 );
+          jvAir( d, min( dist, uFar / jvFlat ), tc, fract( ${IGN} + uSeed * 0.618034 ), Lc, Tcl, L, T );
+          oAirA = vec4( Lc + Tcl * Cc + Tc * ( L - Lc ), 1.0 );
+          oAirB = vec4( Tc * T, 1.0 );
         }`,
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat);
@@ -320,9 +371,13 @@ export class Atmosphere {
       this.rt.dispose();
       this.crt.dispose();
     }
-    const halfOk = this.renderer.extensions.has('EXT_color_buffer_half_float') || this.renderer.extensions.has('EXT_color_buffer_float');
+    const floatOk = this.renderer.extensions.has('EXT_color_buffer_float');
+    const halfOk = floatOk || this.renderer.extensions.has('EXT_color_buffer_half_float');
+    // the scene's picture: bright (HDR) colours in 4 bytes per sample where the browser can
+    // (half the memory traffic of 8, which matters with edge smoothing's 4 samples per pixel)
     this.rt = new THREE.WebGLRenderTarget(w, h, {
       type: halfOk ? THREE.HalfFloatType : THREE.UnsignedByteType,
+      ...(floatOk ? { format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F' } : {}),
       samples: this.samples,
       depthTexture: new THREE.DepthTexture(w, h),
     });
@@ -330,7 +385,7 @@ export class Atmosphere {
     const div = w >= 1280 ? 2 : 1;
     if (this.uniforms) this.uniforms.uCloudDiv.value = div; // (not made yet the very first time)
     this.crt = new THREE.WebGLRenderTarget(Math.ceil(w / div), Math.ceil(h / div), {
-      count: 2,
+      count: 4, // the clouds' light, their distance, the air's light, how much shows through
       type: halfOk ? THREE.HalfFloatType : THREE.FloatType,
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
@@ -379,6 +434,8 @@ export class Atmosphere {
     r.setRenderTarget(null);
     u.tCloud.value = this.crt.textures[0];
     u.tCloudD.value = this.crt.textures[1];
+    u.tAirA.value = this.crt.textures[2];
+    u.tAirB.value = this.crt.textures[3];
     this.quad.material = this.mat;
     r.setRenderTarget(target);
     r.render(this.quadScene, this.quadCam);
