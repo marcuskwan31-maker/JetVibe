@@ -56,7 +56,7 @@ export class Hud {
     this.alt += (f.pos.y * 3.281 - this.alt) * (1 - Math.exp(-12 * dt));
     this.heading(W, H, f, s, k, small);
     if (s.view !== 'cockpit' || !s.glassCockpit) {
-      const x = small ? 64 : clamp(W * 0.2, 150, 330), h = small ? 118 : clamp(H * 0.3, 170, 260), y = H * (small ? 0.4 : 0.47);
+      const x = H < 520 && W > 640 ? clamp(W * 0.34, 226, 330) : small ? 64 : clamp(W * 0.2, 150, 330), h = small ? 118 : clamp(H * 0.3, 170, 260), y = H * (small ? 0.4 : 0.47);
       this.tape(x, y, h, this.spd, 'left', { unit: 'kts', small: 10, big: 50, px: small ? 0.8 : 1.15, spec: s.spec, flight: f, k });
       this.tape(W - x, y, h, this.alt, 'right', { unit: 'ft', small: 100, big: 500, px: small ? 0.08 : 0.115, agl: s.agl, vs: f.vel.y * 196.85, k });
     }
@@ -78,7 +78,7 @@ export class Hud {
   }
 
   heading(W, H, f, s, k, small) {
-    const g = this.g, w = Math.min(small ? W * 0.42 : 420, W * 0.5), x0 = W / 2, y = small ? 20 : 30, deg = ((f.heading * 180) / Math.PI + 360) % 360, px = w / 80;
+    const g = this.g, w = Math.min(small ? W * 0.42 : 420, W * 0.5), x0 = W / 2, y = W < 760 && H > 560 ? 74 : small ? 20 : 30, deg = ((f.heading * 180) / Math.PI + 360) % 360, px = w / 80;
     g.save();
     g.beginPath();
     g.rect(x0 - w / 2, y - 16, w, 44);

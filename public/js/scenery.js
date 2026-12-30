@@ -60,12 +60,12 @@ const FACADE = {
       // floors and pillars get a bit of shade between them
       float shade = jvKind == 3.0 ? 0.9 + 0.1 * step( 0.5, fract( u * 0.8 ) ) : 1.0 - 0.12 * step( 0.9, f.y );
       diffuseColor.rgb = mix( diffuseColor.rgb * shade, glass, jvGl );
-      jvLitW = jvGl * step( jvKind == 0.0 ? 0.6 : 0.52, jvH21( id * 1.7 + side + jvSeed * 77.0 ) ) * ( 0.5 + r );
+      jvLitW = jvGl * step( jvKind == 0.0 ? 0.72 : 0.68, jvH21( id * 1.7 + side + jvSeed * 77.0 ) ) * ( 0.5 + r );
       diffuseColor.rgb *= mix( 0.62, 1.0, smoothstep( 0.0, 14.0, y ) ); // darker down in the streets
     }`,
   rough: 'roughnessFactor = mix( roughnessFactor, 0.12, jvGl );',
   metal: 'metalnessFactor = mix( metalnessFactor, 0.25, jvGl );',
-  emissive: 'totalEmissiveRadiance += jvLitW * uNightGlow * mix( vec3( 1.0, 0.72, 0.4 ), vec3( 0.8, 0.9, 1.0 ), step( 0.7, jvSeed ) ) * 0.55;',
+  emissive: 'totalEmissiveRadiance += jvLitW * uNightGlow * mix( vec3( 1.0, 0.7, 0.32 ), vec3( 0.86, 0.93, 1.0 ), step( 0.7, jvSeed ) ) * 0.55;',
 };
 const facadeMat = addSunShadow(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 }), FACADE);
 const boxGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -502,9 +502,9 @@ export class Scenery {
             float aa = max( fwidth( p.x ), fwidth( p.y ) );
             w = mix( w, 0.16, smoothstep( 0.3, 0.8, aa ) );
             diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.05, 0.07, 0.09 ), w );
-            jvLitH = w * step( 0.4, fract( vHr * 7.0 + floor( p.x ) * 0.37 + floor( p.y ) * 0.61 ) );
+            jvLitH = w * step( 0.6, fract( vHr * 7.0 + floor( p.x ) * 0.37 + floor( p.y ) * 0.61 ) );
           }`,
-        emissive: 'totalEmissiveRadiance += jvLitH * uNightGlow * vec3( 1.0, 0.65, 0.32 ) * 0.7;',
+        emissive: 'totalEmissiveRadiance += jvLitH * uNightGlow * vec3( 1.0, 0.68, 0.28 ) * 0.75;',
       });
     }
     const n = list.length, g = new THREE.BufferGeometry(), G = this.houseGeo;
@@ -694,7 +694,7 @@ export class Scenery {
       vertexShader: /* glsl */ `
         attribute vec3 aCol; attribute vec2 aInfo;
         uniform float uScale, uTime, uNightGlow;
-        varying vec3 vC;
+        varying vec3 vC; varying float vBig;
         void main() {
           vec4 mv = modelViewMatrix * vec4( position, 1.0 );
           gl_Position = projectionMatrix * mv;
@@ -706,9 +706,10 @@ export class Scenery {
           float lit = mix( 0.5, 1.0, uNightGlow );
           vC = aCol * on * lit * min( 1.0, px / 1.1 ) * ( 1.0 - smoothstep( 9000.0, mix( 11000.0, 26000.0, uNightGlow ), d ) ) * mix( 1.4, 1.1, uNightGlow );
           gl_PointSize = clamp( px, 1.6, mix( 7.0, 16.0, uNightGlow ) ) * ( aInfo.x > 5.0 ? 2.0 : 1.0 ) * 1.6;
+          vBig = smoothstep( 5.0, 16.0, gl_PointSize );
           gl_Position.z -= 0.00002 * gl_Position.w;
         }`,
-      fragmentShader: 'varying vec3 vC; void main() { vec2 c = gl_PointCoord * 2.0 - 1.0; float r = dot( c, c ); if ( r > 1.0 ) discard; float a = ( 1.0 - r ); gl_FragColor = vec4( vC * ( a * a + smoothstep( 0.25, 0.0, r ) * 1.5 ), 1.0 ); }',
+      fragmentShader: 'varying vec3 vC; varying float vBig; void main() { vec2 c = gl_PointCoord * 2.0 - 1.0; float r = dot( c, c ); if ( r > 1.0 ) discard; float a = ( 1.0 - r ); gl_FragColor = vec4( vC * mix( a * a + smoothstep( 0.25, 0.0, r ) * 1.5, a * a * a * exp( - 11.0 * r ) * 2.6 + a * a * 0.05, vBig ), 1.0 ); }',
     });
     this.lampPoints = new THREE.Points(g, this.lampMat);
     this.lampPoints.frustumCulled = false;

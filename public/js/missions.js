@@ -370,8 +370,11 @@ export class Stunts {
     this.spin = this.loop = 0;
     this.was = false;
     this.lowT = 0;
+    this.stale = {};
   }
   add(name, value, g, once = true) {
+    // the same trick over and over pays less and less (until you do something else for a while)
+    if (once) (value *= 0.55 ** (this.stale[name] || 0)), (this.stale[name] = (this.stale[name] || 0) + 1);
     this.pot += value;
     this.quiet = 0;
     if (once) {
@@ -387,6 +390,7 @@ export class Stunts {
       if (this.pot) this.bank(g);
       return;
     }
+    for (const k in this.stale) this.stale[k] = Math.max(0, this.stale[k] - dt / 40);
     const agl = f.height, v = f.speed / g.spec.fast;
     // low and fast
     if (agl < 45 && f.speed > g.spec.approach * 1.35 && f.gear < 0.5 + (g.spec.fixedGear ? 1 : 0)) {

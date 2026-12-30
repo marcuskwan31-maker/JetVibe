@@ -205,7 +205,7 @@ export class Flight {
       const sink = Math.max(0, (W.ground(p.x, p.z) - under) / dt - vy), bankNow = Math.abs(this.bank), nose = Math.asin(clamp(f.y, -1, 1));
       if (W.water(p.x, p.z)) return this.events.push({ type: 'crash', why: 'water' });
       const ground = W.ground(p.x, p.z), steep = Math.abs(W.ground(p.x + f.x * 20, p.z + f.z * 20) - ground) / 20;
-      const why = steep > 0.3 ? 'ground' : this.gear < 0.9 ? 'gear' : sink > 9.5 ? 'hard' : bankNow > 0.32 || nose < -0.24 ? 'angle' : this.speed > s.approach * 1.75 ? 'fast' : steep > 0.16 ? 'ground' : null;
+      const why = steep > 0.3 || sink > 16 ? 'ground' : this.gear < 0.9 ? 'gear' : sink > 9.5 ? 'hard' : bankNow > 0.32 || nose < -0.24 ? 'angle' : this.speed > s.approach * 1.75 ? 'fast' : steep > 0.16 ? 'ground' : null;
       if (why) return this.events.push({ type: 'crash', why });
       this.onGround = true;
       this.hdg = this.heading;

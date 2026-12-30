@@ -110,13 +110,13 @@ function setQuality(q) {
   applyQuality();
   hint(`Graphics ${quality} of ${QUALITY.length}`);
 }
-let shift = 0, room = 1; // room: how much of the width is free for the plane
+let shift = 0, lift = 0, room = 1; // room: how much of the width is free for the plane
 // (menus: the plane stands beside the panel, not behind it)
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  if (shift) camera.setViewOffset(w, h, -shift, 0, w, h);
+  if (shift || lift) camera.setViewOffset(w, h, -shift, lift, w, h);
   else camera.clearViewOffset();
   camera.updateProjectionMatrix();
   if (bigMap && !$('mapview').hidden) drawBigMap();
@@ -183,11 +183,13 @@ const game = {
     showPlane(save.plane);
   },
   screen(name) {
-    const w = innerWidth;
-    const [a, b] = w < 760 || name === 'photo' ? [0, w] : name === 'home' ? [250, w] : name === 'hangar' ? [500, w - 366] : [500, w]; // (the free part, in pixels)
+    // the free part of the screen, in pixels
+    const w = innerWidth, h = innerHeight, box = (q) => ui.el.querySelector(q)?.getBoundingClientRect(), sheet = box('.sheet'), info = box('.info');
+    const [a, b] = w < 760 || name === 'photo' ? [0, w] : name === 'home' ? [Math.min(250, w * 0.2), w] : [sheet ? sheet.right : 0, info ? info.left : w];
     shift = (a + b - w) / 2;
-    room = (b - a) / w;
-    if (state !== 'menu') shift = 0;
+    room = clamp((b - a) / w, 0.12, 1);
+    lift = w < 760 && name === 'hangar' && sheet && info ? (h - info.bottom - sheet.top) / 2 : 0;
+    if (state !== 'menu') shift = lift = 0;
     resize();
     if (name === 'home' && state === 'menu') showPlane(save.plane);
   },
@@ -270,6 +272,7 @@ async function begin(setup) {
     clearTrails();
     called = 9;
     sinceStart = 0;
+    if (!flight.onGround) model.s.gear = flight.gear;
     place();
     snapCamera();
     await settle();

@@ -4,7 +4,7 @@
 //   public/world/height.bin   the terrain heights (2048 x 2048, 32 m apart), compressed
 //   public/world/cover.bin    how many trees grow where, and which kind of land it is, compressed
 //   <folder>/world_color.png  the ground's colours seen from above (4096 x 4096, 16 m apart):
-//                             fields, forests, beaches, rock, snow, towns. tools/README explains how
+//                             fields, forests, beaches, rock, snow, towns. the readme explains how
 //                             it becomes public/world/color.webp
 //   <folder>/world_preview.png  a small shaded map for checking
 //

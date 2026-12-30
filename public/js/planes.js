@@ -210,10 +210,8 @@ const dot = (() => {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gr.addColorStop(0, '#fff');
-  gr.addColorStop(0.12, 'rgba(255,255,255,0.75)');
-  gr.addColorStop(0.35, 'rgba(255,255,255,0.16)');
-  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  // a tiny bright core and a halo that fades fast (light adds up in linear, so a slow fade looks like a ball)
+  for (let t = 0; t <= 1; t += 0.05) gr.addColorStop(t, 'rgba(255,255,255,' + ((1 - t) ** 2 * (0.86 * Math.exp(-15 * t) + 0.14 * Math.exp(-4.5 * t))).toFixed(4) + ')');
   g.fillStyle = gr;
   g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);

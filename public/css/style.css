@@ -25,7 +25,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 
 /* ---------- flying ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; font-family: var(--head); }
-#hud button, #hud .mini, #hud .stick, #hud .has-touch .thr-meter { pointer-events: auto; }
+#hud button, #hud .mini, #hud .stick, #hud.has-touch .thr-meter { pointer-events: auto; }
 .top-left { position: absolute; left: var(--safe-l); top: var(--safe-t); display: flex; gap: 6px; }
 .icon { width: 40px; height: 40px; border-radius: 6px; background: rgba(9, 16, 23, 0.5); display: grid; place-items: center; }
 .icon:hover { background: rgba(9, 16, 23, 0.75); }
@@ -225,6 +225,11 @@ kbd { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 4px
   .map-bar p { display: none; } .map-bar h2 { flex: 1; }
   .task { width: 200px; padding: 8px 11px; } .task dl { font-size: 14.5px; }
   .cash { font-size: 20px; }
+  .mini { width: 132px; height: 132px; }
+  .task { top: calc(var(--safe-t) + 104px); }
+  .toasts { top: calc(var(--safe-t) + 104px); width: 88vw; }
+  .has-touch .mini { top: calc(var(--safe-t) + 104px); }
+  .hint, .has-touch .hint { bottom: 262px; width: 84vw; white-space: normal; text-align: center; }
 }
 @media (max-height: 560px) {
   .wordmark { font-size: 44px; }
@@ -234,9 +239,10 @@ kbd { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 4px
   .thr button { height: 42px; } .thr-meter { height: 72px; }
   .stick { width: 122px; height: 122px; }
   .toasts { top: 66px; } .toast b { font-size: 20px; } .toast span { font-size: 14px; }
-  .task { top: calc(var(--safe-t) + 46px); }
-  .info .facts { display: none; }
-  .info { padding: 12px 16px; } .info > p { display: none; } .paints { margin: 8px 0; }
+  .task { top: calc(var(--safe-t) + 46px); width: 188px; padding: 8px 11px; } .task dl { font-size: 14.5px; } .task h3 { font-size: 16px; margin-bottom: 4px; }
+  .cash { font-size: 21px; } .has-touch .mini { width: 100px; height: 100px; }
+  .info .facts, .info .stat { display: none; }
+  .info { width: 244px; padding: 12px 16px; } .info h2 { font-size: 24px; } .hang-screen .sheet { width: min(352px, 100%); } .info > p { display: none; } .paints { margin: 8px 0; }
   .dialog { padding: 16px 20px; } .dialog h2 { font-size: 30px; }
 }
 @media (prefers-reduced-motion: reduce) { .toast, .bill div, .big-medal, .cash.up { animation-duration: 0.01s; } .toast { animation: none; } }

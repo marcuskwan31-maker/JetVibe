@@ -151,21 +151,21 @@ export class Puffs {
     g.setAttribute('position', quad.attributes.position);
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); // x y z size
     this.b = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); // r g b alpha (negative alpha: glowing)
-    this.c = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1);
+    this.c = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2); // noise, height of the ground
     g.setAttribute('aA', this.a);
     g.setAttribute('aB', this.b);
     g.setAttribute('aC', this.c);
     this.uSun = { value: new THREE.Vector3(1, 1, 1) };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uSun: this.uSun },
-      vertexShader: 'attribute vec4 aA, aB; attribute float aC; varying vec2 vU; varying vec4 vB; varying float vC; void main(){ vU = position.xy; vB = aB; vC = aC; vec4 mv = viewMatrix * vec4( aA.xyz, 1.0 ); mv.xy += position.xy * aA.w; gl_Position = projectionMatrix * mv; }',
-      fragmentShader: `varying vec2 vU; varying vec4 vB; varying float vC; uniform vec3 uSun;
+      vertexShader: 'attribute vec4 aA, aB; attribute vec2 aC; varying vec2 vU; varying vec4 vB; varying float vC, vH; void main(){ vU = position.xy; vB = aB; vC = aC.x; vH = ( aA.y - aC.y + dot( vec2( viewMatrix[ 1 ][ 0 ], viewMatrix[ 1 ][ 1 ] ), position.xy ) * aA.w ) / clamp( aA.w * 0.7, 0.3, 9.0 ); vec4 mv = viewMatrix * vec4( aA.xyz, 1.0 ); mv.xy += position.xy * aA.w; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `varying vec2 vU; varying vec4 vB; varying float vC, vH; uniform vec3 uSun;
         float h( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5 ); }
         float n( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h( i ), h( i + vec2( 1, 0 ) ), f.x ), mix( h( i + vec2( 0, 1 ) ), h( i + vec2( 1, 1 ) ), f.x ), f.y ); }
         void main() {
           float r = length( vU ); if ( r > 1.0 ) discard;
           float q = n( vU * 2.4 + vC * 17.0 ) * 0.6 + n( vU * 5.0 - vC * 9.0 ) * 0.4;
-          float d = smoothstep( 1.0, 0.15, r + ( q - 0.5 ) * 0.85 );
+          float d = smoothstep( 1.0, 0.15, r + ( q - 0.5 ) * 0.85 ) * smoothstep( 0.0, 1.0, vH + ( q - 0.5 ) * 0.5 ); // (no hard edge where it meets the ground)
           if ( vB.a < 0.0 ) { gl_FragColor = vec4( vB.rgb * d * d * - vB.a * 9.0, d * - vB.a * 0.4 ); return; }
           float a = d * vB.a; vec3 c = vB.rgb * uSun * ( 0.62 + 0.4 * vU.y + 0.35 * q );
           gl_FragColor = vec4( c * a, a );
@@ -176,9 +176,9 @@ export class Puffs {
     this.list = [];
     scene.add(this.mesh);
   }
-  add(p, v, { size = 1, grow = 2, life = 1.5, color = [0.8, 0.8, 0.8], alpha = 0.6, glow = false, drag = 1.2, up = 0.6 } = {}) {
+  add(p, v, { size = 1, grow = 2, life = 1.5, color = [0.8, 0.8, 0.8], alpha = 0.6, glow = false, drag = 1.2, up = 0.6, floor = p.y - 1.5 } = {}) {
     if (this.list.length >= MAX) this.list.shift();
-    this.list.push({ p: p.clone(), v: v.clone(), size, grow, life, t: 0, color, alpha, glow, drag, up, k: Math.random() });
+    this.list.push({ p: p.clone(), v: v.clone(), size, grow, life, t: 0, color, alpha, glow, drag, up, floor, k: Math.random() });
   }
   update(dt, camera) {
     const l = this.list;
@@ -203,7 +203,7 @@ export class Puffs {
       const f = q.t / q.life, a = q.alpha * Math.min(1, q.t * 9 + 0.2) * (1 - f) * (1 - f * 0.4);
       this.a.setXYZW(i, q.p.x, q.p.y, q.p.z, q.size + q.grow * q.t);
       this.b.setXYZW(i, ...q.color, q.glow ? -a : a);
-      this.c.setX(i, q.k);
+      this.c.setXY(i, q.k, q.floor);
     });
     this.a.needsUpdate = this.b.needsUpdate = this.c.needsUpdate = true;
   }
@@ -216,12 +216,12 @@ export class Puffs {
     this.add(p, v1, { size: 0.8, grow: 3, life: 1.4, color: [0.42, 0.34, 0.22], alpha: 0.35 });
   }
   explode(p, water, scale = 1) {
-    const S = Math.sqrt(scale);
+    const S = Math.sqrt(scale), floor = water ? 1.6 : p.y - 2.5 * S;
     for (let i = 0; i < 46; i++) {
       v1.set(Math.random() - 0.5, Math.random() * (water ? 1.3 : 0.8), Math.random() - 0.5).normalize().multiplyScalar((12 + Math.random() * 34) * S);
-      if (water) this.add(p, v1, { size: 2 * S, grow: 5 * S, life: 1.3 + Math.random() * 1.2, color: [0.86, 0.92, 0.95], alpha: 0.6, up: -16, drag: 0.8 });
-      else if (i < 22) this.add(p, v1.multiplyScalar(0.7), { size: 3 * S, grow: 9 * S, life: 0.6 + Math.random() * 0.7, color: [1, 0.42 + Math.random() * 0.2, 0.12], alpha: 0.9, glow: true, drag: 2.4 });
-      else this.add(p, v1.multiplyScalar(0.55), { size: 4 * S, grow: 8 * S, life: 2.4 + Math.random() * 2.4, color: [0.09, 0.085, 0.08], alpha: 0.75, up: 5, drag: 1.6 });
+      if (water) this.add(p, v1, { size: 2 * S, grow: 5 * S, life: 1.3 + Math.random() * 1.2, color: [0.86, 0.92, 0.95], alpha: 0.6, up: -16, drag: 0.8, floor });
+      else if (i < 22) this.add(p, v1.multiplyScalar(0.7), { size: 3 * S, grow: 9 * S, life: 0.6 + Math.random() * 0.7, color: [1, 0.42 + Math.random() * 0.2, 0.12], alpha: 0.9, glow: true, drag: 2.4, floor });
+      else this.add(p, v1.multiplyScalar(0.55), { size: 4 * S, grow: 8 * S, life: 2.4 + Math.random() * 2.4, color: [0.09, 0.085, 0.08], alpha: 0.75, up: 5, drag: 1.6, floor });
     }
   }
 }
