@@ -9,7 +9,7 @@ const files = {};
 let size = 0;
 for (const name of readdirSync(root, { recursive: true })) {
   const path = String(name).replaceAll('\\', '/');
-  if (!/\.\w+$/.test(path) || path === 'sw.js' || path.endsWith('.txt')) continue;
+  if (!/\.\w+$/.test(path) || path === 'sw.js' || path.startsWith('.well-known/') || /\.(txt|apk)$/.test(path)) continue;
   let data = readFileSync(root + path);
   size += data.length;
   if (TEXT.test(path)) data = data.toString('utf8').replaceAll('\r\n', '\n'); // (git may change line ends)

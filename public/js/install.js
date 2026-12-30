@@ -1,45 +1,64 @@
-// JetVibe as an app: the install button, and the copy of the game that works without internet
-// (made by sw.js).
-let ask = null, done = false, saved = false, tell = () => {};
-export const isApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const windows = /Windows/.test(navigator.userAgent);
+// JetVibe as an app: the install button (Windows), the download button (Android), and the copy of
+// the game that works without internet (made by sw.js).
+const FLAG = 'jetvibe-installed', agent = navigator.userAgent;
+const windows = /Windows/.test(agent), android = /Android/.test(agent);
+const own = matchMedia('(display-mode: standalone)'); // its own window: this is the installed app
+let ask = null, tell = () => {};
 
-// on Windows the button is always there; elsewhere only when the browser can install
-export const canInstall = () => !isApp && (windows || !!ask || done);
-export const installName = windows ? 'Install for Windows' : 'Install the app';
-export function installNote() {
-  if (!done) return 'Play without internet';
-  return saved ? `Installed. ${windows ? "It's in your Start menu" : 'Ready to play offline'}` : 'Installed. Saving the game, keep this open';
-}
+const flag = {
+  get on() { try { return !!localStorage.getItem(FLAG); } catch (e) { return false; } },
+  set on(v) { try { v ? localStorage.setItem(FLAG, '1') : localStorage.removeItem(FLAG); } catch (e) { /* private window */ } },
+};
+// the Android app says so when it opens the page
+let inAndroidApp = document.referrer.startsWith('android-app://app.vercel.jetvibe');
+try {
+  if (inAndroidApp) sessionStorage.setItem(FLAG, '1');
+  else inAndroidApp = !!sessionStorage.getItem(FLAG);
+} catch (e) { /* private window */ }
+export const isApp = () => inAndroidApp || own.matches || navigator.standalone === true;
+
+// never inside the app, and not on the website either once it's installed on this computer
+export const canInstall = () => !isApp() && (android || (!flag.on && (windows || !!ask)));
+export const installName = windows ? 'Install for Windows' : android ? 'Download for Android' : 'Install the app';
+export const installHelp = android ? 'android' : 'onbeforeinstallprompt' in window ? 'menu' : 'none';
 export const onInstall = (fn) => (tell = fn);
 
+if (own.matches) flag.on = true;
+// (after installing, the browser moves the open page into the app's window)
+own.addEventListener('change', () => {
+  if (own.matches) flag.on = true;
+  tell();
+});
 addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   ask = e;
+  flag.on = false; // (the browser only offers it when it isn't installed, or not any more)
   tell();
 });
 addEventListener('appinstalled', () => {
   ask = null;
-  done = true;
+  flag.on = true;
   tell();
 });
-// shows the browser's own question. false: this browser has none (or the app is there already)
+// shows the browser's own question. false: show the help page
 export async function install() {
-  if (done) return true;
+  if (android) {
+    const a = document.createElement('a');
+    a.href = a.download = 'JetVibe.apk';
+    a.click();
+    return false;
+  }
   if (!ask) return false;
   const q = ask;
   ask = null; // (it can only be used once)
   return q.prompt().then(() => true, () => false);
 }
-// after the game has loaded: keep a copy of everything on this computer
+// after the game has loaded: keep a copy of everything on this computer or phone
 export async function keepOffline() {
   if (!('serviceWorker' in navigator)) return;
   try {
     await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
-    await navigator.serviceWorker.ready;
-    saved = true;
-    tell();
-    if (isApp) navigator.storage?.persist?.();
+    if (isApp()) navigator.storage?.persist?.();
   } catch (e) {
     console.info('No offline copy:', e.message);
   }

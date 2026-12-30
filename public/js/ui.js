@@ -8,7 +8,7 @@ import { contracts, KINDS, RACES, LANDINGS, STRIKES, airport, canUse, buildRace,
 import { BigMap } from './map.js';
 import { RANGES, ARMS } from './weapons.js';
 import { COLORS } from './net.js';
-import { canInstall, installName, installNote, install, onInstall } from './install.js';
+import { canInstall, installName, installHelp, install, onInstall } from './install.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -30,7 +30,7 @@ export class UI {
     onMoney(() => this.cash(true));
     onInstall(() => {
       const b = this.el.querySelector('.home [data-do=install]');
-      if (b) (b.hidden = !canInstall()), (b.lastElementChild.textContent = installNote());
+      if (b) b.hidden = !canInstall();
     });
     this.cash();
   }
@@ -76,7 +76,7 @@ export class UI {
         <button data-go="hangar">Hangar <span>${save.owned.length} of ${FLEET.length} planes</span></button>
         <button data-go="room">Fly together ${net.active ? `<span>Room ${esc(net.code)}, ${net.players.length} pilots</span>` : ''}</button>
         <button data-go="settings">Settings</button>
-        <button data-do="install" ${canInstall() ? '' : 'hidden'}>${installName} <span>${installNote()}</span></button>
+        <button data-do="install" ${canInstall() ? '' : 'hidden'}>${installName} <span>Play without internet</span></button>
       </nav>
       <div class="plate"><div><h2>${esc(p.name)}</h2><p>${CLASSES[p.cls].name}, parked at ${esc(airport(save.home).name)}</p></div>
       <div class="keys"><kbd>W</kbd> <kbd>S</kbd> nose &nbsp; <kbd>A</kbd> <kbd>D</kbd> roll &nbsp; <kbd>Q</kbd> <kbd>E</kbd> rudder<br><kbd>Shift</kbd> <kbd>Ctrl</kbd> throttle &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>F</kbd> land &nbsp; <kbd>V</kbd> free the mouse &nbsp; <kbd>Tab</kbd> map</div></div>
@@ -182,7 +182,8 @@ export class UI {
 
   // ---------- installing, when the browser doesn't ask by itself ----------
   app() {
-    return this.sheet('Install JetVibe', 'onbeforeinstallprompt' in window
+    if (installHelp === 'android') return this.sheet('JetVibe for Android', `<p class="lead">JetVibe.apk is downloading. Open it when it's done. The first time, Android asks if your browser may install apps: allow it, then press Install.</p><p class="lead">Start the app once with internet and wait for this menu. After that it also works without internet; only flying together needs it.</p>`);
+    return this.sheet('Install JetVibe', installHelp === 'menu'
       ? `<p class="lead">Click the small install icon at the right end of the address bar, or look for Install or Apps in the browser's menu (the three dots).</p><p class="lead">Is it installed already? Then open JetVibe from the Start menu.</p>`
       : `<p class="lead">This browser can't install JetVibe. Open this page in Microsoft Edge or Google Chrome and press the button there.</p>`);
   }

@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.jetvibe",
+      "sha256_cert_fingerprints": ["59:1A:17:42:19:4D:2F:10:85:D9:3D:0E:B7:06:88:8D:B8:F0:D6:1E:F2:C2:05:00:37:09:7F:54:EF:97:24:FC"]
+    }
+  }
+]

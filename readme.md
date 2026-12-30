@@ -75,7 +75,17 @@ straight to each other, and nothing is stored. Some networks block this kind of 
 
 **Install for Windows** on the home screen (in Edge or Chrome) puts JetVibe in the Start menu, with its
 own window. It then also works without internet; only flying together needs it. With internet it always
-uses the newest version. `public/sw.js` keeps the copy of the game. After changing anything in `public`,
+uses the newest version.
+
+**Download for Android** shows up instead on Android phones and tablets. It downloads `public/JetVibe.apk`,
+a small app that opens the website full screen (it needs Chrome on the phone). It has to be started once
+with internet; from then on it works without, and it gets every update of the website by itself. The APK
+only has to be built again to change its name, icon or web address: it's made with Bubblewrap in
+`%LOCALAPPDATA%\JetVibeAndroid` (settings, signing key and password are kept there, never in this repo;
+keep them safe, because updates must be signed with the same key). `public/.well-known/assetlinks.json`
+tells Android that the app and the website belong together.
+
+`public/sw.js` keeps the copy of the game. After changing anything in `public`,
 run `node tools/offline.mjs` so that its list of files is right.
 
 ## Running it on your computer
