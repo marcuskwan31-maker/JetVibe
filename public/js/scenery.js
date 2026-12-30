@@ -535,7 +535,8 @@ export class Scenery {
       let best = [l.x, l.z, -1];
       for (let a = 0; a < 40; a++) {
         const x = l.x + Math.cos(a * 2.4) * a * 22, z = l.z + Math.sin(a * 2.4) * a * 22, h = heightAt(x, z);
-        if (h > best[2] && h < 120) best = [x, z, h];
+        const byRunway = W.AIRPORTS.some((q) => { const [dx, dz] = W.hdgDir(q.hdg), u = (x - q.x) * dx + (z - q.z) * dz, v = (x - q.x) * -dz + (z - q.z) * dx; return Math.abs(u) < q.len / 2 + 1500 && Math.abs(v) < 330; });
+        if (h > best[2] && h < 120 && !byRunway) best = [x, z, h];
       }
       const [x, z, y] = best, h = 34;
       l.x = x;
@@ -590,6 +591,42 @@ export class Scenery {
     this.solids.add(x, z, 0, 8, 8, y + h + 3);
     this.solids.add(rot.position.x, rot.position.z, -0.6, 100, 3, y + h + 50, y + h - 50);
   }
+  // the foam a big ship leaves behind: a bright churned strip, and two waves spreading out from the bow
+  wake() {
+    if (!this.wakeMesh) {
+      const W2 = 256, H2 = 1024, c = document.createElement('canvas'), g = c.getContext('2d'), r = rng(77);
+      c.width = W2;
+      c.height = H2;
+      const dab = (x, y, s, a) => {
+        const q = g.createRadialGradient(x, y, 0, x, y, s);
+        q.addColorStop(0, `rgba(255,255,255,${a})`);
+        q.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = q;
+        g.fillRect(x - s, y - s, s * 2, s * 2);
+      };
+      // (the picture is 200 m wide and 900 m long; the ship covers the first 210 m)
+      const X = W2 / 200, Y = H2 / 900;
+      for (let i = 0; i < 2300; i++) {
+        const m = 200 + Math.pow(r(), 1.7) * 680, old = (m - 200) / 680; // the strip behind the propeller
+        dab(W2 / 2 + (r() + r() - 1) * (11 + old * 20) * X, m * Y, 1.5 + r() * 4, 0.34 * Math.pow(1 - old, 1.3));
+      }
+      for (let i = 0; i < 2600; i++) {
+        const m = 8 + Math.pow(r(), 1.4) * 800, old = m / 808, out = 6 + Math.min(m, 40) * 0.28 + m * 0.095, k = r() < 0.5 ? -1 : 1;
+        dab(W2 / 2 + k * (out + (r() - 0.6) * (4 + old * 26)) * X, m * Y, 1.3 + r() * 3.2, 0.34 * Math.pow(1 - old, 2));
+      }
+      const map = new THREE.CanvasTexture(c);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 8;
+      const mat = addSunShadow(new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), {
+        key: '-wake', uniforms: { uEye2: eye, uEyeNear: eyeNear }, vertPars: 'uniform vec3 uEye2;\nuniform float uEyeNear;\n', begin: LIFT,
+      });
+      // the bow is at z = -105, and the foam lies just over the waves
+      const geo = new THREE.PlaneGeometry(200, 900, 4, 24).rotateX(-Math.PI / 2).translate(0, 0.9, 345);
+      this.wakeMesh = new THREE.Mesh(geo, mat);
+      this.wakeMesh.renderOrder = 1;
+    }
+    return this.wakeMesh.clone();
+  }
   ships() {
     const hull = (L, B, H2) => {
       const sh = new THREE.Shape();
@@ -622,6 +659,7 @@ export class Scenery {
       boxes.computeBoundingSphere();
       g.add(boxes);
       g.userData.size = [30, 210, 40];
+      g.add(this.wake());
       return g;
     };
     const sailHull = hull(12, 3.6, 1.8);
@@ -640,9 +678,9 @@ export class Scenery {
       this.group.add(g);
       this.movers.push({ g, line, speed, at: off * line.length, ship: true });
     };
-    route(cargo, [[21, 2.4], [24, -3], [18, -11], [11, -19], [2, -18.5], [-8, -19], [-14, -14], [-20, -8], [-26, -2], [-25, 8], [-12, 16.5], [1, 18.5], [11, 15], [19, 8], [21, 2.4]], 9, 0.02);
-    route(cargo, [[21, 2.4], [24, -3], [18, -11], [11, -19], [2, -18.5], [-8, -19], [-14, -14], [-20, -8], [-26, -2], [-25, 8], [-12, 16.5], [1, 18.5], [11, 15], [19, 8], [21, 2.4]], 8, 0.55);
-    route(cargo, [[1.6, -17], [1.9, -14.4], [0.75, -12.2], [0.9, -10.2], [-0.7, -8.5], [-0.6, -7], [-0.9, -8.7], [0.7, -10.4], [0.5, -12.4], [1.7, -14.6], [1.6, -17]], 6, 0.28);
+    route(cargo, [[21, 2.4], [24, -3], [18, -11], [11, -19], [2, -18.5], [-8, -19], [-14, -14], [-20, -8], [-26, -2], [-25, 8], [-12, 16.5], [1, 18.5], [11, 15], [19, 8], [21, 2.4]], 24, 0.02);
+    route(cargo, [[21, 2.4], [24, -3], [18, -11], [11, -19], [2, -18.5], [-8, -19], [-14, -14], [-20, -8], [-26, -2], [-25, 8], [-12, 16.5], [1, 18.5], [11, 15], [19, 8], [21, 2.4]], 21, 0.55);
+    route(cargo, [[1.6, -17], [1.9, -14.4], [0.75, -12.2], [0.9, -10.2], [-0.7, -8.5], [-0.6, -7], [-0.9, -8.7], [0.7, -10.4], [0.5, -12.4], [1.7, -14.6], [1.6, -17]], 14, 0.28);
     for (let k = 0; k < 14; k++) {
       const [cx, cz] = k < 6 ? [16.2, 2.1] : k < 11 ? [21, 20.4] : [-0.2, 16.2], a = k * 1.9, R = 0.35 + (k % 4) * 0.22;
       route(sail, Array.from({ length: 9 }, (_, i) => [cx + Math.cos(a + (i / 8) * Math.PI * 2) * R * 1.3, cz + Math.sin(a + (i / 8) * Math.PI * 2) * R * 0.5]), 3, k / 14);

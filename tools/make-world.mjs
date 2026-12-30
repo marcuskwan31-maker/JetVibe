@@ -1,5 +1,7 @@
 // Builds the Halden Isles (JetVibe's world) from public/js/worlddata.js:
 //   node tools/make-world.mjs [folder for pictures]
+//   node tools/make-world.mjs <folder with the last world_color.png> --add=SPT,NHV
+//     only puts these new airports (and new roads) into the world there is; the rest stays as it was
 // Writes
 //   public/world/height.bin   the terrain heights (2048 x 2048, 32 m apart), compressed
 //   public/world/cover.bin    how many trees grow where, and which kind of land it is, compressed
@@ -24,6 +26,7 @@ import { makePainter, alongLine, roadMap } from '../public/js/groundpaint.js';
 const N = W.MAP_N, CELL = W.MAP_CELL, HALF = W.MAP_HALF, SEED = 7731;
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'world');
 const PICS = process.argv[2] || '.';
+const ADD = (process.argv.find((a) => a.startsWith('--add=')) || '').slice(6).split(',').filter(Boolean);
 const FAST = process.argv.includes('--fast'); // fewer droplets, no colour picture: for trying things out
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s]`, ...a);
@@ -237,6 +240,10 @@ if (!isMainThread) {
   process.exit(0);
 }
 
+if (ADD.length) {
+  addAirports(ADD);
+  process.exit(0);
+}
 log('1/6 islands');
 await onAllCores('islandRow', N);
 
@@ -278,8 +285,8 @@ for (const f of W.FJORDS) {
   });
 }
 
-function levelAirports(rough) {
-  for (const a of W.AIRPORTS) {
+function levelAirports(rough, list = W.AIRPORTS) {
+  for (const a of list) {
     const [dx, dz] = W.hdgDir(a.hdg), rx = -dz, rz = dx;
     const back = a.size === 3 ? 900 : a.size === 2 ? 520 : 300; // room for the buildings
     const L = a.len / 2 + 260;
@@ -291,7 +298,6 @@ function levelAirports(rough) {
       a.elev = Math.max(7, Math.round((sum / n) * 0.9));
     }
     const R = L + 2600;
-    const coastal = a.id === 'SBY' || a.id === 'COR' || a.id === 'EMB';
     for (let j = Math.floor((a.z - R + HALF) / CELL); j <= (a.z + R + HALF) / CELL; j++) for (let i = Math.floor((a.x - R + HALF) / CELL); i <= (a.x + R + HALF) / CELL; i++) {
       if (i < 0 || j < 0 || i >= N || j >= N) continue;
       const x = wx(i) - a.x, z = wx(j) - a.z, u = x * dx + z * dz, v = x * rx + z * rz;
@@ -300,7 +306,7 @@ function levelAirports(rough) {
       // level ground, then blend into the land around (never too steep), and keep the approaches low
       if (d < 1) (H[k] = a.elev), (PAVED[k] = rough ? 0 : 1);
       else {
-        const edge = H[k] < 0 || coastal ? 170 : 620;
+        const edge = H[k] < 0 || a.tight ? 170 : 620;
         if (d < edge) H[k] = mix(a.elev, H[k], ss(0, edge, d));
         const out = Math.abs(u) - L;
         if (out > 0) {
@@ -395,19 +401,21 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
   if (PAVED[k] || ROAD[k] < 34) t = 0;
   const td = townDist(x, z);
   if (td < 1.15) t *= td < 0.9 ? 0.1 : 0.4;
-  for (const a of W.AIRPORTS) {
-    // nothing tall under the approaches
-    const [dx, dz] = W.hdgDir(a.hdg), u = (x - a.x) * dx + (z - a.z) * dz, v = (x - a.x) * -dz + (z - a.z) * dx;
-    if (Math.abs(v) < 230 && Math.abs(u) < a.len / 2 + 900) t = 0;
-  }
+  if (W.AIRPORTS.some((a) => wayIn(a, x, z))) t = 0;
   TREES[k] = Math.round(clamp(t) * 255);
 }
 
 // ---------- save ----------
+// nothing tall under the approaches
+function wayIn(a, x, z) {
+  const [dx, dz] = W.hdgDir(a.hdg), u = (x - a.x) * dx + (z - a.z) * dz, v = (x - a.x) * -dz + (z - a.z) * dx;
+  return Math.abs(v) < 230 && Math.abs(u) < a.len / 2 + 900;
+}
 fs.mkdirSync(OUT, { recursive: true });
-let lo = Infinity, hi = -Infinity;
-for (const v of H) (lo = Math.min(lo, v)), (hi = Math.max(hi, v));
-{
+let lowest = Infinity, highest = -Infinity;
+for (const v of H) (lowest = Math.min(lowest, v)), (highest = Math.max(highest, v));
+save(lowest, highest);
+function save(lo, hi) {
   // heights as 16-bit numbers; each one stored as the difference from the guess "left + up - up-left",
   // low bytes and high bytes apart: compresses to about a third
   const q = new Uint16Array(N * N), body = Buffer.alloc(N * N * 2);
@@ -440,7 +448,8 @@ if (!FAST) {
   await onAllCores('colorRow', COLORS);
   fs.writeFileSync(path.join(PICS, 'world_color.png'), png(COLORS, COLORS, Buffer.from(shared.RGB)));
 }
-{
+preview();
+function preview() {
   const M = 1024, step = W.MAP_SIZE / M, rgb = Buffer.alloc(M * M * 3);
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
     const x = (i + 0.5) * step - HALF, z = (j + 0.5) * step - HALF, h = bil(H, x, z), o = (j * M + i) * 3;
@@ -464,3 +473,52 @@ if (!FAST) {
   fs.writeFileSync(path.join(PICS, 'world_preview.png'), png(M, M, rgb));
 }
 log('done');
+
+// ---------- new airports in the world there is ----------
+function addAirports(ids) {
+  const list = W.AIRPORTS.filter((a) => ids.includes(a.id)), old = JSON.parse(fs.readFileSync(path.join(OUT, 'places.json'), 'utf8'));
+  // read the maps back (the other way round from save())
+  const f = fs.readFileSync(path.join(OUT, 'height.bin')), lo = f.readFloatLE(8), hi = f.readFloatLE(12), body = zlib.inflateSync(f.subarray(16)), q = new Uint16Array(N * N);
+  for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
+    const zz = body[i] | (body[N * N + i] << 8), e = zz & 1 ? -((zz + 1) >> 1) : zz >> 1;
+    q[i] = (x ? q[i - 1] : 0) + (y ? q[i - N] : 0) - (x && y ? q[i - N - 1] : 0) + e;
+    H[i] = lo + (q[i] * (hi - lo)) / 65535;
+  }
+  const cover = zlib.inflateSync(fs.readFileSync(path.join(OUT, 'cover.bin')));
+  for (let i = 0; i < N * N; i++) (TREES[i] = cover[i]), (BIO[i] = cover[N * N + i] & 7), (PAVED[i] = cover[N * N + i] >> 3), (FARM[i] = cover[N * N * 2 + i] / 255);
+  for (const a of W.AIRPORTS) if (!list.includes(a)) a.elev = old.airports[a.id];
+  for (const t of W.TOWNS) t.elev = old.towns[t.name];
+  const was = H.slice(), paved = PAVED.slice();
+  levelAirports(false, list);
+  roadMap(ROAD);
+  // what has to be painted again: everything that changed, and the roads
+  const dirty = new Uint8Array(N * N);
+  let hurt = 0;
+  for (let j = 2; j < N - 2; j++) for (let i = 2; i < N - 2; i++) {
+    const k = j * N + i, moved = Math.abs(H[k] - was[k]) > (hi - lo) / 65535, x = wx(i), z = wx(j);
+    if (moved && paved[k]) hurt++;
+    const cut = TREES[k] && (PAVED[k] || ROAD[k] < 34 || list.some((a) => wayIn(a, x, z)));
+    if (cut) TREES[k] = 0;
+    if (moved || cut || PAVED[k] !== paved[k] || ROAD[k] < 40) for (let b = -2; b <= 2; b++) for (let c = -2; c <= 2; c++) dirty[k + b * N + c] = 1;
+  }
+  if (hurt) log(`careful: ${hurt} points of the older airports moved`);
+  save(lo, hi);
+  // the colours: only the dirty parts of the last picture (written by png() above, so no row filters)
+  const pic = path.join(PICS, 'world_color.png'), file = fs.readFileSync(pic), parts = [];
+  for (let o = 8; o < file.length; o += file.readUInt32BE(o) + 12) if (file.toString('ascii', o + 4, o + 8) === 'IDAT') parts.push(file.subarray(o + 8, o + 8 + file.readUInt32BE(o)));
+  const raw = zlib.inflateSync(Buffer.concat(parts)), step = W.MAP_SIZE / COLORS;
+  if (raw.length !== (COLORS * 3 + 1) * COLORS) throw new Error('Not the picture this tool made');
+  let dots = 0;
+  for (let j = 0; j < COLORS; j++) {
+    if (raw[j * (COLORS * 3 + 1)]) throw new Error('Not the picture this tool made');
+    raw.copy(RGB, j * COLORS * 3, j * (COLORS * 3 + 1) + 1, (j + 1) * (COLORS * 3 + 1));
+    for (let i = 0; i < COLORS; i++) if (dirty[(j >> 1) * N + (i >> 1)]) {
+      const c = groundColor((i + 0.5) * step - HALF, (j + 0.5) * step - HALF, false);
+      for (let b = 0; b < 3; b++) RGB[(j * COLORS + i) * 3 + b] = clamp(c[b], 0, 255);
+      dots++;
+    }
+  }
+  fs.writeFileSync(pic, png(COLORS, COLORS, Buffer.from(shared.RGB)));
+  preview();
+  log(`added ${list.map((a) => a.name).join(', ')}; painted ${((dots / COLORS / COLORS) * 100).toFixed(1)}% again`);
+}

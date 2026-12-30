@@ -30,15 +30,24 @@ export const ISLANDS = [
 // ---------- airports ----------
 // rwy: runways as [x offset, z offset (along / across the first runway), heading, length, width]
 // side: which side of the main runway the buildings are on (1 = right of the heading, -1 = left)
+// elev: its height (m), if it shouldn't follow the land; tight: keep the cliffs or the beach close to it
 export const AIRPORTS = [
   { id: 'HLD', name: 'Halden International', x: km(6.2), z: km(5.2), hdg: 70, len: 4000, wid: 60, side: -1, size: 3, second: { across: 620, along: 300, len: 2800, wid: 45 } },
-  { id: 'SBY', name: 'Seabright City', x: km(14.15), z: km(-2.4), hdg: 5, len: 1700, wid: 45, side: 1, size: 2 },
+  { id: 'SBY', name: 'Seabright City', x: km(14.15), z: km(-2.4), hdg: 5, len: 1700, wid: 45, side: 1, size: 2, tight: true },
   { id: 'KVL', name: 'Kestrel Valley', x: km(-6.4), z: km(-4.3), hdg: 100, len: 1300, wid: 30, side: 1, size: 1, elev: 420 },
   { id: 'WMR', name: 'Westmoor Field', x: km(-13.2), z: km(4.6), hdg: 40, len: 1200, wid: 30, side: -1, size: 1 },
   { id: 'RVN', name: 'Fort Raven Air Base', x: km(-22.6), z: km(21.2), hdg: 75, len: 3200, wid: 55, side: -1, size: 2, military: true },
   { id: 'FRO', name: 'Frostholm', x: km(-22.2), z: km(-20.6), hdg: 120, len: 2200, wid: 45, side: 1, size: 2 },
-  { id: 'EMB', name: 'Ember Strip', x: km(20.6), z: km(-12.75), hdg: 95, len: 1100, wid: 28, side: 1, size: 1 },
-  { id: 'COR', name: 'Coral Keys', x: km(18.5), z: km(20.6), hdg: 62, len: 1900, wid: 40, side: 1, size: 2 },
+  { id: 'EMB', name: 'Ember Strip', x: km(20.6), z: km(-12.75), hdg: 95, len: 1100, wid: 28, side: 1, size: 1, tight: true },
+  { id: 'COR', name: 'Coral Keys', x: km(18.5), z: km(20.6), hdg: 62, len: 1900, wid: 40, side: 1, size: 2, tight: true },
+  { id: 'SPT', name: 'Southport International', x: km(-4.75), z: km(13), hdg: 70, len: 3600, wid: 60, side: -1, size: 3, elev: 34 },
+  { id: 'NHV', name: 'Northaven', x: km(6.5), z: km(-8.5), hdg: 30, len: 2200, wid: 45, side: 1, size: 2, elev: 115 },
+  { id: 'EGL', name: 'Eagle Ridge', x: km(-13), z: km(-4.5), hdg: 160, len: 900, wid: 26, side: 1, size: 1, elev: 547 },
+  { id: 'TAB', name: 'Tabletop Mesa', x: km(-15.75), z: km(17.5), hdg: 80, len: 1700, wid: 40, side: 1, size: 2, elev: 342, tight: true },
+  { id: 'GLB', name: 'Glacier Bay', x: km(-16.25), z: km(-19.75), hdg: 80, len: 1500, wid: 35, side: 1, size: 1, elev: 27 },
+  { id: 'GAN', name: 'Gannet Rock', x: km(4), z: km(-21.3), hdg: 110, len: 900, wid: 26, side: -1, size: 1, elev: 93, tight: true },
+  { id: 'SKU', name: 'Skua Island', x: km(-24.55), z: km(1.5), hdg: 130, len: 1000, wid: 28, side: -1, size: 1, elev: 7, tight: true },
+  { id: 'TRN', name: 'Tern Island', x: km(20.6), z: km(2.35), hdg: 120, len: 1100, wid: 28, side: -1, size: 1, elev: 8, tight: true },
 ];
 
 // ---------- towns ----------  r: radius (m); kind: what gets built
@@ -66,6 +75,8 @@ export const ROADS = [
   { w: 12, pts: [[-19.3, 20.3], [-20.4, 21.9], [-22.0, 22.6], [-24.4, 21.8]] },
   { w: 12, pts: [[-19.3, 20.3], [-17.6, 19.2], [-16.0, 18.4]] },
   { w: 10, pts: [[-20.2, -19.0], [-21.4, -19.5], [-23.4, -19.2]] },
+  { w: 12, pts: [[-4.4, 6.4], [-5.3, 8.2], [-5.5, 10.0], [-5.2, 11.6]] }, // to Southport International
+  { w: 10, pts: [[8.1, -8.2], [7.6, -8.0], [7.08, -8.16]] }, // Northaven - its airport
 ];
 
 // ---------- water inside the land: [x, z, half width] along a line, all at sea level ----------

@@ -20,6 +20,7 @@ const TIPS = [
   'Hit several targets quickly after each other and each one pays more.',
   'Target practice lends you a B-2 Spirit, so you can try the flying wing for free.',
   'Click an airport on the map and the game guides you there.',
+  'There are 16 airports. Eagle Ridge and Gannet Rock have the shortest runways.',
   ...(touch ? [] : ['Space drops a practice bomb at the target ranges.', 'Press V to free the mouse, and V again to lock it.', 'Press C to change the camera. There is a cockpit, a wing seat and a fly-by view.', 'Press R to record a video of your flight.', 'Press H to hide the instruments for a nice screenshot.', 'Too close or too far away? Scroll to move the camera.']),
 ];
 let left = [];
