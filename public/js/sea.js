@@ -7,6 +7,7 @@
 //   - a wake with spray when the jet flies low over the water
 import * as THREE from 'three';
 import { sunShadow, sunLights, SHADOW_UV } from './materials.js';
+import { pictureSize } from './picture.js';
 
 const G = 9.81;
 const N_WAVES = 64;
@@ -328,7 +329,7 @@ export class Sea {
     camera.updateMatrixWorld();
     const cam = camera.position;
     if (cam.y < 0.3) return;
-    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const size = pictureSize(renderer);
     const w = Math.max(16, Math.round(size.x * this.reflScale)), h = Math.max(16, Math.round(size.y * this.reflScale));
     if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h);
 
@@ -456,7 +457,7 @@ class Spray {
     al.needsUpdate = true;
     as.needsUpdate = true;
     // point size in pixels per meter at 1 m away
-    const h = renderer.getDrawingBufferSize(new THREE.Vector2()).y;
+    const h = pictureSize(renderer).y;
     this.mat.uniforms.uScale.value = h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
   }
 }

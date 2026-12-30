@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import * as S from './skymodel.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { sunShadow, SHADOW_UV } from './materials.js';
+import { pictureSize } from './picture.js';
 
 const v3 = (a) => `vec3(${a.map((x) => x.toFixed(9)).join(', ')})`;
 
@@ -206,6 +207,7 @@ export class Atmosphere {
     this.far = 60000; // where everything has faded into the sky
     this.steps = 24;
     this.samples = 0;
+    this.halfFrom = 1280; // from this width on, the clouds and the air are worked out at half the size
     this.makeTarget(4, 4);
     this.uniforms = {
       tColor: { value: null },
@@ -387,7 +389,8 @@ export class Atmosphere {
       depthTexture: new THREE.DepthTexture(w, h),
     });
     this.rtSamples = this.samples;
-    const div = w >= 1280 ? 2 : 1;
+    const div = w >= this.halfFrom ? 2 : 1;
+    this.crtFrom = this.halfFrom;
     if (this.uniforms) this.uniforms.uCloudDiv.value = div; // (not made yet the very first time)
     this.crt = new THREE.WebGLRenderTarget(Math.ceil(w / div), Math.ceil(h / div), {
       count: 4, // the clouds' light, their distance, the air's light, how much shows through
@@ -398,7 +401,8 @@ export class Atmosphere {
     });
   }
 
-  setQuality(steps, samples, far) {
+  setQuality(steps, samples, far, halfFrom = 1280) {
+    this.halfFrom = halfFrom;
     this.steps = steps;
     this.samples = samples;
     this.far = far;
@@ -407,8 +411,8 @@ export class Atmosphere {
   // draw the scene, then the air over it, into 'target' (the film finish's picture)
   render(scene, camera, target = null, seed = 0) {
     const r = this.renderer;
-    const size = r.getDrawingBufferSize(new THREE.Vector2());
-    if (this.rt.width !== size.x || this.rt.height !== size.y || this.rtSamples !== this.samples) this.makeTarget(size.x, size.y);
+    const size = pictureSize(r);
+    if (this.rt.width !== size.x || this.rt.height !== size.y || this.rtSamples !== this.samples || this.crtFrom !== this.halfFrom) this.makeTarget(size.x, size.y);
     r.setRenderTarget(this.rt);
     r.render(scene, camera);
     r.setRenderTarget(null);

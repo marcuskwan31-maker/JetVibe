@@ -28,6 +28,7 @@ import { UI } from './ui.js';
 import { Landing } from './landing.js';
 import { nextTip, rotateTips } from './tips.js';
 import { keepOffline } from './install.js';
+import { picture } from './picture.js';
 import { Weapons, RANGES, ARMS } from './weapons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -62,23 +63,29 @@ let ground, nearby, scenery, bridge, parked, traffic, others, cockpit;
 // [screen sharpness, how far trees reach (m), trees, plane shades itself, water reflection sharpness,
 //  steps through the air, edge smoothing samples, steps through the clouds, steps towards the sun,
 //  motion blur samples, bloom sizes]
+// (1 to 3 fill the whole screen sharply too: see picture.js. Their sharpness is the world's picture before that)
 const QUALITY = [
-  [0.45, 1300, 0.35, false, 0.25, 10, 0, 10, 2, 0, 4],
-  [0.6, 1800, 0.55, false, 0.33, 14, 0, 14, 2, 6, 5],
-  [0.75, 2300, 0.75, false, 0.4, 18, 0, 20, 3, 8, 6],
+  [0.56, 1300, 0.35, false, 0.25, 10, 4, 10, 2, 0, 4],
+  [0.68, 1800, 0.55, false, 0.33, 12, 4, 14, 2, 0, 5],
+  [0.8, 2300, 0.75, false, 0.4, 16, 4, 20, 2, 6, 6],
   [0.88, 2700, 0.9, true, 0.45, 18, 4, 24, 2, 9, 6],
   [1, 3000, 1, true, 0.6, 32, 4, 44, 4, 12, 6],
   [1, 3800, 1.15, true, 0.75, 40, 4, 60, 5, 16, 6],
 ];
-const FAR = 65000;
+const FAR = 65000, ENLARGED = 3, LEAST = 0.5; // (up to graphics 3, and never less sharp than this)
 let quality = save.settings.quality || (isTouch ? 2 : 4);
+function applySharpness() {
+  const sharp = QUALITY[quality - 1][0], px = Math.min(window.devicePixelRatio || 1, 2), big = quality <= ENLARGED;
+  picture.scale = big ? Math.max(LEAST, sharp * smooth.k) : 1;
+  renderer.setPixelRatio(big ? px : px * sharp * smooth.k);
+}
 function applyQuality() {
-  const [sharp, trees, amount, shadows, refl, steps, samples, cSteps, cLight, blur, bloom] = QUALITY[quality - 1];
+  const [, trees, amount, shadows, refl, steps, samples, cSteps, cLight, blur, bloom] = QUALITY[quality - 1];
   clouds.setQuality(cSteps, cLight);
   film.setQuality(blur, bloom);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * sharp * smooth.k);
+  applySharpness();
   sea.setQuality(refl);
-  atmo.setQuality(steps, samples, FAR);
+  atmo.setQuality(steps, samples, FAR, quality <= ENLARGED ? 800 : 1280);
   if (nearby) (nearby.treeFar = trees), (nearby.treeAmount = amount);
   if (renderer.shadowMap.enabled !== shadows) {
     renderer.shadowMap.enabled = sun.castShadow = shadows;
@@ -1194,7 +1201,7 @@ function warmFilm() {
     s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
     return [s, cam, target];
   };
-  return warm(full(atmo.cloudMat, atmo.crt), ...[sky.material, atmo.mat, f.camVelMat, f.blurMat, f.downMat, f.upMat].map((m) => full(m)), full(f.finishMat, null));
+  return warm(full(atmo.cloudMat, atmo.crt), ...[sky.material, atmo.mat, f.camVelMat, f.blurMat, f.downMat, f.upMat].map((m) => full(m)), full(f.finishMat, f.small), ...(f.small ? [full(f.enlargeMat, null)] : []));
 }
 function warmWorld() {
   const jobs = warm([scene, camera, atmo.rt], [film.velScene, camera, film.vel]);
@@ -1204,6 +1211,8 @@ function warmWorld() {
   return Promise.all([jobs, mirror]);
 }
 async function load() {
+  applySharpness();
+  resize();
   const film1 = warmFilm(), rock = makeRockTexture();
   const tex = (u) => new THREE.TextureLoader().loadAsync(u);
   let done = 0;

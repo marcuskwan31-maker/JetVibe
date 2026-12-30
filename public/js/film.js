@@ -8,6 +8,7 @@
 //      doesn't clip; very bright colours keep their hue
 //   5. warm highlights and blue shadows, a light vignette and fine film grain
 import * as THREE from 'three';
+import { picture, pictureSize, ENLARGE_GLSL } from './picture.js';
 
 export const EXPOSURE = 1.35; // (times the time of day's own exposure, see atmosphere.js)
 export const exposure = { value: 1 };
@@ -16,6 +17,7 @@ const BLOOM_THRESHOLD = 8; // (after exposure: the sky is about 0.3-2, the haze 
 const BLOOM_KNEE = 3;
 const BLOOM_AMOUNT = 0.09;
 const SHUTTER = 0.5; // half a frame, like a film camera's 180 degree shutter
+const GRAIN = 0.025;
 const MAX_BLUR = 0.035; // longest blur, as a part of the screen height
 
 // the filmic tone curve (Lottes 2016): 'contrast' shapes the shadows, 'shoulder' how slowly the
@@ -203,7 +205,7 @@ export class Film {
     this.finishMat = quadMat(
       {
         tColor: { value: null }, tBloom: { value: null }, uBloom: { value: BLOOM_AMOUNT },
-        uSize: { value: new THREE.Vector2() }, uSeed: { value: 0 }, uExp: exposure,
+        uSize: { value: new THREE.Vector2() }, uSeed: { value: 0 }, uExp: exposure, uGrain: { value: GRAIN },
       },
       /* glsl */ `
         uniform sampler2D tColor;
@@ -212,6 +214,7 @@ export class Film {
         uniform float uBloom;
         uniform vec2 uSize;
         uniform float uSeed;
+        uniform float uGrain;
         varying vec2 vUv;
         ${HASH}
         // filmic curve: a toe in the shadows and a long shoulder, so bright things (the sky, the
@@ -260,10 +263,25 @@ export class Film {
           // fine grain, a new pattern every frame, mostly in the mid tones
           float g = jvGrainHash( gl_FragCoord.xy + uSeed * vec2( 71.3, 39.7 ) ) + jvGrainHash( gl_FragCoord.yx * 1.37 + uSeed * vec2( 13.1, 97.2 ) ) - 1.0;
           float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
-          c += g * 0.025 * ( 0.35 + l * ( 1.0 - l ) * 2.6 );
+          c += g * uGrain * ( 0.35 + l * ( 1.0 - l ) * 2.6 );
           gl_FragColor = vec4( clamp( c, 0.0, 1.0 ), 1.0 );
         }`,
     );
+
+    // graphics 1 to 3: make the finished picture as big as the screen (see picture.js). The
+    // grain goes on here, so it stays as fine as on the other settings
+    this.enlargeMat = quadMat({ tSmall: { value: null }, uSeed: { value: 0 } }, /* glsl */ `
+      ${ENLARGE_GLSL}
+      uniform float uSeed;
+      varying vec2 vUv;
+      ${HASH}
+      void main() {
+        vec3 c = jvEnlarge( vUv );
+        float g = jvGrainHash( gl_FragCoord.xy + uSeed * vec2( 71.3, 39.7 ) ) + jvGrainHash( gl_FragCoord.yx * 1.37 + uSeed * vec2( 13.1, 97.2 ) ) - 1.0;
+        float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+        c += g * ${GRAIN} * ( 0.35 + l * ( 1.0 - l ) * 2.6 );
+        gl_FragColor = vec4( clamp( c, 0.0, 1.0 ), 1.0 );
+      }`);
   }
 
   // the plane: its own motion goes into the velocity buffer (it moves along with the camera).
@@ -302,7 +320,7 @@ export class Film {
   makeTargets(w, h) {
     this.w = w;
     this.h = h;
-    for (const t of [this.hdr, this.blurred, this.accum, this.vel, ...(this.bloom || [])]) t && t.dispose();
+    for (const t of [this.hdr, this.blurred, this.accum, this.vel, this.small, ...(this.bloom || [])]) t && t.dispose();
     const r = this.renderer;
     const type = r.extensions.has('EXT_color_buffer_half_float') || r.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
     const opts = { type, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
@@ -310,6 +328,8 @@ export class Film {
     this.blurred = new THREE.WebGLRenderTarget(w, h, opts);
     this.accum = new THREE.WebGLRenderTarget(w, h, opts);
     this.vel = new THREE.WebGLRenderTarget(w, h, { type, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
+    // (the finished picture before it's made bigger)
+    this.small = picture.scale < 1 ? new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }) : null;
     this.bloom = [];
     let bw = w, bh = h;
     for (let i = 0; i < BLOOM_LEVELS; i++) {
@@ -321,8 +341,8 @@ export class Film {
 
   // the picture the scene and the air get drawn into (call before drawing each frame)
   begin() {
-    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
-    if (size.x !== this.w || size.y !== this.h) this.makeTargets(size.x, size.y);
+    const size = pictureSize(this.renderer);
+    if (size.x !== this.w || size.y !== this.h || !this.small !== !(picture.scale < 1)) this.makeTargets(size.x, size.y);
     return this.hdr;
   }
 
@@ -400,7 +420,13 @@ export class Film {
     u.uBloom.value = levels > 0 ? BLOOM_AMOUNT : 0;
     u.uSize.value.set(this.w, this.h);
     u.uSeed.value = seed;
-    this.pass(this.finishMat, null, false);
+    u.uGrain.value = this.small ? 0 : GRAIN;
+    this.pass(this.finishMat, this.small, false);
+    if (this.small) {
+      this.enlargeMat.uniforms.tSmall.value = this.small.texture;
+      this.enlargeMat.uniforms.uSeed.value = seed;
+      this.pass(this.enlargeMat, null, false);
+    }
     r.setRenderTarget(null);
   }
 

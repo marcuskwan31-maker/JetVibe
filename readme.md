@@ -1,6 +1,6 @@
 # JetVibe
 
-A 3D flying game in the browser. Fly real planes over the Halden Isles, a 65 km map with eight
+A 3D flying game in the browser. Fly real planes over the Halden Isles, a 65 km map with 16
 airports, fjords, a city, a volcano and a desert. Take contracts, race through gates, practise
 difficult landings, hit targets on the ranges, buy bigger planes, and fly with friends.
 
@@ -108,7 +108,7 @@ work, because the game uses JavaScript modules.) Vercel serves the same folder o
 | `ground.js`, `groundpaint.js`, `groundworker.js`, `nearby.js`, `worldnoise.js` | the land, its colours and its trees |
 | `scenery.js`, `bridge.js` | airports, the city, towns, ships, the red bridge |
 | `sea.js`, `clouds.js`, `atmosphere.js`, `skymodel.js` | water, clouds, air and sky |
-| `materials.js`, `rockworker.js`, `effects.js`, `film.js` | shared materials, smoke and trails, the final look |
+| `materials.js`, `rockworker.js`, `effects.js`, `film.js`, `picture.js` | shared materials, smoke and trails, the final look, the picture's size |
 | `audio.js`, `recorder.js` | all the sound (made in code), video recording |
 | `install.js` | the install button, and starting the offline copy |
 
@@ -118,8 +118,10 @@ work, because the game uses JavaScript modules.) Vercel serves the same folder o
 
 - `node tools/make-world.mjs <folder>` builds the terrain from `worlddata.js` and paints the map
   picture into `<folder>`. Run it after moving anything in `worlddata.js`. Then
-  `blender -b -P tools/blender/to_webp.py -- <folder>/world_color.png public/world/color.webp`
+  `blender -b -P tools/blender/to_webp.py -- <folder>/world_color.png public/world/color.webp 4096 86`
   turns that picture into the small file the game loads.
+- `node tools/make-world.mjs <folder> --add=ID,ID` only puts new airports from `worlddata.js` into the
+  world there is, and leaves everything else as it was. It needs the last `world_color.png` in `<folder>`.
 - `node tools/make-cloud-noise.js` makes the noise the clouds are shaped from.
 - `blender -b -P tools/blender/planes.py -- <plane> public/planes` models one plane (`c172`, `f16`,
   `an225` and so on) and exports it. `planekit.py` has the building tools it uses.
@@ -129,3 +131,7 @@ work, because the game uses JavaScript modules.) Vercel serves the same folder o
 
 Graphics go from 1 to 6 (4 is the default, 2 on phones). If a computer can't hold 60 frames a second,
 the game lowers the sharpness a little by itself and raises it again when it can.
+
+On 1 to 3 the world is drawn smaller, with smooth edges, and then made as big as the screen by a step
+that follows the edges (`picture.js`, the method of AMD's FidelityFX Super Resolution 1, MIT licence),
+so low graphics have fewer trees and simpler clouds but no blocky pixels.
