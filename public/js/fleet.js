@@ -30,7 +30,7 @@ export const CLASSES = {
   airliner: { name: 'Airliner', short: 'Airliner' },
   heavy: { name: 'Heavy transport', short: 'Heavy' },
   supersonic: { name: 'Supersonic', short: 'Supersonic' },
-  bomber: { name: 'Stealth bomber', short: 'Bomber' },
+  bomber: { name: 'Bomber', short: 'Bomber' },
   fire: { name: 'Water bomber', short: 'Firefighter' },
   cargo: { name: 'Tactical transport', short: 'Transport' },
   attack: { name: 'Attack jet', short: 'Attack' },
@@ -205,6 +205,12 @@ export const FLEET = [
     slow: 165, fast: 1090, stall: 142, rotate: 172, approach: 175, turn: [0.55, 1.25, 0.2], ease: 3.4, push: 34, thrust: 6.8, runway: 1850, aoa: 1.8, pax: 100, cargo: 12, pay: 9.5,
   },
   {
+    id: 'b52', name: 'Boeing B-52 Stratofortress', nick: 'Stratofortress', maker: 'Boeing', year: 1955, cls: 'bomber', price: 840000, cockpit: 'airliner', engine: 'fan', engines: 8,
+    about: 'Eight engines and wings that never seem to end. It first flew in 1952 and is still at work today, older than everybody who flies it.',
+    facts: { 'Length': '48.5 m', 'Wingspan': '56.4 m', 'Real top speed': '560 kts', 'Crew': '5' },
+    slow: 128, fast: 530, stall: 110, rotate: 140, approach: 146, turn: [0.42, 0.74, 0.16], ease: 2.4, push: 13, thrust: 4.8, runway: 1850, pax: 0, cargo: 32, pay: 6.4, high: 1.4, arms: { bomb: 24, heavy: 4 },
+  },
+  {
     id: 'an225', name: 'Antonov An-225', nick: 'Mriya', maker: 'Antonov', year: 1988, cls: 'heavy', price: 950000, cockpit: 'airliner', engine: 'fan', engines: 6,
     about: 'Mriya means "dream". Six engines, 32 wheels and the heaviest plane that ever flew. Only one was ever finished.',
     facts: { 'Length': '84.0 m', 'Wingspan': '88.4 m', 'Real cruise': '430 kts', 'Cargo': '250 t' },
@@ -347,6 +353,12 @@ export const PAINTS = {
   sr71: [
     { id: 'black', name: 'Blackbird', price: 0, main: '#1a1c20', wing: '#1a1c20', belly: '#1a1c20', engine: '#1a1c20', a: '#1a1c20', b: '#a02c25', title: '17976', look: 'sr' },
     { id: 'titanium', name: 'Bare Titanium', price: 60000, main: '#9b9a97', wing: '#9b9a97', belly: '#8d8c89', engine: '#85817b', a: '#1a1c20', b: '#a02c25', title: '972', look: 'sr', metal: 1 },
+  ],
+  b52: [
+    { id: 'grey', name: 'Storm Grey', price: 0, main: '#4b5157', wing: '#4b5157', belly: '#454b51', engine: '#4b5157', a: '#1d2124', b: '#c9962f', title: 'RV', look: 'strato' },
+    { id: 'jungle', name: 'Old Green', price: 32000, main: '#4f5a3a', wing: '#4f5a3a', belly: '#e4e6e2', engine: '#4f5a3a', camo: '#8a744f', scale: 0.045, hard: 1, a: '#e4e6e2', b: '#1d2124', title: 'RV', look: 'strato', white: 1 },
+    { id: 'silver', name: 'Silver Fifties', price: 48000, main: '#b9bdc0', wing: '#b9bdc0', belly: '#e9ebea', engine: '#b9bdc0', a: '#1d2124', b: '#b3261e', title: '52', look: 'strato', white: 1, metal: 1 },
+    { id: 'mother', name: 'Mothership', price: 60000, main: '#eceeee', wing: '#dfe2e3', belly: '#d5d9db', engine: '#eceeee', a: '#d8561c', b: '#17456e', title: '008', look: 'strato', fin: 1 },
   ],
   b2: [
     { id: 'spirit', name: 'Spirit Grey', price: 0, main: '#3b4046', wing: '#3b4046', belly: '#3b4046', engine: '#3b4046', a: '#22262b', b: '#5d646c', title: 'HV', look: 'none' },

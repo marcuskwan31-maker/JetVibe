@@ -40,6 +40,7 @@ servers, so the players' browsers can find each other).
 | Boeing 747-400 | Heavy transport | $560,000 |
 | Airbus A380 | Heavy transport | $690,000 |
 | Concorde | Supersonic | $780,000 |
+| Boeing B-52 Stratofortress | Bomber | $840,000 |
 | Antonov An-225 Mriya | Heavy transport | $950,000 |
 | Northrop B-2 Spirit | Stealth bomber | $1,150,000 |
 | SR-71 Blackbird | Supersonic | $1,400,000 |
@@ -72,7 +73,7 @@ The space shuttle Buran is only lent to you, for a landing without engines.
   up to them, "Island mail" contracts stop at one on the way, and three special flights are made for it.
 - **Weather balloons**: 40 are lost around the islands. Fly through one to bring it back; the small map
   shows the ones nearby.
-- **Target practice**: the fighters, the A-10 and the B-2 carry practice bombs. Challenges and contracts
+- **Target practice**: the fighters, the A-10, the B-2 and the B-52 carry practice bombs. Challenges and contracts
   are at three ranges far away from the towns (red and white targets on the map). They only
   work on the practice targets, never near towns and airports.
 - **Firefighting**: touch the sea gently in the CL-415 to fill its tank, then fly low over the flames and

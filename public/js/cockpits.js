@@ -194,6 +194,29 @@ function an225(G) {
   return { group: b.done(), column: both(c1, c2), levers: lev, tick: (t) => turn.forEach((o) => (o.rotation.z = t * 31)) };
 }
 
+function b52(G) {
+  // eight of everything: four rows of eight dials in the middle and a fistful of throttles. The two
+  // screens in front of the wheels show what the eyes under the nose see
+  const b = new Build(), h = hull(b, { cx: 0.56, W: -0.7, T: -0.19, up: 0.38, post: 0.085, middle: 0.075, posts: [[-0.32, 0.085], [0.14, 0.09]], wall: 'green', panel: 'coal', frame: 'dark', arch: 0.05, eyebrows: true }), { cx, T } = h, z = (y) => face(T, y) + 0.008, r = [LEAN, 0, 0];
+  modePanel(b, h, 0.62, 'black');
+  for (const x of [0, cx * 2]) {
+    const k = x ? 1 : -1;
+    b.box('black', 0.205, 0.165, 0.03, [x, -0.335, face(T, -0.335)], r, null, 0.008);
+    screens(b, G.screens, [[[x, -0.335, z(-0.335) + 0.012], 0.17, 0.135, 0, r]]);
+    dials(b, G.dials, [[x - 0.155, -0.295, z(-0.295), 0.044, 0, 0, LEAN], [x + 0.155, -0.295, z(-0.295), 0.044, 2, 0, LEAN], [x - 0.155, -0.392, z(-0.392), 0.04, 0, 1, LEAN], [x + 0.155, -0.392, z(-0.392), 0.04, 2, 1, LEAN], [x, -0.485, z(-0.485), 0.052, 1, 1, LEAN], [x - 0.115, -0.492, z(-0.492), 0.034, 4, 1, LEAN], [x + 0.115, -0.492, z(-0.492), 0.034, 1, 0, LEAN], [x + k * 0.255, -0.31, z(-0.31), 0.034, 3, 1, LEAN], [x + k * 0.255, -0.395, z(-0.395), 0.034, 4, 0, LEAN]]);
+  }
+  // eight engines, four dials each
+  b.box('black', 0.44, 0.255, 0.01, [cx, -0.4, face(T, -0.4)], r, null, 0.004);
+  dials(b, G.dials, Array.from({ length: 32 }, (_, n) => [cx + ((n % 8) - 3.5) * 0.053, -0.306 - (n >> 3) * 0.062, z(-0.306 - (n >> 3) * 0.062), 0.0235, n >> 3 === 1 || n >> 3 === 2 ? 4 : 3, n >> 3 === 3 ? 1 : 0, LEAN]));
+  b.buttons(12, 1, 0.4, 0.025, [cx, -0.546, z(-0.546)], r, { lit: 0.8, seed: 8 });
+  gearHandle(b, cx + 0.245, -0.5, -0.665);
+  pedestal(b, cx, 0.46, 'green');
+  overhead(b, h, 0.34, 'coal');
+  const c1 = yoke(b, [0, -0.49, -0.5]), c2 = yoke(b, [cx * 2, -0.49, -0.5]);
+  const lev = levers(b, 8, cx, -0.64, -0.42, 0.036);
+  return { group: b.done(), column: both(c1, c2), levers: lev };
+}
+
 function b2(G) {
   // two sticks, eight small screens and enormous windows
   const b = new Build(), h = hull(b, { cx: 0.55, W: -0.7, T: -0.21, up: 0.4, post: 0.11, middle: 0.11, posts: [[0.12, 0.1]], wall: 'dark', panel: 'dark', arch: 0.05 }), { cx, T } = h, r = [LEAN, 0, 0];
@@ -938,7 +961,7 @@ function buran(G) {
   return { group: b.done(), column: both(c1, c2), levers: () => {} };
 }
 
-const ROOMS = { beaver, ask21, stearman, f14, v22, ch47, dc3, p51: mustang, mig29, g650, buran, f35, h145, a380, beluga, a10, extra, b737, b787, b747, concorde, an225, b2, cl415, c130, f16, f18, f22, sr71, c172: lightPlane, spitfire: warbird };
+const ROOMS = { b52, beaver, ask21, stearman, f14, v22, ch47, dc3, p51: mustang, mig29, g650, buran, f35, h145, a380, beluga, a10, extra, b737, b787, b747, concorde, an225, b2, cl415, c130, f16, f18, f22, sr71, c172: lightPlane, spitfire: warbird };
 export function makeCockpit(G, spec) {
   return (ROOMS[spec.id] || { light: lightPlane, fighter: f16, airliner: b737 }[spec.cockpit])(G, spec);
 }

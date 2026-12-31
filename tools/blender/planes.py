@@ -1130,7 +1130,63 @@ def beaver():
     g = Merge(); g.add(rod('', P(4.45, 0, 1.48), P(8.3, 0, 2.02), 0.006, n=6), 'dark'); g.make('aerial')
     empty('eye', P(2.75, -0.31, 0.62)); light('beacon', P(8.5, 0, 2.08)); light('tail', P(9.05, 0, 0.5))
 
-dict(beaver=beaver, ask21=ask21, stearman=stearman, f14=f14, v22=v22, ch47=ch47, dc3=dc3, p51=p51, mig29=mig29, g650=g650, buran=buran, f35=f35, h145=h145, a380=a380, beluga=beluga, a10=a10, extra=extra, f18=f18, c130=c130, cl415=cl415, b2=b2, b737=b737, b787=b787, b747=b747, an225=an225, concorde=concorde, sr71=sr71, f22=f22, f16=f16, spitfire=spitfire, c172=c172)[WHO]()
+def b52():
+    # the Stratofortress: a long body with flat sides, a huge thin wing on its shoulders, eight engines in four
+    # pairs, wheels one behind the other under the belly and a tiny one near each wing tip
+    CG[0] = 21.4; INFO.update(length=48.5, span=56.4)
+    HULL = [(0, -0.62, 0.03, 0.03, 0.03), (0.12, -0.62, 0.4, 0.36, 0.42), (0.5, -0.58, 0.76, 0.66, 0.78, 2, 2.1), (1.2, -0.46, 1.04, 0.98, 1.1, 2, 2.3), (2.1, -0.28, 1.24, 1.32, 1.42, 2.05, 2.5), (2.9, -0.12, 1.36, 1.72, 1.66, 2.15, 2.7), (3.7, -0.02, 1.44, 1.86, 1.8, 2.3, 2.9), (5.2, 0, 1.5, 1.88, 1.85, 2.5, 3),
+            (36, 0, 1.5, 1.88, 1.85, 2.5, 3), (40, 0.1, 1.44, 1.74, 1.7, 2.4, 2.8), (43.5, 0.38, 1.2, 1.4, 1.36, 2.3, 2.5), (46.2, 0.66, 0.9, 1.0, 0.98, 2.2, 2.2), (47.9, 0.82, 0.66, 0.7, 0.68), (48.35, 0.85, 0.52, 0.56, 0.54)]
+    body('fuselage', HULL, length=48.35, step=0.55, n=52)
+    # the cockpit windows, and the two small ones above the pilots
+    for s in (1, -1):
+        W = ((('x', 0.06, 0.98), ('x', 0.62, 0.93), ('x', 0.56, 1.42), ('x', 0.06, 1.47)), (('x', 0.72, 0.9), ('x', 1.14, 0.72), ('x', 0.98, 1.2), ('x', 0.65, 1.38)), (('d', 3.12, 0.7), ('d', 3.86, 0.74), ('d', 3.86, 1.2), ('d', 3.3, 1.2)), (('d', 3.98, 0.76), ('d', 4.62, 0.78), ('d', 4.62, 1.16), ('d', 3.98, 1.19)), (('d', 3.28, 1.46), ('d', 3.82, 1.46), ('d', 3.82, 1.68), ('d', 3.38, 1.67)))
+        for k, q in enumerate(W): pane(f'window{k}_{"R" if s > 0 else "L"}', HULL, q, s, section=ring, lift=0.025)
+        # the two "eyes" under the nose, for flying low at night
+        body('eyepod' + ('R' if s > 0 else 'L'), [(0.72, -1.42, 0.02, 0.02, 0.02), (0.8, -1.42, 0.2, 0.2, 0.22), (1.1, -1.42, 0.31, 0.3, 0.36), (1.6, -1.42, 0.3, 0.28, 0.32), (2.3, -1.5, 0.05, 0.05, 0.08)], 'belly', step=0.12, n=22, xoff=s * 0.52)
+        obj('eyeglass' + ('R' if s > 0 else 'L'), *rod('', P(0.86, s * 0.52, -1.44), P(0.78, s * 0.52, -1.44), 0.15, n=18), 'glass')
+    body('fairing', [(12.2, 1.55, 0.25, 0.1, 0.3), (14.6, 1.6, 1.25, 0.44, 0.5, 2.2, 2), (20.5, 1.6, 1.36, 0.42, 0.5, 2.2, 2), (25.6, 1.55, 0.3, 0.12, 0.3)], 'skin', step=0.6, n=32)
+    zw = lambda x: 1.35 - 0.036 * x; le = lambda x: 12.5 + 0.75 * x
+    S = [(0, le(0), zw(0), 9.6, 0.145, 2.2), (1.5, le(1.5), zw(1.5), 9.25, 0.14, 2), (10.4, le(10.4), zw(10.4), 7.15, 0.11, 1.2), (18.4, le(18.4), zw(18.4), 5.35, 0.095, 0.4), (27.6, le(27.6), zw(27.6), 3.35, 0.085, -0.8), (28.2, le(28.2) + 0.6, zw(28.2), 2.1, 0.06, -0.8)]
+    wing('wing', S, ctl=[('flap1', 2.1, 9.2, 0.75), ('flap2', 11.6, 17.4, 0.75), ('aileron', 19.4, 26.6, 0.77)])
+    wing('tail', [(0, 39.5, 0, 7.0, 0.1, 0), (1.0, 40.3, 0, 6.3, 0.1, 0), (7.9, 45.4, 0.25, 2.5, 0.085, 0)], ctl=[('elevator', 1.5, 7.4, 0.78)], z0=0.72, camber=0)
+    wing('fin', [(0, 35.4, 0, 11.6, 0.07, 0), (0.7, 37.6, 0, 9.5, 0.095, 0), (7.0, 43.0, 0, 4.1, 0.085, 0), (7.25, 43.5, 0, 3.2, 0.06, 0)], ctl=[('rudder', 0.9, 6.8, 0.8)], vertical=True, both=False, z0=1.55, material='accent')
+    for s, n in ((1, 'R'), (-1, 'L')):
+        # a pair of engines in every pod: a wide fan in front, a slim body behind it
+        for k, x in ((1, 10.4), (2, 18.4)):
+            d = le(x) - 5.3; z = zw(x) - 1.62
+            for q, e in ((-0.79, 'a'), (0.79, 'b')):
+                X = s * (x + q); turbofan(f'eng{k}{e}_{n}', d, X, z, 0.66, 2.15, spinner=0.34)
+                lathe(f'eng{k}{e}2_{n}', [(1.75, 0.6), (2.6, 0.58), (4.0, 0.53), (5.1, 0.42), (5.12, 0.37), (4.7, 0.35)], P(d, X, z), ('paint', 'metal', 'dark'), mats=[0, 0, 1, 2, 2], n=30)
+                lathe(f'cone{k}{e}_{n}', [(4.7, 0.2), (5.2, 0.17), (5.75, 0.02)], P(d, X, z), 'hot', n=16)
+            body(f'pyl{k}m_{n}', [(d + 1.5, z + 0.12, 0.05, 0.1, 0.1), (d + 2.2, z + 0.12, 0.34, 0.42, 0.42, 2.2, 2.2), (d + 4.2, z + 0.14, 0.34, 0.4, 0.36, 2.2, 2.2), (d + 5.6, z + 0.2, 0.05, 0.08, 0.08)], 'paint', step=0.3, n=20, xoff=s * x)
+            pylon(f'pyl{k}_{n}', d + 1.5, d + 5.2, s * x, z + 0.35, zw(x) - 0.15, d + 5.6, d + 9.6, 0.42)
+        x = 21.7; z = zw(x) - 0.92; d = le(x) - 1.9
+        body('tank_' + n, [(d, z, 0.02, 0.02, 0.02), (d + 0.35, z, 0.27, 0.27, 0.27), (d + 1.3, z, 0.48, 0.48, 0.48), (d + 3.6, z, 0.52, 0.52, 0.52), (d + 5.6, z, 0.34, 0.34, 0.34), (d + 6.9, z, 0.03, 0.03, 0.03)], 'paint', step=0.35, n=26, xoff=s * x)
+        pylon('pylt_' + n, d + 1.8, d + 4.2, s * x, z + 0.42, zw(x) - 0.08, d + 2.3, d + 5.0, 0.2)
+        # two pairs of wheels in front, two behind, and the little one far out
+        gear('front' + n, P(12.2, s * 1.0, -1.4), P(12.5, s * 1.12, -2.72), 0.71, 0.48, across=(-0.36, 0.36), leg=0.17, fold='f', door=(1.7, s * 0.7))
+        gear('rear' + n, P(28.6, s * 1.0, -1.4), P(28.3, s * 1.12, -2.72), 0.71, 0.48, across=(-0.36, 0.36), leg=0.17, fold='b', door=(1.7, s * 0.7))
+        x = 23.7; gear('tip' + n, P(le(x) + 2.3, s * x, zw(x) - 0.1), P(le(x) + 2.4, s * x, -3.02), 0.38, 0.26, across=(0,), leg=0.08, fold='s', door=(0.8, s * 0.3))
+        light('nav' + n, P(le(28.1) + 1.2, s * 28.25, zw(28.2))); empty('tip_' + n, P(le(28.2) + 2.6, s * 28.2, zw(28.2))); light('land' + n, P(12.3, s * 0.9, -1.9))
+    # the bomb bay between the wheels: a dark hole behind two long doors
+    bot = lambda x: -1.85 * (1 - (abs(x) / 1.5) ** 3) ** (1 / 3)
+    def patch(c, mat_, off, k=None, name='bay', n=8):
+        V = []; F = []
+        for i in range(n + 1):
+            for j in range(n + 1):
+                x = lerp(c[0], c[1], i / n); V.append(P(lerp(c[2], c[3], j / n), x, bot(x) + off))
+        for i in range(n):
+            for j in range(n): F.append((i * (n + 1) + j, i * (n + 1) + j + 1, (i + 1) * (n + 1) + j + 1, (i + 1) * (n + 1) + j))
+        return obj(name, V, F, mat_, matrix=k, sharp=60)
+    patch((-0.94, 0.94, 15.2, 25.2), 'dark', -0.015)
+    for h, w in ((0.96, 'A'), (-0.96, 'B')):
+        p0 = P(15.2, h, bot(h) - 0.03); Mx = Matrix((Vector((0, 1, 0)), Vector((-1, 0, 0)), Vector((0, 0, 1)))).transposed().to_4x4(); Mx.translation = p0
+        patch((h, 0, 15.2, 25.2), 'belly', -0.035, Mx, 'ctl_door' + w)
+    # aerials and the radar bumps on the tail
+    for d, z in ((8.2, 1.86), (30.5, 1.86)): flat('blade%d' % d, [P(d, 0, z), P(d + 0.7, 0, z), P(d + 0.75, 0, z + 0.5), P(d + 0.45, 0, z + 0.5)], 0.05, 'dark')
+    empty('eye', P(3.35, -0.45, 1.15)); light('beacon', P(18, 0, 2.05)); light('tail', P(48.4, 0, 0.85)); empty('drop', P(20.2, 0, -2.0))
+
+dict(b52=b52, beaver=beaver, ask21=ask21, stearman=stearman, f14=f14, v22=v22, ch47=ch47, dc3=dc3, p51=p51, mig29=mig29, g650=g650, buran=buran, f35=f35, h145=h145, a380=a380, beluga=beluga, a10=a10, extra=extra, f18=f18, c130=c130, cl415=cl415, b2=b2, b737=b737, b787=b787, b747=b747, an225=an225, concorde=concorde, sr71=sr71, f22=f22, f16=f16, spitfire=spitfire, c172=c172)[WHO]()
 fix_normals()
 bpy.context.view_layer.update()
 zs = [(o.matrix_world @ v.co).z for o in bpy.data.objects if o.type == 'MESH' and not (WHO == 'v22' and o.name.startswith('prop_')) for v in o.data.vertices]  # (the Osprey never stands with its rotors forward)

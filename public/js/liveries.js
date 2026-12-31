@@ -147,6 +147,7 @@ const BODY = {
   v22: { fin: [14.9, 17.2, 0.05, 3.2], win: [[4.6, 9.6, 0.42, 2.4, 0.4, 0.4]], doors: [[3.55, -0.1, 0.74, 1.55]], title: [4.15, -0.02, 0.27], tail: 16.1, screen: [] },
   f18: { fin: [11.5, 17.4, 0.45, 3.05], title: [14.75, 1.9, 0.5] },
   f22: { fin: [12, 17, 0.5, 3], title: [13.9, 1.6, 0.42] },
+  b52: { fin: [35.4, 47.7, 1.8, 8.8], title: [43.9, 4.7, 1.55] }, // (its cockpit windows are part of the model)
   b2: { fin: [18, 21, 0, 1], title: [10, 0, 0.4] },
   sr71: { fin: [22, 28, 0.6, 3.5], title: [24.7, 2.5, 0.42] },
 };
@@ -221,6 +222,22 @@ const LOOKS = {
     // the dark patch in front of the cockpit, against glare
     p.poly([[0.6, 0.62], [2.8, 0.62], [3.5, 1.8], [2.6, 1.8], [0.6, 1.2]], '#1b1f24');
     p.text('47', 18.3, 5.5, 0.8, c.main === '#eceeee' ? '#eceeee' : c.main, s, { align: 'center' });
+  },
+  // the B-52: letters on the big fin, a dark patch in front of the windows against glare, maybe a white belly
+  strato(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin;
+    if (c.white) p.poly([[-1, -4], [50, -4], [50, 0.5], [47, 0.35], [42.5, -0.35], [37, -0.62], [4, -0.62], [1.4, -0.85], [-1, -0.9]], '#e6e8e5');
+    if (c.fin) {
+      p.poly([[f0 - 3, fz + 0.2], [f1 + 3, fz + 0.2], [f1 + 3, ft + 1], [f0 - 3, ft + 1]], c.a);
+      p.curve([[-1, -0.9], [3, -0.62, 1, -0.9], [38, -0.62], [50, 0.6, 45, -0.5], [50, 0.95], [38, -0.2, 45, -0.1], [3, -0.2], [-1, -0.55, 1, -0.5]], c.a);
+      p.line([[-1, -1.02], [3, -0.76, 1, -1.02], [38, -0.76], [50, 0.46, 45, -0.64]], 0.1, c.b);
+    }
+    p.poly([[0.35, 0.02], [1.35, 0.5], [2.15, 0.94], [2.3, 2.2], [0, 2.2]], '#15181b');
+    const ink = c.fin ? '#f1f3f3' : c.a;
+    p.poly([[f0 - 2, ft - 1.35], [f1 + 2, ft - 1.35], [f1 + 2, ft - 0.75], [f0 - 2, ft - 0.75]], c.fin ? '#f1f3f3' : c.b);
+    p.text(c.title, B.title[0], B.title[1], B.title[2], ink, s, { align: 'center' });
+    p.text('HV 60-052', B.title[0] - 0.2, B.title[1] - 1.15, 0.5, ink, s, { align: 'center', weight: 600 });
+    p.text(c.fin ? 'STRATOFORTRESS' : 'HALDEN', 6.4, 0.42, 0.62, c.fin ? c.b : c.a, s, { space: 0.04 });
   },
   // the Hercules: a dark nose, a stripe across the top of the fin and its number
   herc(p, s, c, L, B) {

@@ -237,6 +237,7 @@ export const LANDINGS = [
   { id: 'stick', name: 'Dead Stick', plane: 'c172', at: 'WMR', time: 'day', km: 2.3, dead: true, stars: 3, pay: 9000, about: 'The engine has quit. No throttle, no second try: glide down to the field.' },
   { id: 'silent', name: 'Silent Giant', plane: 'b787', at: 'SPT', time: 'golden', km: 9, dead: true, stars: 5, pay: 22000, about: 'Both engines are out of fuel, and 296 people are very quiet. Make the runway.' },
   { id: 'squall', name: 'Storm Front', plane: 'b737', at: 'HLD', time: 'golden', weather: 'storm', km: 7, wind: 5, stars: 4, pay: 14000, about: 'Rain on the windows, lightning ahead, and 160 people who would like to be on the ground.' },
+  { id: 'crab', name: 'Sideways', plane: 'b52', at: 'RVN', time: 'golden', km: 9, wind: 13, stars: 4, pay: 17000, about: 'A strong wind from the side, and wings that reach far over the edges of the runway. Keep the nose in the wind and the wings level.' },
   { id: 'soup', name: 'Pea Soup', plane: 'b787', at: 'SBY', time: 'morning', weather: 'fog', km: 7, stars: 4, pay: 13000, about: 'Fog down to the ground. You only see the runway at the very end, so trust the blue frames.' },
   { id: 'deck', name: 'First Trap', plane: 'f16', at: 'SHIP', time: 'day', km: 4.5, stars: 4, pay: 14000, about: 'A runway of 240 meters with water all around it. Fly the blue frames all the way down and let a cable catch you.' },
   { id: 'tomcat', name: 'Evening Recovery', plane: 'f14', at: 'SHIP', time: 'golden', km: 5, wind: 3, stars: 4, pay: 16000, about: 'Twenty tonnes of Tomcat with its wings wide open, a low sun and a wet deck. The third cable is yours.' },
@@ -495,6 +496,7 @@ export const STRIKES = [
   { id: 'row', name: 'Barge Row', plane: 'f16', range: 'sound', what: ['barge', 'hulk'], time: 'golden', from: 300, km: 8, h: 700, stars: 2, pay: 7000, par: [130, 190, 290], about: 'Empty barges and a rusty old ship, out on the evening sea.' },
   { id: 'hog', name: 'Warthog Works', plane: 'a10', range: 'raven', what: ['stack', 'truck', 'tower'], time: 'morning', from: 230, km: 5, h: 380, stars: 2, pay: 8500, par: [240, 340, 500], about: 'Ten bombs, straight wings and all the time in the world. Turn tight and stay low.' },
   { id: 'spirit', name: 'Night Spirit', plane: 'b2', range: 'raven', what: ['stack', 'truck', 'tower', 'dish'], time: 'night', from: 80, km: 9, h: 900, stars: 4, pay: 14000, par: [240, 330, 480], about: 'One flying wing, sixteen bombs, and a whole range to clear in the dark.' },
+  { id: 'dozen', name: 'Two Dozen', plane: 'b52', range: 'raven', what: ['stack', 'truck'], time: 'golden', from: 60, km: 10, h: 800, stars: 3, pay: 15000, par: [250, 350, 520], about: 'Twenty-four bombs, eight engines, and a turning circle the size of a town. Plan ahead.' },
 ];
 export class Strike {
   constructor(def, weapons) {

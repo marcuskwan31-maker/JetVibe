@@ -106,7 +106,7 @@ function rng(seed) {
   };
 }
 const RACERS = { pylon: ['p51', 'spitfire', 'extra', 'stearman'], fleet: ['p51', 'f18', 'mig29', 'f35', 'f14'], glacier: ['mig29', 'p51', 'f16'], keys: ['c172', 'beaver', 'spitfire', 'extra', 'f16', 'cl415'], fjord: ['spitfire', 'f16', 'f22', 'mig29'], west: ['spitfire', 'f16', 'p51'], city: ['c172', 'spitfire', 'extra', 'stearman'], canyon: ['spitfire', 'a10', 'f16'], ember: ['spitfire', 'f16', 'f18'], peak: ['spitfire', 'f16', 'f22'], grand: ['f22', 'concorde', 'sr71'] };
-const FROM = { f14: 5, v22: 4, dc3: 4.2, p51: 3.8, mig29: 5.4, g650: 6, c172: 2.6, stearman: 2.5, beaver: 2.8, extra: 3, f35: 5.2, a10: 4.4, beluga: 7, a380: 9, spitfire: 3.6, cl415: 3.6, c130: 4.4, f16: 5, f18: 5, f22: 5.5, b737: 6, b787: 7, b747: 8, b2: 7, concorde: 9, an225: 9, sr71: 12 }; // km out for a landing
+const FROM = { f14: 5, v22: 4, dc3: 4.2, p51: 3.8, mig29: 5.4, g650: 6, c172: 2.6, stearman: 2.5, beaver: 2.8, extra: 3, f35: 5.2, a10: 4.4, beluga: 7, a380: 9, spitfire: 3.6, cl415: 3.6, c130: 4.4, f16: 5, f18: 5, f22: 5.5, b737: 6, b787: 7, b747: 8, b2: 7, b52: 8.5, concorde: 9, an225: 9, sr71: 12 }; // km out for a landing
 const WEEK = ['drop', 'landing', 'fire', 'show', 'special', 'strike', 'race'];
 let made = null;
 // { day, kind, def, plane, time, title, goal, prize }: needs the land to be loaded
@@ -127,7 +127,7 @@ export function daily(day = today()) {
     }
   } else if (kind === 'strike') {
     const s = pick(STRIKES);
-    plane = pick(['f16', 'a10', 'mig29', 'f22', 'b2']);
+    plane = pick(['f16', 'a10', 'mig29', 'f22', 'b2', 'b52']);
     def = { ...s, id: 'daily', name: `${s.name}, ${TIMES[time].name.toLowerCase()}`, plane, time, pay: 3000, par: s.par.map((t) => t + 30) };
   } else if (kind === 'show') {
     const s = pick(SHOWS), a = pick(AIRPORTS.filter((q) => q.len >= 1500));
