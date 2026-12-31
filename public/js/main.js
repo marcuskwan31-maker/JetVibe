@@ -18,6 +18,8 @@ import { Company, Special } from './specials.js';
 import { complete } from './career.js';
 import { Replay, PhotoMode } from './replay.js';
 import { Life } from './life.js';
+import { Radio } from './radio.js';
+import { Events } from './events.js';
 import { startHover, leaveHover, LIMIT } from './hover.js';
 import { loadPlane, PlaneModel, cabinLight } from './planes.js';
 import { Flight, KTS } from './flight.js';
@@ -208,10 +210,10 @@ async function usePlane(id, paint = paintFor(id)) {
 // ---------- game state ----------
 let state = 'loading'; // loading, menu, flying, paused, result
 let mission = null, restart = null, crashT = 0, waypoint = null, hintT = 0, mapOpen = false, hidden = false, sinceStart = 0, lastLift = 0, busy = false, smokeOn = false;
-const crashAt = V(), crashView = V(), tape = new Replay(), photo = new PhotoMode();
+const crashAt = V(), crashView = V(), tape = new Replay(), photo = new PhotoMode(), radio = new Radio(sound), events = new Events();
 const game = {
   flight, camera, sound, puffs, stunts, spec, model, quality, fps: 0,
-  get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get drops() { return drops; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get company() { return company; }, get life() { return life; }, get weather() { return weather; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
+  get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get drops() { return drops; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get company() { return company; }, get life() { return life; }, radio, events, get weather() { return weather; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
   top: (x, z) => scenery.solids.top(x, z),
   toast, hint, finish, trap, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startDrop, startShow, startSpecial, startDaily, startCareer, playReplay, openPhoto, get replay() { return tape; }, toMenu, showPlane, previewTime, resume, jolt: (k) => (shake = k), again: () => restart && restart(), roomLeft,
   card: () => ({ name: save.settings.name || 'Pilot', plane: save.plane, paint: paintFor(save.plane).id }),
@@ -340,6 +342,8 @@ async function begin(setup) {
     company.reset();
     ghost.clear();
     tape.clear();
+    radio.reset();
+    events.reset();
     offered = false;
     $('toasts').innerHTML = '';
     await setup();
@@ -1026,7 +1030,7 @@ function padGoal() {
 }
 // (over the range the targets have their own marks)
 const atRange = () => weapons.near9?.length > 0 && !target()?.airport && RANGES.some((r) => target() && target().label === r.name && Math.hypot(r.x - flight.pos.x, r.z - flight.pos.z) < 7000);
-const target = () => (mission && !mission.over ? mission.target : waypoint || fires.goal() || drops.goal());
+const target = () => (mission && !mission.over ? mission.target : waypoint || fires.goal() || drops.goal() || events.goal());
 const atZone = () => drops.near.length > 0 && !target()?.airport && drops.zone;
 // Space or the Fire button: the practice bombs
 function fire() {
@@ -1340,6 +1344,7 @@ function fly1(dt) {
       const G = gradeLanding(e);
       if (sinceStart - lastLift > 25 || mission) {
         save.landings++;
+        save.lastLanding = G.score;
         save.bestLanding = Math.max(save.bestLanding, G.score);
         if (!mission && G.airport) {
           const pay = Math.round((spec.pay * 160 * G.score) / 100 / 10) * 10;
@@ -1362,7 +1367,8 @@ function fly1(dt) {
   if (hit) return crash(hit);
   if (mission && !mission.over) mission.update(dt, game);
   tape.rec(dt, flight, model.group.quaternion, smokeOn, company.buddy);
-  if (!mission) fires.patrol(dt, game), drops.patrol(dt, game);
+  if (!mission) fires.patrol(dt, game), drops.patrol(dt, game), events.update(dt, game, !!(waypoint || fires.goal() || drops.goal()));
+  radio.update(dt, game);
   if ((badgeT -= dt) < 0) (badgeT = 1.5), (!mission || !mission.over) && badges();
   if (!mission || mission.type === 'contract' || (mission.type === 'show' && mission.inside && !mission.over)) stunts.update(dt, game);
   if (!mission || mission.type === 'contract') discover(game);
@@ -1474,8 +1480,8 @@ function panel() {
   put('fire', model.s.fire > 0.4, (v) => $('thr-level').classList.toggle('fire', v));
   const g = model.s.gear, gear = spec.fixedGear ? '' : g > 0.98 ? '<span class="on">Gear down</span>' : g > 0.02 ? '<span class="busy">Gear moving</span>' : '<span>Gear up</span>';
   put('gear', gear + (flight.onGround && flight.braking && flight.speed > 3 ? '<span class="on">Stopping</span>' : '') + (flight.flaps ? `<span class="on">Flaps ${flight.flaps < 0.4 ? 1 : flight.flaps < 0.8 ? 2 : 'full'}</span>` : ''), (v) => ($('gear').innerHTML = v));
-  const m = mission && !mission.over ? mission : null;
-  const html = m ? `<h3>${esc(m.title)}</h3><dl>${m.lines(game).map(([a, b, c]) => `<dt>${esc(a)}</dt><dd class="${c || ''}">${esc(b)}</dd>`).join('')}</dl>` : '';
+  const m = mission && !mission.over ? mission : null, ask = !mission && events.now;
+  const html = ask ? `<h3>${esc(ask.name)}</h3><dl>${events.lines().map(([a, b, c]) => `<dt>${esc(a)}</dt><dd class="${c || ''}">${esc(b)}</dd>`).join('')}</dl>` : m ? `<h3>${esc(m.title)}</h3><dl>${m.lines(game).map(([a, b, c]) => `<dt>${esc(a)}</dt><dd class="${c || ''}">${esc(b)}</dd>`).join('')}</dl>` : '';
   const w = weapons.now;
   put('arms', w ? w.kind : fires.has ? 'water' : drops.has ? 'crates' : '', (v) => (($('arms').hidden = !v), v && ($('arm-name').textContent = v === 'water' ? 'Water' : v === 'crates' ? 'Crates' : ARMS[v].name)));
   if (fires.has) {

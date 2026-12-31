@@ -241,6 +241,12 @@ export class Sound {
     this.burst(this.noise, 1.9, 0.22, 2600, 420, 'bandpass', 0.05);
     this.burst(this.brown, 1.6, 0.7, 240, 60, 'lowpass', 0.1);
   }
+  // the click and hiss of a radio
+  squelch() {
+    if (!this.ctx) return;
+    this.burst(this.noise, 0.09, 0.16, 3200, 1800, 'bandpass');
+    this.burst(this.noise, 0.22, 0.035, 2400, 1600, 'bandpass', 0.08);
+  }
   // a camera
   shutter() {
     if (!this.ctx) return;

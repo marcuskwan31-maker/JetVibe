@@ -97,14 +97,14 @@ export class Life {
     this.trucks = {};
     for (const kind in SERVICE) this.trucks[kind] = mesh(mergeGeometries(SERVICE[kind]()), kind === 'cart' ? 9 : 3), (this.trucks[kind].count = 0);
     this.crew = [];
-    this.at = null;
+    this.at = undefined;
     // ---------- windsocks ----------
     this.socks = [];
     for (const a of AIRPORTS) for (const k of [1, -1]) {
       const [dx, dz] = hdgDir(a.hdg), u = -k * (a.len / 2 - 260), v = -a.side * (a.wid / 2 + 34), x = a.x + dx * u - dz * v, z = a.z + dz * u + dx * v;
       if (heightAt(x, z) > 0) this.socks.push({ x, z, y: a.elev, a: R() * 6 });
     }
-    const mast = mesh(mergeGeometries([part(pipe(0.09, 0.14, 7.4, 8), WHITE, 0, 3.7, 0), part(pipe(0.5, 0.6, 0.3, 12), WHITE, 0, 0.15, 0)]), this.socks.length);
+    const mast = (this.mast = mesh(mergeGeometries([part(pipe(0.09, 0.14, 7.4, 8), WHITE, 0, 3.7, 0), part(pipe(0.5, 0.6, 0.3, 12), WHITE, 0, 0.15, 0)]), this.socks.length));
     this.socks.forEach((s, i) => mast.setMatrixAt(i, m4.makeTranslation(s.x, s.y, s.z)));
     // (it hangs along +z from the top of the mast)
     this.sock = mesh(mergeGeometries([0, 1, 2, 3, 4].map((i) => part(new THREE.CylinderGeometry(0.62 - i * 0.075, 0.545 - i * 0.075, 0.86, 14, 1, true).rotateX(-Math.PI / 2), i % 2 ? WHITE : ORANGE, 0, 0, 0.5 + i * 0.86))), this.socks.length);
@@ -187,7 +187,7 @@ export class Life {
     for (const k of ['position', 'aCol', 'aInfo']) geo.attributes[k].needsUpdate = true;
   }
   drive(dt, cam, night) {
-    const low = cam.y < 2600;
+    const low = cam.y < 2600, seen = {};
     for (const c of this.cars) {
       c.s += c.dir * c.v * dt;
       if (c.s > c.road.len) (c.s = c.road.len), (c.dir = -1);
@@ -197,6 +197,7 @@ export class Life {
         m.setMatrixAt(c.n, m4.makeScale(0, 0, 0));
         continue;
       }
+      seen[c.kind] = true;
       const t = c.road, a = t[c.i], b = t[c.i + 1], tilt = (Math.atan2(b[1] - a[1], b[3] - a[3]) || 0) * c.dir;
       this.put(m, c.n, x, o.y, z, h, Math.abs(tilt) < 0.5 ? tilt : 0);
       if (night) {
@@ -205,7 +206,7 @@ export class Life {
         this.lamp(x - fx * L, o.y + 0.9, z - fz * L, 1, 0.08, 0.04, 0.9);
       }
     }
-    for (const k in this.fleet) this.fleet[k].instanceMatrix.needsUpdate = true;
+    for (const k in this.fleet) (this.fleet[k].visible = !!seen[k]), (this.fleet[k].instanceMatrix.needsUpdate = !!seen[k]);
   }
   // what drives around on the nearest apron
   airport(dt, cam, night) {
@@ -232,12 +233,13 @@ export class Life {
         if (night) this.lamp(o.x + Math.sin(c.h) * 5, this.at.elev + 1, o.z - Math.cos(c.h) * 5, 1, 0.94, 0.8, 1.4);
       }
     }
-    for (const k in this.trucks) (this.trucks[k].count = (n[k] ?? -1) + 1), (this.trucks[k].instanceMatrix.needsUpdate = true);
+    for (const k in this.trucks) (this.trucks[k].count = (n[k] ?? -1) + 1), (this.trucks[k].visible = this.trucks[k].count > 0), (this.trucks[k].instanceMatrix.needsUpdate = true);
   }
   open(a) {
     this.at = a;
     this.crew = [];
-    for (const k in this.trucks) this.trucks[k].count = 0;
+    for (const k in this.trucks) (this.trucks[k].count = 0), (this.trucks[k].visible = false);
+    this.sock.visible = this.mast.visible = !!a; // (the windsocks too are only at airports)
     if (!a || a.size < 2) return;
     const [dx, dz] = hdgDir(a.hdg), s = a.side, big = a.size === 3, U = (big ? 900 : 330) - 40, v0 = s * (a.wid / 2 + 160), at = (u, v) => [a.x + dx * u - dz * v, a.z + dz * u + dx * v];
     // (round the parked planes, between the taxiway and the terminal)
@@ -264,6 +266,7 @@ export class Life {
   }
   // a crosswind lifts them up; on a calm day they only move a little
   wind(w) {
+    if (!this.at) return;
     const v = Math.hypot(w.x, w.z), calm = v < 0.5, h = calm ? Math.atan2(2.8, 1.2) : Math.atan2(w.x, w.z), up = calm ? 0.42 : Math.min(1.45, 0.55 + v * 0.085);
     this.socks.forEach((s, i) => {
       const a = h + Math.sin(this.t * 0.7 + s.a) * (calm ? 0.35 : 0.1), droop = Math.PI / 2 - up - Math.sin(this.t * 2.3 + s.a) * 0.07;

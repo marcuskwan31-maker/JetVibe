@@ -22,6 +22,7 @@ const TIPS = [
   'The helicopter stays where it is when you let go of everything. Use Shift and Ctrl to go up and down.',
   'The F-35B can stop in the air: slow down below 270 knots and press J.',
   'There are five helipads: on a hospital, an oil rig, a mountain hut, a lighthouse and a glacier.',
+  'Listen to the radio: sometimes people ask you for a favour, and it pays.',
   'New here? The career starts easy and teaches you everything. You even get planes for it.',
   'Finish the whole career and the Antonov An-225 Mriya is yours.',
   'Special flights: lead a lost plane home, refuel in the air, or find a life raft.',

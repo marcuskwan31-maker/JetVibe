@@ -49,6 +49,7 @@ export const BADGES = [
   ['fuel', 'Fill Her Up', 'Fill your tanks behind a tanker in the air', 5000, () => save.fueled || 0, 1],
   ['photo', 'Say Cheese', 'Take 10 pictures on photo flights', 4000, () => save.photos || 0, 10],
   ['raft', 'Lifesaver', 'Find a life raft and drop help', 5000, () => save.rescued || 0, 1],
+  ['favour', 'Good Neighbour', 'Do 5 favours that people ask for on the radio', 5000, () => save.favours || 0, 5],
   ['pad', 'Rooftop', 'Land on a helipad', 3000, () => (save.pads || []).length, 1],
   ['pads', 'Pinpoint', 'Land on every helipad', 15000, () => (save.pads || []).length, PADS.length],
   ['winch', 'Lifeline', 'Winch 5 people up into the helicopter', 6000, () => save.winched || 0, 5],
