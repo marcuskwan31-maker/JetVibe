@@ -15,6 +15,7 @@ import { Recorder } from './recorder.js';
 import { AIRPORTS, PLACES, onShip, MAP_HALF, rad, CARRIER } from './worlddata.js';
 import { byId, paintsFor, money } from './fleet.js';
 import { Company, Special } from './specials.js';
+import { complete } from './career.js';
 import { loadPlane, PlaneModel, cabinLight } from './planes.js';
 import { Flight, KTS } from './flight.js';
 import { PlaneShadow, Ribbon, Puffs, renderLate } from './effects.js';
@@ -209,7 +210,7 @@ const game = {
   flight, camera, sound, puffs, stunts, spec, model, quality, fps: 0,
   get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get drops() { return drops; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get company() { return company; }, get weather() { return weather; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
   top: (x, z) => scenery.solids.top(x, z),
-  toast, hint, finish, trap, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startDrop, startShow, startSpecial, startDaily, toMenu, showPlane, previewTime, resume, jolt: (k) => (shake = k), again: () => restart && restart(), roomLeft,
+  toast, hint, finish, trap, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startDrop, startShow, startSpecial, startDaily, startCareer, toMenu, showPlane, previewTime, resume, jolt: (k) => (shake = k), again: () => restart && restart(), roomLeft,
   card: () => ({ name: save.settings.name || 'Pilot', plane: save.plane, paint: paintFor(save.plane).id }),
   cardChanged() {
     if (!canUse(byId[save.plane], airport(save.home))) save.home = 'HLD'; // (too big for the runway here)
@@ -514,6 +515,13 @@ async function startDaily(d = daily()) {
   if (mission) mission.daily = d;
   restart = () => startDaily(d);
 }
+// a chapter of the career (career.js)
+async function startCareer(c) {
+  if (busy) return;
+  await { race: () => startRace(c.def, c.plane, c.time), landing: () => startLanding(c.def), strike: () => startStrike(c.def), fire: () => startFire(c.def), drop: () => startDrop(c.def), show: () => startShow(c.def), special: () => startSpecial(c.def) }[c.kind]();
+  if (mission) mission.career = c;
+  restart = () => startCareer(c);
+}
 // a higher pilot rank
 function promotion(r) {
   if (r) return; // (told together with the money, below)
@@ -538,6 +546,12 @@ function finish(r) {
     r.daily = true;
     const n = r.medal >= 0 && winDaily(mission.daily);
     if (n) r.rows.push(['Daily challenge', n]), (r.total += n);
+  }
+  if (mission && mission.career) {
+    r.career = true;
+    const got = r.medal >= 0 && complete(mission.career);
+    if (got) r.rows.push(...got.rows), (r.total += got.rows.reduce((s, q) => s + q[1], 0)), (r.next = true), (r.gift = got.plane), (r.part = got.part);
+    else if (!(r.medal >= 0)) r.need = true;
   }
   if (r.rows) badges(r);
   const before = save.rank ?? rank().i;
@@ -1081,7 +1095,7 @@ function crash(why) {
   toast(WHY[why] || 'Crashed', mission ? '' : 'A new plane is on its way', 'bad');
   if (mission) {
     mission.over = true;
-    results(1.9, { title: 'Crashed', sub: `${mission.title}: ${(WHY[why] || '').toLowerCase()}`, crash: true, daily: !!mission.daily });
+    results(1.9, { title: 'Crashed', sub: `${mission.title}: ${(WHY[why] || '').toLowerCase()}`, crash: true, daily: !!mission.daily, career: !!mission.career });
   }
 }
 function respawn() {

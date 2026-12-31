@@ -11,6 +11,7 @@ import { SITES } from './fires.js';
 import { zone } from './drops.js';
 import { BADGES, hasBadge, badgeCount, medals, MEDALS_ALL, places, airports, daily, daysInRow, doneToday, prizeNow, balloons } from './logbook.js';
 import { SPECIALS, SPECIAL_KINDS } from './specials.js';
+import { CHAPTERS, PARTS, chapter, gift, kindOf, place } from './career.js';
 import { SMOKES } from './smoke.js';
 import { BALLOONS } from './balloons.js';
 import { COLORS } from './net.js';
@@ -79,6 +80,7 @@ export class UI {
     return `<div class="home"><h1 class="wordmark">JETVIBE</h1>
       <nav>
         <button class="fly" data-go="free">Fly</button>
+        <button data-go="career">Career <span>${chapter() < CHAPTERS.length ? (chapter() ? `Chapter ${chapter() + 1}: ${esc(CHAPTERS[chapter()].name)}` : 'Start here') : 'Complete'}</span></button>
         <button data-go="contracts">Contracts <span>${esc(airport(save.home).name)}</span></button>
         <button data-go="challenges">Challenges <span>${medals()} of ${MEDALS_ALL} medals</span></button>
         <button data-go="today">Daily challenge <span>${doneToday() ? 'Done. A new one tomorrow' : esc(daily().title)}</span></button>
@@ -154,6 +156,17 @@ export class UI {
       this.after = () => this.map(null, spec1 && d.r ? { area: { x: r.x, z: r.z, r: d.r } } : r ? { waypoint: { x: r.x, z: r.z } } : { sel: d.at });
     }
     return this.sheet('Challenges', `<div class="tabs"><button data-tab="races" class="${races ? 'on' : ''}">Ring races</button><button data-tab="landings" class="${this.tab === 'landings' ? 'on' : ''}">Landings</button><button data-tab="strikes" class="${shoot ? 'on' : ''}">Target practice</button><button data-tab="fires" class="${burn ? 'on' : ''}">Firefighting</button><button data-tab="drops" class="${cargo ? 'on' : ''}">Cargo drops</button><button data-tab="shows" class="${show ? 'on' : ''}">Airshows</button><button data-tab="special" class="wide ${spec1 ? 'on' : ''}">Special flights</button></div>${extra}${rows}`, `${races ? '<button class="btn quiet" data-go="hangar">Change plane</button>' : ''}<button class="btn main big" data-do="go">Start</button>`, '<div class="side"><canvas></canvas></div>');
+  }
+
+  // ---------- the career ----------
+  career() {
+    const at = chapter(), end = at >= CHAPTERS.length;
+    if (this.chap === undefined || this.chapAt !== at) (this.chap = Math.min(at, CHAPTERS.length - 1)), (this.chapAt = at);
+    const c = CHAPTERS[this.chap], spec = byId[c.plane], prize = gift(c), done = this.chap < at, n = CHAPTERS.filter((q) => q.part === c.part), race = c.kind === 'race' && buildRace(c.def, this.game.top);
+    this.after = () => this.map(null, race ? { gates: race.gates } : c.kind === 'drop' ? { waypoint: zone(c.def.zones[0]) } : c.kind === 'fire' ? { waypoint: SITES.find((q) => q.id === c.def.site) } : c.kind === 'strike' ? { waypoint: RANGES.find((q) => q.id === c.def.range) } : place(c) || {});
+    const rows = PARTS.map((p, i) => `<span class="cap">${p.name}</span>` + CHAPTERS.filter((q) => q.part === i).map((q) => `<button class="row step ${q === c ? 'sel' : ''} ${q.i > at ? 'locked' : ''}" data-chap="${q.i}" ${q.i > at ? 'disabled' : ''}><div class="t"><span>${medal(q.i < at ? 0 : 9)}${q.i + 1}. ${esc(q.name)}</span>${q.i > at ? '' : `<em>${q.i < at ? '' : 'Next'}</em>`}</div></button>`).join('')).join('');
+    return this.sheet('Career', `<img class="day-plane" src="planes/${c.plane}.webp" alt=""><p class="part">${PARTS[c.part].name}, ${n.indexOf(c) + 1} of ${n.length}</p><h3 class="day-title">${esc(c.name)}</h3><blockquote class="says">${esc(c.text)}<cite>${esc(c.about)}</cite></blockquote>
+      <dl class="facts day"><dt>Flight</dt><dd>${kindOf(c)}</dd><dt>Plane, lent to you</dt><dd>${esc(spec.name)}</dd><dt>Goal</dt><dd>${done ? 'Done. Fly it again for fun' : 'Win any medal'}</dd>${done ? '' : `<dt>Pay</dt><dd><b class="warn">${money(c.pay)}</b></dd>`}${prize && !done ? `<dt>You get to keep</dt><dd><b class="gold">${esc(byId[prize].name)}</b></dd>` : ''}</dl>${end ? '<p class="lead">You have flown the whole career. Every chapter can be flown again.</p>' : ''}${rows}`, `<button class="btn main big" data-do="go">${done ? 'Fly it again' : 'Start'}</button>`, '<div class="side"><canvas></canvas></div>');
   }
 
   // ---------- the challenge of the day ----------
@@ -249,10 +262,10 @@ export class UI {
     if (r.times) stats.push(['Gold time', fmtTime(r.times[0], 1)]);
     if (r.score !== undefined) stats.push(['Landing', `${r.score} / 100`]);
     if (r.detail) stats.push(...r.detail.filter((d) => d[1]));
-    return `<div class="dim"></div><div class="dialog">${r.medal >= 0 ? `<div class="big-medal ${MEDALS[r.medal]}"></div>` : ''}<h2>${esc(r.title)}</h2><p class="sub">${esc(r.sub)}${r.record ? '. New record!' : ''}</p>${r.rank ? `<p class="sub up">Promoted: ${esc(r.rank)}</p>` : ''}
+    return `<div class="dim"></div><div class="dialog">${r.medal >= 0 ? `<div class="big-medal ${MEDALS[r.medal]}"></div>` : ''}<h2>${esc(r.title)}</h2><p class="sub">${esc(r.sub)}${r.record ? '. New record!' : ''}</p>${r.gift ? `<p class="sub up">The ${esc(r.gift.name)} is yours. It stands in your hangar</p>` : r.part ? `<p class="sub up">${esc(r.part)} is complete</p>` : ''}${r.need ? '<p class="sub up">You need a medal to go on. Try once more</p>' : ''}${r.rank ? `<p class="sub up">Promoted: ${esc(r.rank)}</p>` : ''}
       ${stats.length ? `<div class="bill soft">${stats.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
       ${r.rows ? `<div class="bill">${r.rows.map(([k, n], i) => `<div style="animation-delay:${0.15 + i * 0.12}s"><span>${esc(k)}</span>${neg(n)}</div>`).join('')}<div class="sum" style="animation-delay:${0.2 + r.rows.length * 0.12}s"><span>Total</span><b>${money(Math.max(0, r.total))}</b></div></div>` : ''}
-      <div class="stack">${r.again ? `<button class="btn main big" data-do="again">Try again</button><button class="btn" data-go="${r.daily ? 'today' : 'challenges'}">${r.daily ? 'Daily challenge' : 'More challenges'}</button>` : r.crash ? '<button class="btn main big" data-do="again">Try again</button>' : '<button class="btn main big" data-go="contracts">Next contract</button><button class="btn" data-do="stay">Keep flying</button>'}<button class="btn quiet" data-do="quit">Main menu</button></div></div>`;
+      <div class="stack">${r.career ? (r.next ? `<button class="btn main big" data-go="career">${chapter() < CHAPTERS.length ? 'Next chapter' : 'Career'}</button><button class="btn" data-do="again">Fly it again</button>` : '<button class="btn main big" data-do="again">Try again</button><button class="btn" data-go="career">Career</button>') : r.again ? `<button class="btn main big" data-do="again">Try again</button><button class="btn" data-go="${r.daily ? 'today' : 'challenges'}">${r.daily ? 'Daily challenge' : 'More challenges'}</button>` : r.crash ? '<button class="btn main big" data-do="again">Try again</button>' : '<button class="btn main big" data-go="contracts">Next contract</button><button class="btn" data-do="stay">Keep flying</button>'}<button class="btn quiet" data-do="quit">Main menu</button></div></div>`;
   }
 
   // ---------- clicks ----------
@@ -264,7 +277,7 @@ export class UI {
     g.sound.click();
     if (d.go) {
       if (d.go === 'pause') return this.show('pause');
-      if (g.state !== 'menu' && ['contracts', 'challenges', 'home', 'hangar', 'free', 'today'].includes(d.go)) return g.toMenu(d.go);
+      if (g.state !== 'menu' && ['contracts', 'challenges', 'home', 'hangar', 'free', 'today', 'career'].includes(d.go)) return g.toMenu(d.go);
       if (d.go === 'hangar') (this.look = save.plane), (this.tryPaint = this.trySmoke = null);
       if (d.go !== this.screen) this.pick = 0;
       this.sure = false;
@@ -275,6 +288,7 @@ export class UI {
     if (d.weather) return (s.weather = save.settings.weather = d.weather), store(), this.redraw(), g.previewTime(s.time, s.weather);
     if (d.start) return (s.start = d.start), this.redraw();
     if (d.pick) return (this.pick = +d.pick), this.redraw();
+    if (d.chap) return (this.chap = +d.chap), this.show('career');
     if (d.tab) return (this.tab = d.tab), (this.pick = 0), this.show('challenges');
     if (d.q) return g.setQuality(+d.q), this.redraw();
     if (d.plane) return (this.look = d.plane), (this.tryPaint = null), this.redraw(), g.showPlane(d.plane);
@@ -304,6 +318,7 @@ export class UI {
       },
       go: () => {
         if (this.screen === 'today') return g.startDaily();
+        if (this.screen === 'career') return g.startCareer(CHAPTERS[this.chap]);
         if (this.screen === 'free') return g.startFree(s.from, s.time, s.start, s.weather);
         if (this.screen === 'contracts') return g.startContract(this.offers[this.pick]);
         if (this.screen === 'challenges') return this.tab === 'races' ? g.startRace(RACES[this.pick]) : this.tab === 'strikes' ? g.startStrike(STRIKES[this.pick]) : this.tab === 'fires' ? g.startFire(FIRES[this.pick]) : this.tab === 'drops' ? g.startDrop(DROPS[this.pick]) : this.tab === 'shows' ? g.startShow(SHOWS[this.pick]) : this.tab === 'special' ? g.startSpecial(SPECIALS[this.pick]) : g.startLanding(LANDINGS[this.pick]);

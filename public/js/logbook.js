@@ -8,6 +8,7 @@ import { SITES } from './fires.js';
 import { ZONES } from './drops.js';
 import { TIMES } from './atmosphere.js';
 import { SPECIALS, SPECIAL_KINDS } from './specials.js';
+import { CHAPTERS } from './career.js';
 
 // ---------- badges ----------
 export const places = () => save.found.filter((f) => !f.startsWith('ap-')).length;
@@ -24,6 +25,8 @@ export const BADGES = [
   ['regular', 'Regular', 'Land 25 times', 3000, () => save.landings, 25],
   ['captain', 'Old Hand', 'Land 100 times', 10000, () => save.landings, 100],
   ['feather', 'Feather Touch', 'Get 95 points for a landing', 5000, () => save.bestLanding, 95],
+  ['school', 'Flying School', 'Finish the first part of the career', 3000, () => save.career || 0, 4],
+  ['career', 'A Life in the Air', 'Finish the whole career', 50000, () => save.career || 0, CHAPTERS.length],
   ['courier', 'Courier', 'Finish 5 contracts', 3000, () => save.contracts, 5],
   ['hauler', 'On Schedule', 'Finish 25 contracts', 12000, () => save.contracts, 25],
   ['scout', 'Scout', 'Find 4 landmarks', 3000, places, 4],

@@ -201,6 +201,9 @@ kbd { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 4px
 .badge, .badge:hover { background: rgba(238, 243, 246, 0.055); } .badge.has, .badge.has:hover { background: rgba(243, 193, 75, 0.13); }
 .badge .bar { margin-top: 8px; }
 
+.part { font: 600 16px var(--head); color: var(--amber); margin-top: 13px; } .part + .day-title { margin-top: 1px; }
+.says { margin: 8px 0 14px; padding-left: 14px; border-left: 3px solid var(--amber); color: #dbe4ea; font-size: 16.5px; line-height: 1.5; } .says cite { display: block; font-style: normal; font: 500 16px var(--head); color: var(--soft); margin-top: 7px; }
+.row.step { padding: 8px 14px; margin-bottom: 5px; } .row.step .t { font-size: 18px; font-weight: 500; } .row.step .medal { margin-right: 9px; }
 .facts.day b + b { margin-left: 7px; }
 
 /* settings, rooms */
@@ -279,7 +282,7 @@ kbd { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 4px
 @media (max-height: 700px) { .home nav { margin-top: 14px; gap: 0; } .home nav button { font-size: 26px; } .home nav button.fly { font-size: 40px; } }
 @media (max-height: 560px) {
   .wordmark { font-size: 44px; }
-  .home nav { margin-top: 8px; gap: 0; } .home nav button { font-size: 20px; line-height: 1.3; } .home nav button.fly { font-size: 28px; }
+  .home nav { margin-top: 8px; gap: 2px 30px; grid-template-columns: auto auto; justify-content: start; } .home nav button { font-size: 21px; line-height: 1.45; } .home nav button.fly { font-size: 28px; grid-column: 1 / -1; }
   .day-plane { height: 76px; } .day-title { font-size: 23px; margin-top: 9px; } .home nav button span { display: none; }
   .plate h2 { font-size: 26px; } .plate p { font-size: 14px; } .plate .keys { display: none; }
   .mini { width: 128px; height: 128px; }

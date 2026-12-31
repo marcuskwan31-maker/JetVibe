@@ -15,6 +15,8 @@ const TIPS = [
   'Every airport and landmark you visit for the first time gives you a bonus.',
   'Want company? Choose Fly together, make a room and give your friends the code.',
   'Flying too slowly makes the plane stall and drop. Nose down and more throttle fixes it.',
+  'New here? The career starts easy and teaches you everything. You even get planes for it.',
+  'Finish the whole career and the Antonov An-225 Mriya is yours.',
   'Special flights: lead a lost plane home, refuel in the air, or find a life raft.',
   'Air refuelling: come up slowly and make tiny moves. Close to the basket the game helps you a little.',
   'Looking for a life raft? Red flares go up from it every few seconds.',
