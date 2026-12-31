@@ -4,11 +4,14 @@
 import { AIRPORTS } from './worlddata.js';
 import { ends } from './missions.js';
 import { save } from './save.js';
+import { light, WEATHER } from './atmosphere.js';
 
 const R = Math.random, pick = (l) => l[Math.floor(R() * l.length)];
 const DIGITS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'niner'];
 const spell = (s) => String(s).split('').map((c) => (c === 'L' ? 'left' : c === 'R' ? 'right' : DIGITS[+c])).join(' ');
 const tower = (a) => a.name.replace(/ (International|City|Field|Air Base|Strip)$/, '') + ' Tower';
+// what the tower says about the weather
+const about = () => pick({ rain: ['The runway is wet.', 'A bit of rain, nothing to worry about.', 'Have a dry flight.'], storm: ['Thunderstorms all around. Take care.', 'Mind the gusts, and the lightning.', 'Rather you than me.'], fog: ['We can hardly see you from here.', 'Very low visibility. Trust your instruments.'] }[Object.keys(WEATHER).find((k) => WEATHER[k] === light.weather)] || (light.night ? ['Wind calm.', 'Have a good flight.', 'The stars are out.'] : ['Wind calm.', 'Have a good flight.', 'Nice day for it.']));
 // what they call you
 const sign = (spec) => ({ dc3: 'Dakota', ch47: 'Big Windy', f14: 'Tomcat', v22: 'Osprey', stearman: 'Stearman' }[spec.id] || { light: 'Skyhawk', glider: 'Glider', stunt: 'Extra', heli: 'Rescue', fighter: 'Viper', attack: 'Hog', bomber: 'Spirit', cargo: 'Hercules', fire: 'Scooper', warbird: spec.nick, bizjet: 'Gulfstream' }[spec.cls] || 'Halden') + ' ' + ((spec.id.charCodeAt(0) * 7 + spec.id.length * 3) % 90 + 10);
 const CHAT = [
@@ -63,7 +66,7 @@ export class Radio {
     // on the runway: cleared for take-off
     if (f.onGround && f.speed < 5 && !this.start && ad < a.len * 0.7 && !this.up && !f.cat) {
       this.start = true;
-      const e = ends(a).sort((p, q) => Math.cos(q.hdg - f.heading) - Math.cos(p.hdg - f.heading))[0], w = Math.hypot(f.wind.x, f.wind.z) > 2 ? 'Watch the wind from the side.' : pick(['Wind calm.', 'Have a good flight.', 'Nice day for it.']);
+      const e = ends(a).sort((p, q) => Math.cos(q.hdg - f.heading) - Math.cos(p.hdg - f.heading))[0], w = Math.hypot(f.wind.x, f.wind.z) > 2 ? 'Watch the wind from the side.' : about();
       if (spec.heli) this.call(tower(a), `${me}, you may go up whenever you like. ${w}`);
       else this.call(tower(a), `${me}, runway ${e.name}, cleared for take-off. ${w}`, `${me}, runway ${spell(e.name)}, cleared for take off. ${w}`);
     }

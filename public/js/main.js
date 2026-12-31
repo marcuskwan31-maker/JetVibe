@@ -428,6 +428,7 @@ function startFree(id = save.home, time = save.settings.time, how = 'runway', sk
       const e = takeoffEnd(a), x = e.x + e.dx * (e.len + 2500), z = e.z + e.dz * (e.len + 2500);
       flight.air(x, Math.max(surfaceAt(x, z), a.elev) + (spec.glider ? 750 : 450), z, e.hdg, lerp(spec.slow, spec.fast, 0.45), 0.6);
       if (spec.glider) hint('No engine. Fly to the eagles under the clouds and circle with them', 8, isTouch ? 'The down button opens the air brakes' : 'Hold Ctrl for the air brakes when you want to go down');
+      else if (spec.heli) hint(isTouch ? 'Stick: forwards, back and turn. Slider: up and down' : 'W S forwards and back   A D turn   Q E sideways   Shift Ctrl up and down', 7);
       else hint(isTouch ? 'Left: steer. Right: throttle' : 'W S nose   A D roll   Shift Ctrl throttle', 6);
     } else {
       onRunway(a);
@@ -1250,7 +1251,7 @@ function updateTrails(dt) {
   const high = on && !['light', 'stunt', 'warbird'].includes(spec.cls) ? clamp((f.pos.y - 2300) / 500, 0, 1) * 0.55 : 0, k = size();
   tips.forEach((r, i) => r.update(dt, model.spot(i ? 'tip_R' : 'tip_L', t1), pull, 0.06 + 0.05 * k, 0.12, 1.5, camera));
   const names = Object.keys(model.kit.spots).filter((n) => n.startsWith('exhaust'));
-  trails.forEach((r, i) => r.update(dt, names.length ? model.spot(names[i ? names.length - 1 : 0], t1) : t1.copy(f.pos), light.night ? high * 0.25 : high, 0.7 * Math.sqrt(k), 0.55, 9, camera, 30));
+  trails.forEach((r, i) => r.update(dt, names.length ? model.spot(names[i ? names.length - 1 : 0], t1) : t1.copy(f.pos), light.night ? high * 0.045 : high, 0.7 * Math.sqrt(k), 0.55, 9, camera, 30));
 }
 
 // ---------- a crash ----------
