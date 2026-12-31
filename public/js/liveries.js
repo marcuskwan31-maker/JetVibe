@@ -124,6 +124,7 @@ const BODY = {
   c172: { fin: [6, 8.4, 0.3, 1.8], title: [4.75, 0.08, 0.3] },
   spitfire: { fin: [7.3, 9.1, 0.2, 1.6], title: [5.05, 0.05, 0.55] },
   f16: { fin: [10.5, 15, 0.8, 3.2], title: [12.2, 2.2, 0.42] },
+  f18: { fin: [11.5, 17.4, 0.45, 3.05], title: [14.75, 1.9, 0.5] },
   f22: { fin: [12, 17, 0.5, 3], title: [13.9, 1.6, 0.42] },
   b2: { fin: [18, 21, 0, 1], title: [10, 0, 0.4] },
   sr71: { fin: [22, 28, 0.6, 3.5], title: [24.7, 2.5, 0.42] },
@@ -233,6 +234,28 @@ const LOOKS = {
     p.text(c.title, B.title[0], B.title[1], B.title[2], c.a, s, { align: 'center' });
     p.text('HV 041', B.title[0] + 0.35, B.title[1] - 0.42, 0.17, c.a, s, { align: 'center', weight: 600 });
     p.poly([[f0, ft - 0.42], [f1 + 1, ft - 0.42], [f1 + 1, ft - 0.2], [f0, ft - 0.2]], c.b);
+    p.jetBits(s, c, L);
+  },
+  // from the aircraft carrier: a big number on the nose, stripes at the top of the fins
+  navy(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin, ink = c.fins ? '#eef0f0' : c.a;
+    if (c.fins) {
+      p.poly([[f0 - 0.4, fz + 0.12], [f1 + 1, fz + 0.12], [f1 + 1, ft + 1], [f0 - 0.4, ft + 1]], c.a);
+      p.poly([[f0, 0.75], [f1 - 2.3, 1.75], [f1 + 1, 0.95], [f1 + 1, 1.25], [f1 - 2.3, 2.1], [f0, 1.05]], c.b);
+      p.line([[1.8, 0.02], [4.6, 0.2], [8.6, 0.3]], 0.07, c.a);
+    } else p.poly([[f0, ft - 0.42], [f1 + 1, ft - 0.42], [f1 + 1, ft - 0.16], [f0, ft - 0.16]], c.b);
+    p.text(c.title, B.title[0] + (c.fins ? 0.5 : 0), c.fins ? 2.45 : B.title[1], c.fins ? 0.42 : B.title[2], ink, s, { align: 'center' });
+    p.text(c.num, 2.45, -0.12, 0.36, c.a, s, { align: 'center' });
+    p.text('HVS VALIANT', 14.3, 0.28, 0.2, c.a, s, { align: 'center', weight: 600 });
+    p.jetBits(s, c, L);
+  },
+  // the display team: one bright line from nose to tail and bright fin tips
+  show(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin;
+    p.curve([[0.3, -0.22], [6.5, 0.2, 3, 0.02], [18.5, 0.12, 12, 0.3], [18.5, -0.06], [6.5, 0.02, 12, 0.1], [0.3, -0.3, 3, -0.2]], c.a);
+    p.poly([[f0, ft - 0.55], [f1 + 1, ft - 0.55], [f1 + 1, ft + 1], [f0, ft + 1]], c.a);
+    p.text(c.num, B.title[0], 1.45, 1.0, c.a, s, { align: 'center' });
+    p.text('HALDEN NAVY', 5.3, -0.32, 0.26, c.a, s, { align: 'center', weight: 600 });
     p.jetBits(s, c, L);
   },
   demo(p, s, c, L, B) {

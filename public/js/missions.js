@@ -207,7 +207,7 @@ export const LANDINGS = [
   { id: 'squall', name: 'Storm Front', plane: 'b737', at: 'HLD', time: 'golden', weather: 'storm', km: 7, wind: 5, stars: 4, pay: 14000, about: 'Rain on the windows, lightning ahead, and 160 people who would like to be on the ground.' },
   { id: 'soup', name: 'Pea Soup', plane: 'b787', at: 'SBY', time: 'morning', weather: 'fog', km: 7, stars: 4, pay: 13000, about: 'Fog down to the ground. You only see the runway at the very end, so trust the blue frames.' },
   { id: 'deck', name: 'First Trap', plane: 'f16', at: 'SHIP', time: 'day', km: 4.5, stars: 4, pay: 14000, about: 'A runway of 240 meters with water all around it. Fly the blue frames all the way down and let a cable catch you.' },
-  { id: 'pitch', name: 'Black Water', plane: 'f22', at: 'SHIP', time: 'night', km: 6, wind: 4, stars: 5, pay: 24000, about: 'The same small deck, at night. Pilots say nothing in flying is harder.' },
+  { id: 'pitch', name: 'Black Water', plane: 'f18', at: 'SHIP', time: 'night', km: 6, wind: 4, stars: 5, pay: 24000, about: 'The same small deck, at night. Pilots say nothing in flying is harder.' },
   { id: 'black', name: 'Blackbird Recovery', plane: 'sr71', at: 'RVN', time: 'night', km: 12, stars: 5, pay: 20000, about: 'Very little fuel, very little wing, and 185 knots over the fence.' },
 ];
 

@@ -12,7 +12,7 @@ import { Scenery, nightGlow } from './scenery.js';
 import { Bridge } from './bridge.js';
 import { Film, exposure } from './film.js';
 import { Recorder } from './recorder.js';
-import { AIRPORTS, PLACES, onShip, MAP_HALF, rad } from './worlddata.js';
+import { AIRPORTS, PLACES, onShip, MAP_HALF, rad, CARRIER } from './worlddata.js';
 import { byId, paintsFor, money } from './fleet.js';
 import { loadPlane, PlaneModel, cabinLight } from './planes.js';
 import { Flight, KTS } from './flight.js';
@@ -1228,7 +1228,7 @@ function update(dt, newFrame = true) {
   const d = frozen ? 0 : dt;
   place();
   const f = flight, on = crashT <= 0;
-  model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, night: light.night, engine: f.dead ? 0 : 1, dist: camera.position.distanceTo(f.pos), bay: weapons.open > 0 || drops.open > 0 ? 1 : 0 });
+  model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, night: light.night, engine: f.dead ? 0 : 1, dist: camera.position.distanceTo(f.pos), bay: weapons.open > 0 || drops.open > 0 ? 1 : 0, hook: spec.deck && f.gear && on && !f.held && !f.cat && (!f.onGround || f.wire) && Math.hypot(f.pos.x - CARRIER.x, f.pos.z - CARRIER.z) < 6000 ? 1 : 0 });
   if (state === 'flying') ghost.update(d, on && mission && mission.type === 'race' && !mission.over ? mission : null, f, model.group.quaternion);
   if (state !== 'menu' || d) updateCamera(frozen ? 0 : dt);
   const inside = view === 2 && state !== 'menu' && on;

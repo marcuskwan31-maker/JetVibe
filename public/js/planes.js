@@ -289,7 +289,7 @@ export class PlaneModel {
       this.group.add(s);
     }
     // smoothed state
-    this.s = { gear: 1, flaps: 0, pitch: 0, roll: 0, yaw: 0, brake: 0, bay: 0, ramp: 0, spin: 0, rpm: 0, fire: 0, t: Math.random() * 9 };
+    this.s = { gear: 1, flaps: 0, pitch: 0, roll: 0, yaw: 0, brake: 0, bay: 0, ramp: 0, hook: 0, spin: 0, rpm: 0, fire: 0, t: Math.random() * 9 };
     this.setPaint(paint || paintsFor(kit.id)[0]);
     this.update(0, { gear: 1, flaps: 0, throttle: 0 });
   }
@@ -317,6 +317,7 @@ export class PlaneModel {
     s.brake += ((c.brake || 0) - s.brake) * k;
     s.bay = dt ? toward(s.bay, c.bay || 0, dt * 2.6) : c.bay || 0;
     s.ramp = dt ? toward(s.ramp, c.bay || 0, dt * 0.55) : c.bay || 0;
+    s.hook = dt ? toward(s.hook, c.hook || 0, dt * 0.8) : c.hook || 0;
     const on = c.engine === undefined ? 1 : c.engine;
     s.rpm += ((0.28 + 0.72 * (c.throttle || 0)) * on - s.rpm) * (dt ? ease(1.6, dt) : 1);
     for (const n in P) {
@@ -331,6 +332,7 @@ export class PlaneModel {
         else if (w.startsWith('elevon')) a = -s.pitch * 0.3 - side * s.roll * 0.26;
         else if (w === 'rudder') a = s.yaw * 0.36;
         else if (w === 'ramp') a = s.ramp * 0.36; // (the C-130's ramp goes down, the hatch behind it up)
+        else if (w === 'hook') a = s.hook * 0.62; // (for the cables on the carrier)
         else if (w === 'hatch') a = s.ramp * 0.42;
         else if (w.startsWith('door')) a = s.bay * (w[4] === 'A' ? -1.5 : 1.5); // (the bomb bays)
         p.o.quaternion.copy(p.rest).multiply(q1.setFromAxisAngle(X, a));
@@ -365,7 +367,7 @@ export class PlaneModel {
     const thr = c.throttle || 0, want = spec.engine === 'burner' ? 0.12 * thr + 0.88 * Math.max(0, (thr - 0.86) / 0.14) : 0.1 * thr + 0.35 * Math.max(0, (thr - 0.92) / 0.08);
     s.fire += (want * on - s.fire) * (dt ? ease(6, dt) : 1);
     for (const f of this.flames) {
-      const wide = this.kit.id === 'f22', r = { f16: 0.4, f22: 0.6, sr71: 0.52, concorde: 0.5 }[this.kit.id] || 0.4;
+      const wide = this.kit.id === 'f22', r = { f16: 0.4, f18: 0.44, f22: 0.6, sr71: 0.52, concorde: 0.5 }[this.kit.id] || 0.4;
       const len = r * (3 + s.fire * 13);
       f.scale.set(r, wide ? r * 0.34 : r, len);
       f.material.uniforms.uPow.value = Math.min(1, 0.05 + s.fire) * (s.fire > 0.005 ? 1 : 0);

@@ -64,6 +64,12 @@ export const FLEET = [
     slow: 88, fast: 372, stall: 78, rotate: 98, approach: 110, turn: [0.6, 1.0, 0.24], ease: 3.4, push: 13, thrust: 5, runway: 850, grass: true, crates: 6, pax: 92, cargo: 20, pay: 4.6,
   },
   {
+    id: 'f18', name: 'F/A-18E Super Hornet', nick: 'Super Hornet', maker: 'Boeing', year: 1999, cls: 'fighter', price: 260000, cockpit: 'fighter', engine: 'burner', engines: 2,
+    about: 'Built for the aircraft carrier: strong legs, a big hook and wings that still hold it up when it flies slowly.',
+    facts: { 'Length': '18.3 m', 'Wingspan': '13.6 m', 'Real top speed': 'Mach 1.6', 'Crew': '1' },
+    slow: 112, fast: 640, stall: 92, rotate: 120, approach: 134, turn: [1.4, 2.7, 0.5], ease: 8.5, push: 58, thrust: 11.5, runway: 600, deck: true, pax: 0, cargo: 1.4, pay: 1.55, arms: { bomb: 6 },
+  },
+  {
     id: 'f22', name: 'F-22 Raptor', nick: 'Raptor', maker: 'Lockheed Martin', year: 2005, cls: 'fighter', price: 320000, cockpit: 'fighter', engine: 'burner', engines: 2,
     about: 'Thrust vectoring, supercruise and a shape radar can hardly see. Nothing here turns harder.',
     facts: { 'Length': '18.9 m', 'Wingspan': '13.6 m', 'Real top speed': 'Mach 2.25', 'Crew': '1' },
@@ -128,6 +134,12 @@ export const PAINTS = {
     { id: 'splinter', name: 'Blue Splinter', price: 12000, main: '#7fa0b8', wing: '#7fa0b8', belly: '#a9bcc8', engine: '#7fa0b8', camo: '#35526b', scale: 0.2, hard: 1, a: '#1f3346', b: '#c33a2c', title: '07', look: 'jet' },
     { id: 'mesa', name: 'Mesa', price: 12000, main: '#b79a72', wing: '#b79a72', belly: '#a5a59c', engine: '#b79a72', camo: '#7c5a3c', scale: 0.16, a: '#4a3525', b: '#4a3525', title: '21', look: 'jet' },
     { id: 'ember', name: 'Ember Demo', price: 26000, main: '#16181b', wing: '#16181b', belly: '#16181b', engine: '#16181b', a: '#e4572a', b: '#f0a23a', title: 'EMBER', look: 'demo' },
+  ],
+  f18: [
+    { id: 'deck', name: 'Deck Grey', price: 0, main: '#838b91', wing: '#838b91', belly: '#99a0a5', engine: '#838b91', camo: '#737b82', scale: 0.12, a: '#3f464d', b: '#3f464d', title: 'HV', look: 'navy', num: '207' },
+    { id: 'valiant', name: 'Valiant Squadron', price: 14000, main: '#8b9298', wing: '#8b9298', belly: '#a2a8ad', engine: '#8b9298', a: '#16243a', b: '#e3a92b', title: 'HV', look: 'navy', num: '200', fins: 1 },
+    { id: 'reef', name: 'Reef Aggressor', price: 18000, main: '#6f93a8', wing: '#6f93a8', belly: '#a9bcc8', engine: '#6f93a8', camo: '#2f4d63', scale: 0.17, hard: 1, a: '#17293a', b: '#c33a2c', title: '31', look: 'navy', num: '31' },
+    { id: 'display', name: 'Navy Display', price: 32000, main: '#142a55', wing: '#142a55', belly: '#142a55', engine: '#142a55', a: '#eab42c', b: '#eab42c', title: '1', look: 'show', num: '1' },
   ],
   spitfire: [
     { id: 'temperate', name: 'Temperate', price: 0, main: '#56603a', wing: '#56603a', belly: '#9fb0b0', engine: '#56603a', camo: '#5f4a35', scale: 0.32, hard: 1, a: '#d8dccf', b: '#9c2b22', title: 'HV A', look: 'warbird' },
