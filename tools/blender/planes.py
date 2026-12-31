@@ -1077,7 +1077,60 @@ def stearman():
     g = Merge(); c = P(6.55, 0, -0.32); g.add(rod('', P(6.35, 0, 0.05), c, 0.03), 'strut'); t, h = ringwheel(c, 0.12, 0.07); g.add(t, 'tire'); g.add(h, 'strut'); g.make('tailwheel')
     empty('eye', P(3.68, 0, 0.82)); light('beacon', P(1.9, 0, 1.44)); light('tail', P(7.5, 0, 0.5))
 
-dict(ask21=ask21, stearman=stearman, f14=f14, v22=v22, ch47=ch47, dc3=dc3, p51=p51, mig29=mig29, g650=g650, buran=buran, f35=f35, h145=h145, a380=a380, beluga=beluga, a10=a10, extra=extra, f18=f18, c130=c130, cl415=cl415, b2=b2, b737=b737, b787=b787, b747=b747, an225=an225, concorde=concorde, sr71=sr71, f22=f22, f16=f16, spitfire=spitfire, c172=c172)[WHO]()
+def beaver():
+    # the bush plane of the north: a square cabin behind a round engine, a wide straight wing, and two big floats
+    # with small wheels that fold up into them, so it can land on water and on runways
+    CG[0] = 3.05; INFO.update(length=9.25, span=14.63)
+    body('fuselage', [(0.5, 0, 0.5, 0.5, 0.5), (0.56, 0, 0.555, 0.555, 0.555), (0.8, 0, 0.6, 0.6, 0.6), (1.42, 0, 0.61, 0.61, 0.61, 2.1, 2.1), (1.5, -0.01, 0.585, 0.56, 0.62, 2.3, 2.5), (1.98, -0.03, 0.61, 0.61, 0.7, 2.7, 3.1), (2.6, -0.02, 0.635, 1.02, 0.75, 3.1, 3.5), (4.4, -0.02, 0.635, 1.02, 0.75, 3.1, 3.5), (5.1, 0.03, 0.58, 0.8, 0.68, 2.8, 3.2), (6.3, 0.16, 0.41, 0.48, 0.46, 2.4, 2.8), (7.7, 0.31, 0.22, 0.27, 0.25, 2.2, 2.4), (8.75, 0.42, 0.08, 0.13, 0.12), (9.0, 0.44, 0.03, 0.05, 0.05)], step=0.14, n=44, length=9.0, sharp=50)
+    # nine cylinders behind the propeller
+    lathe('intake', [(-0.02, 0.02), (-0.02, 0.5), (0.01, 0.51)], P(0.5, 0, 0), 'dark', n=32)
+    lathe('case', [(-0.2, 0.05), (-0.17, 0.13), (-0.05, 0.2), (0.02, 0.22)], P(0.46, 0, 0), 'strut', n=24)
+    g = Merge(); c = P(0.42, 0, 0)
+    for q in range(9):
+        a = q / 9 * math.tau; e = Vector((math.sin(a), 0, math.cos(a)))
+        for k in range(4): g.add(rod('', c + e * (0.21 + k * 0.058), c + e * (0.24 + k * 0.058), 0.074, n=12), 'metal' if k % 2 == 0 else 'dark')
+        g.add(rod('', c + e * 0.2, c + e * 0.44, 0.06, n=10), 'dark')
+    g.make('cylinders')
+    obj('pipe', *rod('', P(1.35, 0.32, -0.52), P(2.0, 0.36, -0.86), 0.07, n=14), 'hot')
+    obj('oilcooler', *slab(P(0.85, -0.13, -0.62), P(1.5, -0.13, -0.68), P(1.5, 0.13, -0.68), P(0.85, 0.13, -0.62), 0.12), 'paint')
+    prop('1', P(0.22, 0, 0), 1.3, 3, 0.2, 0.1, 0.16, pitch=0.4, tip='accent', spinner='metal')
+    wing('wing', [(0, 2.42, 0, 1.6, 0.15, 1.5), (6.7, 2.42, 0.2, 1.6, 0.14, 0), (7.05, 2.5, 0.21, 1.42, 0.12, 0), (7.24, 2.68, 0.212, 1.06, 0.1, 0), (7.31, 2.9, 0.212, 0.6, 0.08, 0)], ctl=[('flap1', 0.72, 3.9, 0.72), ('aileron', 3.95, 6.65, 0.74)], z0=1.04, camber=0.022)
+    wing('tail', [(0, 7.45, 0, 1.36, 0.09, 0), (2.0, 7.55, 0, 1.2, 0.09, 0), (2.28, 7.66, 0, 0.98, 0.08, 0), (2.42, 7.86, 0, 0.6, 0.06, 0)], ctl=[('elevator', 0.12, 2.0, 0.56)], z0=0.5, camber=0)
+    wing('fin', [(-0.1, 7.05, 0, 2.0, 0.08, 0), (0.45, 7.42, 0, 1.68, 0.09, 0), (1.0, 7.72, 0, 1.36, 0.08, 0), (1.36, 7.98, 0, 1.0, 0.07, 0), (1.5, 8.2, 0, 0.62, 0.05, 0)], ctl=[('rudder', -0.05, 1.34, 0.56)], vertical=True, both=False, z0=0.55)
+    wing('dorsal', [(0, 5.7, 0, 2.0, 0.05, 0), (0.42, 7.2, 0, 0.6, 0.08, 0)], vertical=True, both=False, z0=0.55)
+    wing('ventral', [(0, 7.2, 0, 1.3, 0.05, 0), (0.42, 7.6, 0, 0.75, 0.06, 0)], vertical=True, both=False, z0=-0.24)
+    def strut(nm, a, b, w=0.08, t=0.024, m='paint'):
+        V = []; F = []; k = 12
+        for p in (a, b):
+            for i in range(k): q = i / k * math.tau; V.append(p + Vector((math.sin(q) * t, math.cos(q) * w, 0)))
+        for i in range(k): F.append((i, (i + 1) % k, k + (i + 1) % k, k + i))
+        F += [tuple(range(k)), tuple(range(k, 2 * k))]
+        obj(nm, V, F, m)
+    xf = 1.36
+    for s, n in ((1, 'R'), (-1, 'L')):
+        strut('strut_' + n, P(3.0, s * 0.6, -0.55), P(3.02, s * 3.55, 1.1), 0.1, 0.034)
+        # the float: a flat deck, a sharp bottom, and a step in the middle that lets go of the water
+        body('float_' + n, [(0.42, -1.5, 0.03, 0.03, 0.04), (0.55, -1.51, 0.13, 0.1, 0.14, 2.2, 1.6), (1.0, -1.55, 0.27, 0.16, 0.32, 3, 1.4), (1.9, -1.6, 0.36, 0.21, 0.47, 3.4, 1.32), (3.0, -1.62, 0.38, 0.23, 0.53, 3.4, 1.3), (4.3, -1.62, 0.38, 0.23, 0.53, 3.4, 1.3), (4.36, -1.62, 0.375, 0.23, 0.38, 3.4, 1.45), (5.6, -1.58, 0.31, 0.2, 0.31, 3.2, 1.5), (6.9, -1.5, 0.15, 0.14, 0.14, 2.6, 1.7), (7.3, -1.47, 0.03, 0.04, 0.04)], 'belly', step=0.15, n=32, xoff=s * xf, sharp=32)
+        obj('walk_' + n, *slab(P(1.5, s * xf - 0.2, -1.385), P(5.3, s * xf - 0.18, -1.385), P(5.3, s * xf + 0.18, -1.385), P(1.5, s * xf + 0.2, -1.385), 0.012), 'dark')
+        g = Merge()
+        for d in (1.15, 5.75): g.add(rod('', P(d, s * xf - 0.1, -1.38), P(d, s * xf + 0.1, -1.38), 0.03, n=8), 'metal')
+        g.add(rod('', P(7.05, s * xf, -1.2), P(7.28, s * xf, -1.5), 0.02, n=8), 'metal'); g.add(slab(P(7.24, s * xf, -1.42), P(7.62, s * xf, -1.44), P(7.56, s * xf, -1.78), P(7.32, s * xf, -1.8), 0.02), 'metal')
+        g.add(rod('', P(2.35, s * 0.62, -0.75), P(2.5, s * xf, -1.36), 0.02, n=8), 'metal')
+        g.make('bits_' + n)
+        strut('strut_a' + n, P(1.75, s * (xf - 0.08), -1.4), P(1.95, s * 0.5, -0.66), 0.075); strut('strut_b' + n, P(4.6, s * (xf - 0.08), -1.4), P(4.4, s * 0.54, -0.72), 0.075); strut('strut_c' + n, P(1.75, s * (xf - 0.08), -1.4), P(4.4, s * 0.54, -0.72), 0.055, 0.02)
+        gear('main' + n, P(4.32, s * xf, -1.68), P(4.38, s * xf, -2.38), 0.27, 0.2, across=(0,), leg=0.055, fold='b')
+        gear('nose' + n, P(0.98, s * xf, -1.6), P(0.86, s * xf, -2.47), 0.18, 0.12, across=(0,), leg=0.045, fold='b')
+        light('nav' + n, P(3.1, s * 7.3, 1.26)); empty('tip_' + n, P(3.4, s * 7.3, 1.26)); light('land' + n, P(2.42, s * 5.0, 1.17))
+    g = Merge()
+    for d in (1.75, 4.6): g.add(rod('', P(d, -xf + 0.2, -1.52), P(d, xf - 0.2, -1.52), 0.045, n=10), 'strut')
+    for s in (1, -1): g.add(rod('', P(1.75, -s * (xf - 0.2), -1.5), P(4.6, s * (xf - 0.2), -1.5), 0.008, n=6), 'metal')
+    g.make('spreaders')
+    # steps to climb in, and the aerial on top
+    obj('mast', *rod('', P(4.3, 0, 0.98), P(4.45, 0, 1.5), 0.022, r2=0.012), 'dark')
+    g = Merge(); g.add(rod('', P(4.45, 0, 1.48), P(8.3, 0, 2.02), 0.006, n=6), 'dark'); g.make('aerial')
+    empty('eye', P(2.75, -0.31, 0.62)); light('beacon', P(8.5, 0, 2.08)); light('tail', P(9.05, 0, 0.5))
+
+dict(beaver=beaver, ask21=ask21, stearman=stearman, f14=f14, v22=v22, ch47=ch47, dc3=dc3, p51=p51, mig29=mig29, g650=g650, buran=buran, f35=f35, h145=h145, a380=a380, beluga=beluga, a10=a10, extra=extra, f18=f18, c130=c130, cl415=cl415, b2=b2, b737=b737, b787=b787, b747=b747, an225=an225, concorde=concorde, sr71=sr71, f22=f22, f16=f16, spitfire=spitfire, c172=c172)[WHO]()
 fix_normals()
 bpy.context.view_layer.update()
 zs = [(o.matrix_world @ v.co).z for o in bpy.data.objects if o.type == 'MESH' and not (WHO == 'v22' and o.name.startswith('prop_')) for v in o.data.vertices]  # (the Osprey never stands with its rotors forward)

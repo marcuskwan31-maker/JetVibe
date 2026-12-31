@@ -10,7 +10,7 @@ import { addSunShadow } from './materials.js';
 import { light } from './atmosphere.js';
 import { part, box, pipe } from './weapons.js';
 import { save } from './save.js';
-import { PADS, CARRIER, onShip, padAt } from './worlddata.js';
+import { PADS, DOCKS, dockAt, CARRIER, onShip, padAt } from './worlddata.js';
 import { KTS } from './flight.js';
 import { airport, fmtTime, RACES, buildRace } from './missions.js';
 
@@ -18,7 +18,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), wrap = (a) => Math.atan2
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), e1 = new THREE.Euler();
 const metres = (d) => (d > 950 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`);
 
-export const SPECIAL_KINDS = { lead: 'Lost plane', tank: 'Air refuelling', photo: 'Photo flight', search: 'Sea rescue', winch: 'Helicopter rescue', pads: 'Pinpoint landing', chase: 'Follow the leader', sling: 'Load on a rope', soar: 'Gliding' };
+export const SPECIAL_KINDS = { lead: 'Lost plane', tank: 'Air refuelling', photo: 'Photo flight', search: 'Sea rescue', winch: 'Helicopter rescue', pads: 'Pinpoint landing', chase: 'Follow the leader', sling: 'Load on a rope', dock: 'On the water', soar: 'Gliding' };
 // plane: the one you're lent; other: the one that flies along (at: where, in meters);
 // from: where you start; par: gold, silver, bronze in seconds
 export const SPECIALS = [
@@ -41,6 +41,9 @@ export const SPECIALS = [
   { id: 'roof', name: 'High Rise', kind: 'sling', plane: 'ch47', load: 'box', jobs: [{ at: [9640, -430], to: [11909, -1330], name: 'the tallest tower' }, { at: [9640, -430], to: [11244, -1218], name: 'the tower next door' }], from: [8700, 500], time: 'day', wind: 5, stars: 4, pay: 17000, par: [230, 320, 470], about: 'Two cooling machines have to go up to the roofs of Seabright, and the cranes are gone. The tallest tower is 222 meters high, and the wind blows up there.' },
   { id: 'warm', name: 'Warm Air', kind: 'soar', plane: 'ask21', from: [-14300, 5700], h: 430, climb: 1150, time: 'day', stars: 2, pay: 8000, par: [220, 290, 400], about: 'No engine, and you have to get up to 3,800 feet. Warm air rises under the clouds. The eagles know where, so find them and circle with them.' },
   { id: 'cross', name: 'Cross Country', kind: 'soar', plane: 'ask21', from: [-14300, 7300], h: 560, marks: [], to: 'TAB', time: 'golden', stars: 4, pay: 14000, par: [400, 490, 660], about: 'Across the water to the airfield on top of the mesa, ten kilometers without an engine. Get high first, then go. Whoever is in a hurry has to swim.' },
+  { id: 'mail', name: 'Island Mail', kind: 'dock', plane: 'beaver', list: ['W-TRN', 'W-SBY'], from: [23600, 5200], time: 'day', stars: 1, pay: 7500, par: [300, 390, 540], about: 'Two bags of letters for Tern Bay, and a cake for Seabright. No runways needed: come down between the orange buoys and let it float up to the dock.' },
+  { id: 'fjord', name: 'Quiet Water', kind: 'dock', plane: 'beaver', list: ['W-RAV'], from: [-4600, -16600], time: 'golden', stars: 2, pay: 9500, par: [150, 200, 290], about: 'The dock at the end of Raven Fjord has walls of rock on every side. The water there is as smooth as a mirror, if you leave it that way.' },
+  { id: 'doctor', name: 'Doctor on Floats', kind: 'dock', plane: 'beaver', list: ['W-ALD', 'W-PAL'], from: [-3800, 19400], time: 'night', weather: 'rain', wind: 4, stars: 4, pay: 16000, par: [430, 540, 700], about: 'It rains, it is dark, and somebody at Palm Bay is having a baby. Fetch the doctor at South Beach and hurry. The buoys have lights.' },
   { id: 'silent', name: 'Radio Silence', kind: 'lead', plane: 'spitfire', other: 'spitfire', paint: 'silver', who: 'an old silver Spitfire', at: [-9600, -25000], from: [-10400, -16400], to: 'GLB', time: 'night', stars: 3, pay: 11000, par: [210, 280, 390], about: 'Its radio and its instruments are dead, and it is dark. All you will see is its lights. Bring it to Glacier Bay.' },
   { id: 'night', name: 'Midnight Fill-up', kind: 'tank', plane: 'f22', other: 'c130', path: [-11000, -17800, 100, 4800, 1500], alt: 1750, kts: 235, time: 'night', stars: 4, pay: 17000, par: [105, 160, 240], about: 'The same trick with the lights off, high over the northern sea.' },
   { id: 'gale', name: 'Raft in the Storm', kind: 'search', plane: 'c130', at: [-12400, 15200], r: 2700, from: [-9000, 9000], time: 'golden', weather: 'storm', who: 'the crew of a fishing boat', stars: 4, pay: 18000, par: [210, 320, 500], about: 'Thunder, rain and high waves, and somewhere down there six people in a raft. Hurry.' },
@@ -48,6 +51,8 @@ export const SPECIALS = [
 
 // where to land: a helipad, or a spot on the carrier
 const spotOf = (id) => {
+  const w = DOCKS.find((d) => d.id === id);
+  if (w) return { id, name: w.name, x: w.ex, z: w.ez, y: 1, dock: w };
   if (id !== 'SHIP') {
     const a = !PADS.some((p) => p.id === id) && airport(id);
     return a ? { id, name: a.name, x: a.x, z: a.z, y: a.elev, field: true } : PADS.find((p) => p.id === id);
@@ -237,7 +242,7 @@ export class Special {
     this.title = def.name;
     this.kind = def.kind;
     this.t = this.hold = this.n = 0;
-    this.stage = { lead: 'find', tank: 'join', photo: 'join', search: 'search', winch: 'fly', pads: 'fly', chase: 'chase', sling: 'pick', soar: 'fly' }[def.kind];
+    this.stage = { lead: 'find', tank: 'join', photo: 'join', search: 'search', winch: 'fly', pads: 'fly', dock: 'fly', chase: 'chase', sling: 'pick', soar: 'fly' }[def.kind];
     company.reset();
   }
   get other() {
@@ -252,7 +257,7 @@ export class Special {
       for (let k = 0; k < 2600; k += 130) y = Math.max(y, surfaceAt(x + Math.sin(hdg) * k, z - Math.cos(hdg) * k));
       return { x, z, y: y + h, hdg };
     };
-    if (d.kind === 'winch' || d.kind === 'pads') {
+    if (d.kind === 'winch' || d.kind === 'pads' || d.kind === 'dock') {
       this.spots = d.kind === 'winch' ? d.spots.map(([x, z], i) => ({ x, z, y: d.sea ? 0 : surfaceAt(x, z), i, name: `${i + 1} of ${d.spots.length}` })) : d.list.map(spotOf);
       this.goal = d.to ? spotOf(d.to) : null;
       if (d.kind === 'winch') this.spots.forEach((s, i) => {
@@ -267,7 +272,7 @@ export class Special {
       if (d.wind) g.flight.wind.set(d.wind * 0.8, 0, d.wind * 0.6);
       const s = this.spots[0], jet = !spec.heli;
       const at = start(...d.from, s.x, s.z, jet ? 330 : 130);
-      return { ...at, y: Math.max(at.y, s.y + 60), kts: jet ? 250 : 80, throttle: jet ? 0.25 : 0.5 };
+      return { ...at, y: Math.max(at.y, s.y + 60), kts: spec.floats ? 115 : jet ? 250 : 80, throttle: spec.floats ? 0.65 : jet ? 0.25 : 0.5 };
     }
     if (d.kind === 'soar') {
       const m = d.climb ? [-16835, 4530] : [-14796, 9028]; // (the nearest warm air)
@@ -336,7 +341,7 @@ export class Special {
   }
   hint(touch) {
     const d = this.def;
-    return { soar: ['Fly to the birds under the cloud and circle with them', touch ? 'Lean the stick to the side and hold it' : 'Hold A or D and stay near the mark'], lead: [`Look for ${d.who} near the orange mark`, 'Fly up beside it so they can see you'], tank: ['Come up slowly behind the tanker', touch ? 'Small moves. The basket is the ring at the end of the hose' : 'Small moves. Put your nose into the ring at the end of the hose'], chase: ['Stay close behind the leader', 'Follow the smoke. The ring fills up while you are near'], photo: ['Fly into the orange ring beside the plane', 'Match its speed and hold still for the picture'], search: ['Fly to the circle and look for red flares', 'The raft is small. Stay below 1,500 feet'], winch: ['Fly to the orange mark, then hang still right above it', touch ? 'Stick: forwards, back and turn. Slider: up and down' : 'W S forwards and back   A D turn   Q E sideways   Shift Ctrl up and down'], sling: ['Hang still right above the load', touch ? 'Stick: forwards, back and turn. Slider: up and down' : 'W S forwards and back   A D turn   Q E sideways   Shift Ctrl up and down'], pads: d.plane === 'f35' ? ['Slow down below 270 kts and press J to stop in the air', 'Then W S A D to move and turn, Shift Ctrl up and down'] : ['Fly to the orange mark and land on the H', touch ? 'Slider: up and down' : 'Shift Ctrl up and down, Q E sideways'] }[d.kind];
+    return { dock: ['Land on the water, between the orange buoys', 'Then let it float up to the platform and stop'], soar: ['Fly to the birds under the cloud and circle with them', touch ? 'Lean the stick to the side and hold it' : 'Hold A or D and stay near the mark'], lead: [`Look for ${d.who} near the orange mark`, 'Fly up beside it so they can see you'], tank: ['Come up slowly behind the tanker', touch ? 'Small moves. The basket is the ring at the end of the hose' : 'Small moves. Put your nose into the ring at the end of the hose'], chase: ['Stay close behind the leader', 'Follow the smoke. The ring fills up while you are near'], photo: ['Fly into the orange ring beside the plane', 'Match its speed and hold still for the picture'], search: ['Fly to the circle and look for red flares', 'The raft is small. Stay below 1,500 feet'], winch: ['Fly to the orange mark, then hang still right above it', touch ? 'Stick: forwards, back and turn. Slider: up and down' : 'W S forwards and back   A D turn   Q E sideways   Shift Ctrl up and down'], sling: ['Hang still right above the load', touch ? 'Stick: forwards, back and turn. Slider: up and down' : 'W S forwards and back   A D turn   Q E sideways   Shift Ctrl up and down'], pads: d.plane === 'f35' ? ['Slow down below 270 kts and press J to stop in the air', 'Then W S A D to move and turn, Shift Ctrl up and down'] : ['Fly to the orange mark and land on the H', touch ? 'Slider: up and down' : 'Shift Ctrl up and down, Q E sideways'] }[d.kind];
   }
   // ---------- on the screen ----------
   lines(g) {
@@ -348,6 +353,7 @@ export class Special {
     if (this.kind === 'search') return [this.stage === 'search' ? ['Search', 'for a red flare'] : ['Drop a crate', 'next to the raft'], ...time];
     if (this.kind === 'winch') return [this.stage === 'home' ? ['Land at', this.goal.name] : this.hold > 0 ? ['Winch', `${Math.round(this.hold * 100)}%`, 'ahead'] : ['Hang above', this.spots[this.n]?.name || ''], ...(this.why ? [['Hint', this.why, 'warn']] : []), ...time];
     if (this.kind === 'sling') return [this.stage === 'pick' ? ['Hang above', 'the load'] : ['Set it down', this.def.jobs[this.n]?.name || ''], ...(this.def.jobs.length > 1 ? [['Delivered', `${this.n} of ${this.def.jobs.length}`]] : []), ...(this.why ? [['Hint', this.why, 'warn']] : []), ...time];
+    if (this.kind === 'dock') return [[g.flight.afloat ? 'Float up to' : 'Land at', this.spots[this.n]?.name || ''], ...(this.spots.length > 1 ? [['Stops', `${this.n} of ${this.spots.length}`]] : []), ...time];
     if (this.kind === 'pads') return [['Land on', this.spots[this.n]?.name || ''], ...(this.spots.length > 1 ? [['Landings', `${this.n} of ${this.spots.length}`]] : []), ...time];
     const d = this.other.pos.distanceTo(f.pos);
     if (this.kind === 'chase') return [['Shadow', `${Math.round(this.n)}%`, this.good ? 'ahead' : ''], ['Distance', metres(d), d > 600 ? 'warn' : ''], ...time];
@@ -369,9 +375,9 @@ export class Special {
       if (this.stage === 'pick') return { x: h.p.x, y: h.p.y, z: h.p.z, label: 'Load' };
       return { x: j.to[0], y: this.floor(...j.to) + 2, z: j.to[1], label: 'Set it down here' };
     }
-    if (this.kind === 'winch' || this.kind === 'pads') {
+    if (this.kind === 'winch' || this.kind === 'pads' || this.kind === 'dock') {
       const s = this.stage === 'home' ? this.goal : this.spots[this.n];
-      return s ? { x: s.x, y: s.y + (this.stage === 'home' || this.kind === 'pads' ? 1 : 2), z: s.z, label: s === this.goal || this.kind === 'pads' ? s.name : 'Here' } : null;
+      return s ? { x: s.x, y: s.y + (this.stage === 'home' || this.kind === 'pads' ? 1 : 2), z: s.z, label: s === this.goal || this.kind !== 'winch' ? s.name : 'Here' } : null;
     }
     const b = this.other, a = this.def.to && airport(this.def.to);
     if (this.kind === 'search') return this.stage === 'drop' ? this.drops.goal() : this.inside ? null : { x: this.def.at[0], y: 60, z: this.def.at[1], label: 'Search area' };
@@ -396,7 +402,7 @@ export class Special {
     if (this.kind === 'soar') return this.soar(dt, g);
     if (this.kind === 'search') return this.search(dt, g);
     if (this.kind === 'winch') return this.winch(dt, g);
-    if (this.kind === 'pads') return this.pads(dt, g);
+    if (this.kind === 'pads' || this.kind === 'dock') return this.pads(dt, g);
     if (this.kind === 'sling') return this.sling(dt, g);
     this.d = b.pos.distanceTo(f.pos);
     if (this.kind === 'chase') return this.chase(dt, g);
@@ -556,7 +562,7 @@ export class Special {
   // on the ground at the right place?
   isAt(s, g) {
     const p = g.flight.pos;
-    return g.flight.onGround && g.flight.speed < 6 && (s.field ? Math.hypot(p.x - s.x, p.z - s.z) < 750 : s.id === 'SHIP' ? onShip(p.x, p.z) : padAt(p.x, p.z) === s);
+    return g.flight.onGround && g.flight.speed < 6 && (s.dock ? g.flight.afloat && dockAt(p.x, p.z) === s.dock : s.field ? Math.hypot(p.x - s.x, p.z - s.z) < 750 : s.id === 'SHIP' ? onShip(p.x, p.z) : padAt(p.x, p.z) === s);
   }
   // a glider: up to a height, or around some places and down on a runway
   soar(dt, g) {
@@ -583,7 +589,8 @@ export class Special {
     if (this.hold < 1.6) return;
     this.hold = 0;
     this.n++;
-    if (this.n === this.spots.length) return this.done(g, `down on ${s.name}`);
+    if (s.dock) (save.docks ||= []).includes(s.id) || save.docks.push(s.id);
+    if (this.n === this.spots.length) return this.done(g, s.dock ? `tied up at ${s.name}` : `down on ${s.name}`);
     g.sound.chime(3);
     g.toast('Neat', `Now to ${this.spots[this.n].name}`, 'find');
   }

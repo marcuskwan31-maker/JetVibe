@@ -61,6 +61,7 @@ export class Flight {
     this.wire = 0;
     this.held = false;
     this.hover = null; // standing still in the air (hover.js)
+    this.afloat = false; // standing or running on the water, on floats
     this.gust = null; // bad weather (weather.js): { push (m/s), roll, pitch (how fast it rocks you) }
   }
   // standing on the ground, heading in radians
@@ -95,6 +96,7 @@ export class Flight {
     this.quat.setFromAxisAngle(Y, -this.hdg).multiply(tq.setFromAxisAngle(X, this.gp));
   }
   get height() {
+    if (this.afloat) return 0;
     return this.pos.y - this.wheels - this.world.ground(this.pos.x, this.pos.z);
   }
 
@@ -106,7 +108,8 @@ export class Flight {
     this.roll += (input.roll - this.roll) * ease;
     this.yaw += (input.yaw - this.yaw) * ease;
     this.throttle = this.dead ? 0 : clamp(this.throttle + input.throttle * dt * 0.6, 0, 1);
-    if (this.onGround) this.stepGround(dt, input);
+    if (this.afloat) this.stepWater(dt, input);
+    else if (this.onGround) this.stepGround(dt, input);
     else this.stepAir(dt, input);
   }
 
@@ -171,7 +174,10 @@ export class Flight {
     this.flaps = this.braking && v > 20 ? 1 : 0.35;
     this.g = 1;
     this.fpm = 0;
-    if (W.water(p.x, p.z)) return this.events.push({ type: 'crash', why: 'water' });
+    if (W.water(p.x, p.z)) {
+      if (!s.floats) return this.events.push({ type: 'crash', why: 'water' });
+      return void (this.afloat = true); // (down the beach and into the sea)
+    }
     if (Math.abs(slope) > 0.3 && v > 12) return this.events.push({ type: 'crash', why: 'ground' });
     // off we go
     if (this.cat || this.wire || this.held) return;
@@ -182,6 +188,47 @@ export class Flight {
       this.place();
       p.y += 0.05;
       if (s.glider) this.tow = { x: p.x + dx * 1150, y: g + 1, z: p.z + dz * 1150, t: 0, from: g };
+      this.events.push({ type: 'liftoff' });
+    }
+  }
+
+  // on floats: slow and heavy at first, then up on the step, where they hardly touch the water any more
+  stepWater(dt, input) {
+    const s = this.spec, W = this.world, p = this.pos, rot = s.rotate * KTS;
+    let v = this.speed * KTS;
+    const u = v / rot, plane = clamp((u - 0.35) / 0.4, 0, 1), hump = Math.max(0, 1 - Math.abs(u - 0.36) / 0.3), pull = this.throttle;
+    v = Math.max(0, v + (s.thrust * pull * (1 - Math.min(1, v / (s.fast * KTS))) - (v > 0.02 ? 0.3 + 0.9 * Math.min(1, u / 0.36) + 0.9 * hump - 0.25 * plane + (pull < 0.04 ? 0.5 * u : 0) : 0)) * dt);
+    const steer = clamp(input.yaw + input.roll, -1, 1);
+    this.steer = (this.steer || 0) + (steer - (this.steer || 0)) * (1 - Math.exp(-3 * dt));
+    this.hdg += ((this.steer * 0.55 * Math.min(1, v / 3 + pull * 0.6)) / (1 + v / 11)) * dt;
+    const dx = Math.sin(this.hdg), dz = -Math.cos(this.hdg), x = p.x + (dx * v + this.wind.x * 0.04) * dt, z = p.z + (dz * v + this.wind.z * 0.04) * dt;
+    this.braking = false;
+    this.gear = this.bump = this.aoa = this.fpm = 0;
+    this.flaps = 0.5;
+    this.g = 1;
+    if (W.water(x, z) && !W.dock(x, z)) (p.x = x), (p.z = z);
+    else if (!W.dock(x, z) && Math.abs(W.ground(x + dx * 10, z + dz * 10) - W.ground(x, z)) < 2 && v < 14) {
+      // up a gentle beach on the wheels
+      this.afloat = false;
+      this.gear = 1;
+      p.x = x;
+      p.z = z;
+    } else if (v > 9) return this.events.push({ type: 'crash', why: 'shore' });
+    else v = 0;
+    this.speed = v / KTS;
+    this.vel.set(dx * v, 0, dz * v);
+    const t = (this.sway = (this.sway || 0) + dt), calm = 1 - 0.7 * plane;
+    p.y += (s.floats + plane * 0.24 + calm * (0.05 * Math.sin(t * 1.15) + 0.03 * Math.sin(t * 1.9 + 1)) - p.y) * (1 - Math.exp(-7 * dt));
+    const want = 0.03 + hump * 0.1 * Math.min(1, pull * 2) + plane * (0.015 + Math.max(0, this.pitch) * 0.1) + calm * 0.013 * Math.sin(t * 0.95 + 2);
+    this.gp += (want - this.gp) * (1 - Math.exp(-2.6 * dt));
+    this.place();
+    this.quat.multiply(tq.setFromAxisAngle(Z, calm * 0.017 * Math.sin(t * 1.35) + this.steer * Math.min(1, u * 2) * 0.05));
+    if ((u > 1 && this.gp > 0.055 && this.pitch > 0.15) || (u > 1.28 && pull > 0.35)) {
+      this.onGround = this.afloat = false;
+      this.airTime = 0;
+      this.gp = Math.max(this.gp, 0.06);
+      this.place();
+      p.y += 0.06;
       this.events.push({ type: 'liftoff' });
     }
   }
@@ -238,8 +285,10 @@ export class Flight {
       const down = t2.crossVectors(f, Y);
       if (down.lengthSq() > 0.01 && f.y > -0.6) q.premultiply(tq.setFromAxisAngle(down.normalize(), -sink * 0.45 * dt));
     }
+    // on floats, the last meters down to the water: it settles by itself
+    if (s.floats && low <= 3.2 && this.speed < s.stall * 1.05 && this.throttle < 0.5) this.vel.y = Math.min(this.vel.y, -0.8);
     // a cushion of air near the ground helps to flare
-    const landing = this.gear > 0.5 && this.speed < s.approach * 1.35;
+    const landing = (this.gear > 0.5 || s.floats) && this.speed < s.approach * 1.35;
     if (landing && low < 16 && !W.ship(p.x, p.z) && this.vel.y < -1.2 && input.pitch > -0.3 && f.y < -0.01) {
       const axis = t2.crossVectors(f, Y).normalize();
       q.premultiply(tq.setFromAxisAngle(axis, (this.easy ? 0.08 : 0.05) * (1 - low / 16) * dt * (this.speed / 60)));
@@ -283,7 +332,25 @@ export class Flight {
       if (this.manualGear) this.manualGear = null;
       this.gear = 0;
     }
-    if (this.manualGear !== null) this.gear = this.manualGear;
+    // floats come down on the water. (Their little wheels know by themselves when they're needed)
+    const wet = !!s.floats && W.water(p.x, p.z);
+    if (wet && p.y <= s.floats) {
+      if (vy > 0 && this.airTime < 1) p.y = s.floats;
+      else {
+        const nose = Math.asin(clamp(f.y, -1, 1)), bank0 = Math.abs(this.bank);
+        if (-vy > (this.easy ? 12 : 9.5) || bank0 > (this.easy ? 0.5 : 0.34) || nose < -0.3 || this.speed > s.approach * 2) return this.events.push({ type: 'crash', why: 'water' });
+        this.onGround = this.afloat = true;
+        this.hdg = this.heading;
+        this.gp = clamp(nose + this.aoa, 0, 0.16);
+        this.roll = this.steer = this.gear = 0;
+        this.manualGear = null;
+        p.y = s.floats;
+        this.events.push({ type: 'touchdown', water: true, fpm: Math.max(0, -vy) * 196.85, bank: bank0, speed: this.speed, paved: false, x: p.x, z: p.z, hdg: this.hdg });
+        return this.place();
+      }
+    }
+    if (s.floats) this.gear = low < 12 ? +!wet : low < 60 ? +!W.water(p.x + this.vel.x * 1.2, p.z + this.vel.z * 1.2) : +(this.toRunway && low < 330 && vy < 1.5 && this.speed < s.approach * 1.6);
+    else if (this.manualGear !== null) this.gear = this.manualGear;
     else if (s.fixedGear) this.gear = 1;
     else if (s.hull && !this.toRunway) this.gear = 0; // (coming down for the fire or the sea, not to land)
     else if (this.dead && low < 160) this.gear = 1; // (no second try, so out they come)
@@ -292,7 +359,7 @@ export class Flight {
     this.flaps = this.speed < s.approach * 1.2 ? 1 : this.speed < s.approach * 1.45 ? 0.5 : 0;
 
     // touching down
-    if (low <= 0 && !sea) {
+    if (low <= 0 && !sea && !wet) {
       const sink = Math.max(0, (W.ground(p.x, p.z) - under) / dt - vy), bankNow = Math.abs(this.bank), nose = Math.asin(clamp(f.y, -1, 1));
       if (W.water(p.x, p.z)) return this.events.push({ type: 'crash', why: 'water' });
       const ground = W.ground(p.x, p.z), steep = W.ship(p.x, p.z) ? 0 : Math.abs(W.ground(p.x + f.x * 20, p.z + f.z * 20) - ground) / 20;

@@ -13,7 +13,7 @@ const tower = (a) => a.name.replace(/ (International|City|Field|Air Base|Strip)$
 // what the tower says about the weather
 const about = () => pick({ rain: ['The runway is wet.', 'A bit of rain, nothing to worry about.', 'Have a dry flight.'], storm: ['Thunderstorms all around. Take care.', 'Mind the gusts, and the lightning.', 'Rather you than me.'], fog: ['We can hardly see you from here.', 'Very low visibility. Trust your instruments.'] }[Object.keys(WEATHER).find((k) => WEATHER[k] === light.weather)] || (light.night ? ['Wind calm.', 'Have a good flight.', 'The stars are out.'] : ['Wind calm.', 'Have a good flight.', 'Nice day for it.']));
 // what they call you
-const sign = (spec) => ({ dc3: 'Dakota', ch47: 'Big Windy', f14: 'Tomcat', v22: 'Osprey', stearman: 'Stearman' }[spec.id] || { light: 'Skyhawk', glider: 'Glider', stunt: 'Extra', heli: 'Rescue', fighter: 'Viper', attack: 'Hog', bomber: 'Spirit', cargo: 'Hercules', fire: 'Scooper', warbird: spec.nick, bizjet: 'Gulfstream' }[spec.cls] || 'Halden') + ' ' + ((spec.id.charCodeAt(0) * 7 + spec.id.length * 3) % 90 + 10);
+const sign = (spec) => ({ dc3: 'Dakota', ch47: 'Big Windy', f14: 'Tomcat', v22: 'Osprey', stearman: 'Stearman', beaver: 'Beaver' }[spec.id] || { light: 'Skyhawk', glider: 'Glider', stunt: 'Extra', heli: 'Rescue', fighter: 'Viper', attack: 'Hog', bomber: 'Spirit', cargo: 'Hercules', fire: 'Scooper', warbird: spec.nick, bizjet: 'Gulfstream' }[spec.cls] || 'Halden') + ' ' + ((spec.id.charCodeAt(0) * 7 + spec.id.length * 3) % 90 + 10);
 const CHAT = [
   ['Halden 41', 'Good morning, Halden 41 with you, flight level one two zero. Smooth ride up here.'],
   ['Cargo 88', 'Cargo 88, we have the volcano on our right. The passengers would love this. We only have cheese.'],

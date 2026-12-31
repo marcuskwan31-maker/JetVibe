@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { sunShadow, sunLights, SHADOW_UV } from './materials.js';
 import { pictureSize } from './picture.js';
+import { light } from './atmosphere.js';
 
 const G = 9.81;
 const N_WAVES = 64;
@@ -394,22 +395,25 @@ class Spray {
     this.mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { uScale: { value: 300 } },
+      uniforms: { uScale: { value: 300 }, uLit: { value: new THREE.Vector3(1, 1, 1) } },
       vertexShader: /* glsl */ `
-        attribute float aLife; attribute float aSize; uniform float uScale; varying float vL;
+        attribute float aLife; attribute float aSize; uniform float uScale; varying float vL; varying vec2 vY;
         void main() {
           vL = aLife;
+          vY = vec2( position.y, aSize * 0.5 );
           vec4 mv = modelViewMatrix * vec4( position, 1.0 );
           gl_Position = projectionMatrix * mv;
           gl_PointSize = aLife > 0.0 ? aSize * uScale / max( 1.0, - mv.z ) : 0.0;
         }`,
       fragmentShader: /* glsl */ `
-        varying float vL;
+        varying float vL; varying vec2 vY; uniform vec3 uLit;
         void main() {
           vec2 c = gl_PointCoord * 2.0 - 1.0;
           float r = dot( c, c );
           if ( r > 1.0 ) discard;
-          gl_FragColor = vec4( 0.93, 0.97, 1.0, ( 1.0 - r ) * vL * 0.4 );
+          // fades out where it meets the water, so the surface doesn't cut it in half
+          float low = smoothstep( 0.0, 0.9, ( vY.x - c.y * vY.y ) / max( 0.4, vY.y ) );
+          gl_FragColor = vec4( vec3( 0.93, 0.97, 1.0 ) * uLit, ( 1.0 - r ) * vL * 0.4 * low );
         }`,
     });
     this.points = new THREE.Points(geo, this.mat);
@@ -419,7 +423,7 @@ class Spray {
   update(dt, strength, jetPos, jetVel, camera, renderer) {
     const { p, v, life, max, size, n } = this;
     // new spray, more the lower and faster you fly
-    if (strength > 0) {
+    if (strength > 0.05) {
       this.carry += dt * 220 * strength;
       while (this.carry >= 1) {
         this.carry -= 1;
@@ -433,7 +437,7 @@ class Spray {
         v[i * 3 + 1] = 4 + Math.random() * 16 * strength;
         v[i * 3 + 2] = jetVel.z * 0.35 + Math.sin(a) * (4 + Math.random() * 10);
         max[i] = life[i] = 0.9 + Math.random() * 1.1;
-        size[i] = 1.2 + Math.random() * 2.2;
+        size[i] = (1.2 + Math.random() * 2.2) * Math.min(1, 0.35 + strength * 1.5); // (small splashes from a slow plane)
       }
     }
     const al = this.points.geometry.attributes.aLife, as = this.points.geometry.attributes.aSize;
@@ -458,7 +462,10 @@ class Spray {
     al.needsUpdate = true;
     as.needsUpdate = true;
     // point size in pixels per meter at 1 m away
-    const h = pictureSize(renderer).y;
+    const h = pictureSize(renderer).y, L = this.mat.uniforms.uLit.value;
+    // white by day, dim at night
+    L.copy(light.sunE).multiplyScalar(0.22 * Math.max(0.15, light.dir.y)).add(light.ambient).multiplyScalar(2);
+    L.set(Math.min(1, L.x), Math.min(1, L.y), Math.min(1, L.z));
     this.mat.uniforms.uScale.value = h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
   }
 }

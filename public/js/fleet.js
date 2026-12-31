@@ -11,6 +11,7 @@
 //   pay          what it earns per km and unit of work, compared to a small plane
 //   high         looks down on it more from behind (a flying wing is only a line from the back)
 //   hull, tank   a flying boat: how deep its belly is (m) and how much water it scoops up (t), see fires.js
+//   floats       stands on two floats: how high it sits above the water (m); it can land on the sea (docks.js)
 //   deck         strong enough for the aircraft carrier: a hook at the back, and a catapult at the front (carrier.js)
 //   heli         no wings at all: always flies the way hover.js does it
 //   tilt         its rotors turn from up to forwards (V-22)
@@ -23,6 +24,7 @@
 export const CLASSES = {
   light: { name: 'Light aircraft', short: 'Light' },
   glider: { name: 'Glider', short: 'Glider' },
+  float: { name: 'Floatplane', short: 'Floatplane' },
   warbird: { name: 'Warbird', short: 'Warbird' },
   fighter: { name: 'Fighter', short: 'Fighter' },
   airliner: { name: 'Airliner', short: 'Airliner' },
@@ -81,6 +83,12 @@ export const FLEET = [
     about: 'Made for one thing: aerobatics. It rolls all the way round in a second and a half, and flies upside down just as happily.',
     facts: { 'Length': '7.0 m', 'Wingspan': '8.0 m', 'Real top speed': '220 kts', 'Load': '±10 g' },
     slow: 58, fast: 226, stall: 54, rotate: 62, approach: 78, turn: [2.1, 4.3, 0.85], ease: 11, push: 19, thrust: 6, runway: 350, fixedGear: true, grass: true, tail: 0.17, pax: 1, cargo: 0.1, pay: 1.7,
+  },
+  {
+    id: 'beaver', name: 'DHC-2 Beaver', nick: 'Beaver', maker: 'de Havilland Canada', year: 1948, cls: 'float', price: 62000, cockpit: 'light', engine: 'radial', engines: 1,
+    about: 'The bush plane of the north. It lands on lakes and bays as happily as on runways, and brings the mail to places that have never seen a road.',
+    facts: { 'Length': '9.2 m', 'Wingspan': '14.6 m', 'Real top speed': '137 kts', 'Seats': '7' },
+    slow: 50, fast: 150, stall: 46, rotate: 53, approach: 64, turn: [0.95, 1.4, 0.42], ease: 5.5, push: 10, thrust: 3.9, runway: 350, grass: true, floats: 1.8, crates: 2, pax: 6, cargo: 0.7, pay: 2.5,
   },
   {
     id: 'dc3', name: 'Douglas DC-3', nick: 'DC-3', maker: 'Douglas', year: 1936, cls: 'airliner', price: 72000, cockpit: 'airliner', engine: 'radial', engines: 2,
@@ -273,6 +281,12 @@ export const PAINTS = {
     { id: 'club', name: 'Gliding Club', price: 0, main: '#f3f5f6', wing: '#f3f5f6', belly: '#c9241b', engine: '#f3f5f6', a: '#c9241b', b: '#1d3f73', title: 'HV-21', num: 'K', look: 'sail' },
     { id: 'dawn', name: 'Early Bird', price: 3000, main: '#f3f5f6', wing: '#f3f5f6', belly: '#f08a24', engine: '#f3f5f6', a: '#f08a24', b: '#f2c230', title: 'HV-DWN', num: '7', look: 'sail' },
     { id: 'alpine', name: 'Alpine Blue', price: 4500, main: '#f3f5f6', wing: '#f3f5f6', belly: '#1f6fb5', engine: '#f3f5f6', a: '#1f6fb5', b: '#62b9e8', title: 'HV-ALP', num: 'AL', look: 'sail' },
+  ],
+  beaver: [
+    { id: 'north', name: 'North Star', price: 0, main: '#b5251c', wing: '#b5251c', belly: '#d5d9db', engine: '#b5251c', a: '#f0eee6', b: '#1b1f24', title: 'HV-BVR', look: 'bush' },
+    { id: 'mail', name: 'Island Mail', price: 5000, main: '#f0ece0', wing: '#e6e2d6', belly: '#17456e', engine: '#f0ece0', a: '#17456e', b: '#f0a323', title: 'ISLAND MAIL', look: 'bush' },
+    { id: 'moss', name: 'Moss', price: 5000, main: '#2f5140', wing: '#e8e3d2', belly: '#e8e3d2', engine: '#2f5140', a: '#e8e3d2', b: '#d98a2b', title: 'HV-MSS', look: 'bush' },
+    { id: 'lagoon', name: 'Lagoon', price: 8000, main: '#12969c', wing: '#f3f1ea', belly: '#f3f1ea', engine: '#12969c', a: '#f3f1ea', b: '#f27d4a', title: 'CORAL HOPPER', look: 'bush' },
   ],
   stearman: [
     { id: 'cadet', name: 'Cadet', price: 0, main: '#1f4f8c', wing: '#f0b21e', belly: '#f0b21e', engine: '#1f4f8c', a: '#eef0ea', b: '#c0281e', title: '41', look: 'trainer' },

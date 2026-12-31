@@ -121,7 +121,7 @@ export class Drops {
     this.spec = spec;
     this.has = !!(spec && spec.crates);
     this.max = this.has ? spec.crates : 0;
-    this.size = spec && spec.cls === 'light' ? 0.42 : 1;
+    this.size = spec && (spec.cls === 'light' || spec.floats) ? 0.42 : 1;
     this.n = this.max;
   }
   reset() {

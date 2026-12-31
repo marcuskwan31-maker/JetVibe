@@ -1,6 +1,6 @@
 // The map: made from the terrain itself (colours, hills, water), used for the small map while
 // flying, the big map, and the route picture on the contract board.
-import { PADS, PLACES, TOWNS, ROADS, LANDMARKS, ISLANDS, MAP_HALF, MAP_SIZE, MAP_N, smoothLine, lineMeters, rad, hdgDir } from './worlddata.js';
+import { PADS, DOCKS, PLACES, TOWNS, ROADS, LANDMARKS, ISLANDS, MAP_HALF, MAP_SIZE, MAP_N, smoothLine, lineMeters, rad, hdgDir } from './worlddata.js';
 import { land } from './ground.js';
 import { save } from './save.js';
 import { RANGES } from './weapons.js';
@@ -141,6 +141,10 @@ export class MiniMap {
       const [x, y] = toScreen(p.x, p.z);
       if (x > -9 && y > -9 && x < W + 9 && y < W + 9) padMark(g, x, y, 6 * dpr);
     }
+    for (const p of DOCKS) {
+      const [x, y] = toScreen(p.ex, p.ez);
+      if (x > -9 && y > -9 && x < W + 9 && y < W + 9) dockMark(g, x, y, 6 * dpr);
+    }
     for (const r of RANGES) {
       const [x, y] = toScreen(r.x, r.z);
       if (x > -9 && y > -9 && x < W + 9 && y < W + 9) range(g, x, y, 7 * dpr);
@@ -193,6 +197,22 @@ export class MiniMap {
 }
 
 // a helipad
+function dockMark(g, x, y, r) {
+  // (a small anchor)
+  g.beginPath();
+  g.arc(x, y, r, 0, 7);
+  g.fillStyle = '#1f5f8f';
+  g.fill();
+  g.lineWidth = r * 0.22;
+  g.strokeStyle = '#fff';
+  g.stroke();
+  g.lineWidth = r * 0.19;
+  g.beginPath();
+  g.arc(x, y - r * 0.44, r * 0.13, 0, 7);
+  g.moveTo(x, y - r * 0.3), g.lineTo(x, y + r * 0.55), g.moveTo(x - r * 0.28, y - r * 0.12), g.lineTo(x + r * 0.28, y - r * 0.12);
+  g.moveTo(x + r * 0.48, y + r * 0.12), g.arc(x, y + r * 0.08, r * 0.48, 0.08, Math.PI - 0.08);
+  g.stroke();
+}
 function padMark(g, x, y, r) {
   g.beginPath();
   g.arc(x, y, r, 0, 7);
@@ -362,6 +382,7 @@ export class BigMap {
       for (const r of RANGES) range(g, X(r.x), Y(r.z), 6 * dpr), mark(X(r.x), Y(r.z), 6 * dpr), tag(r.name, X(r.x), Y(r.z), 14, 12, '#ffd2c4');
     }
     if (!s.small) for (const p of PADS) padMark(g, X(p.x), Y(p.z), 6.5 * dpr), mark(X(p.x), Y(p.z), 6.5 * dpr), this.zoom > 1.7 && tag(p.name, X(p.x), Y(p.z), 14, 12, '#d5f2dc');
+    if (!s.small) for (const p of DOCKS) dockMark(g, X(p.ex), Y(p.ez), 6.5 * dpr), mark(X(p.ex), Y(p.ez), 6.5 * dpr), this.zoom > 1.7 && tag(p.name, X(p.ex), Y(p.ez), 14, 12, '#cfe6f5');
     for (const b of s.balloons || []) balloon(g, X(b.home.x), Y(b.home.z), 4.2 * dpr);
     const route = (a, b, color, w, dash) => {
       // a gentle arc looks better than a straight line

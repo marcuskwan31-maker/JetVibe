@@ -20,6 +20,7 @@ servers, so the players' browsers can find each other).
 | Spitfire Mk IX | Warbird | $30,000 |
 | P-51D Mustang | Warbird | $42,000 |
 | Extra 330 | Aerobatic plane | $55,000 |
+| DHC-2 Beaver | Floatplane, lands on the sea and on runways | $62,000 |
 | Douglas DC-3 | Airliner from the 1930s | $72,000 |
 | Boeing 737-800 | Airliner | $90,000 |
 | Airbus H145 | Rescue helicopter | $120,000 |
@@ -49,7 +50,7 @@ The space shuttle Buran is only lent to you, for a landing without engines.
 ## Earning money
 
 - **Career**: a story in six parts, told by the people you fly for. Each part ends with a plane you get
-  to keep, and the last one is the Antonov An-225.
+  to keep. The biggest one is the Antonov An-225, and after it comes a quiet last part in small old planes.
 - **Contracts**: fly passengers, freight, express parcels or a photo run from one airport to another.
   A gentle landing earns a bonus.
 - **Ring races** and **landing challenges**, with bronze, silver and gold. In three of the landings
@@ -67,6 +68,8 @@ The space shuttle Buran is only lent to you, for a landing without engines.
   the Cessna and the biplane.
 - **Airshows**: displays where tricks close to the crowd score points. Smoke gives 25% extra.
 - **Radio**: the tower talks to you, and in free flight people sometimes ask for a favour that pays.
+- **Floatplane**: the Beaver lands on any stretch of sea. Ten docks with orange buoys pay you when you float
+  up to them, "Island mail" contracts stop at one on the way, and three special flights are made for it.
 - **Weather balloons**: 40 are lost around the islands. Fly through one to bring it back; the small map
   shows the ones nearby.
 - **Target practice**: the fighters, the A-10 and the B-2 carry practice bombs. Challenges and contracts
@@ -99,7 +102,7 @@ settings). Progress is saved in your browser.
 | Guide me to the nearest runway | `F` | landing button |
 | Drop a bomb / switch size | `Space` / `T` | the round button / the weapon's name |
 | Pour water (CL-415) | hold `Space` | hold the round button |
-| Let a crate go (C-130, DC-3, Chinook, Osprey, Cessna) | `Space` | the round button |
+| Let a crate go (C-130, DC-3, Chinook, Osprey, Cessna, Beaver) | `Space` | the round button |
 | Hover, or fly on (F-35B, V-22) | `J` | hover button |
 | Airshow smoke (pick the colour in the hangar) | `N` | smoke button |
 | Look around, zoom | move the mouse, scroll | drag |
@@ -170,7 +173,7 @@ work, because the game uses JavaScript modules.) Vercel serves the same folder o
 | `net.js`, `duel.js`, `traffic.js` | flying together; racing friends; parked planes and other air traffic |
 | `worlddata.js` | where every island, airport, town, road and landmark is |
 | `ground.js`, `groundpaint.js`, `groundworker.js`, `nearby.js`, `worldnoise.js` | the land, its colours and its trees |
-| `scenery.js`, `bridge.js`, `carrier.js`, `pads.js`, `life.js` | airports, the city, towns, ships, the red bridge; the aircraft carrier; helipads; cars, airport trucks, gulls and whales |
+| `scenery.js`, `bridge.js`, `carrier.js`, `pads.js`, `docks.js`, `life.js` | airports, the city, towns, ships, the red bridge; the aircraft carrier; helipads; docks for the floatplane; cars, airport trucks, gulls and whales |
 | `weather.js` | rain, thunderstorms and fog |
 | `sea.js`, `clouds.js`, `atmosphere.js`, `skymodel.js`, `soaring.js` | water, clouds, air and sky; rising air for gliders |
 | `materials.js`, `rockworker.js`, `effects.js`, `film.js`, `picture.js` | shared materials, smoke and trails, the final look, the picture's size |

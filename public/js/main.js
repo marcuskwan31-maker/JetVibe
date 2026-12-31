@@ -12,7 +12,7 @@ import { Scenery, nightGlow } from './scenery.js';
 import { Bridge } from './bridge.js';
 import { Film, exposure } from './film.js';
 import { Recorder } from './recorder.js';
-import { AIRPORTS, PLACES, onShip, MAP_HALF, rad, CARRIER, PADS, padAt } from './worlddata.js';
+import { AIRPORTS, PLACES, onShip, MAP_HALF, rad, CARRIER, PADS, padAt, DOCKS, dockAt, dockBlocks } from './worlddata.js';
 import { byId, paintsFor, money } from './fleet.js';
 import { Company, Special } from './specials.js';
 import { complete } from './career.js';
@@ -181,7 +181,7 @@ function relight(all) {
 }
 
 // ---------- the plane ----------
-const flight = new Flight({ ground: (x, z) => surfaceAt(x, z) + (pavedAt(x, z) ? 0.07 : 0), water: (x, z) => heightAt(x, z) <= 0.05 && !onShip(x, z) && !padAt(x, z), paved: (x, z) => pavedAt(x, z) || onShip(x, z) || !!padAt(x, z), ship: onShip, pad: padAt, rising: risingAir });
+const flight = new Flight({ ground: (x, z) => surfaceAt(x, z) + (pavedAt(x, z) ? 0.07 : 0), water: (x, z) => heightAt(x, z) <= 0.05 && !onShip(x, z) && !padAt(x, z), paved: (x, z) => pavedAt(x, z) || onShip(x, z) || !!padAt(x, z), ship: onShip, pad: padAt, dock: dockBlocks, rising: risingAir });
 const soaring = new Soaring(scene), fireworks = new Fireworks(scene, isTouch);
 let model = null, spec = byId.f16, planeKey = '';
 const paintFor = (id) => paintsFor(id).find((p) => p.id === save.paint[id]) || paintsFor(id)[0];
@@ -430,6 +430,7 @@ function startFree(id = save.home, time = save.settings.time, how = 'runway', sk
       flight.air(x, Math.max(surfaceAt(x, z), a.elev) + (spec.glider ? 750 : 450), z, e.hdg, lerp(spec.slow, spec.fast, 0.45), 0.6);
       if (spec.glider) hint('No engine. Fly to the eagles under the clouds and circle with them', 8, isTouch ? 'The down button opens the air brakes' : 'Hold Ctrl for the air brakes when you want to go down');
       else if (spec.heli) hint(isTouch ? 'Stick: forwards, back and turn. Slider: up and down' : 'W S forwards and back   A D turn   Q E sideways   Shift Ctrl up and down', 7);
+      else if (spec.floats) hint('The sea is your runway. Land wherever you like', 7, 'Docks with orange buoys pay you. They are on the map');
       else hint(isTouch ? 'Left: steer. Right: throttle' : 'W S nose   A D roll   Shift Ctrl throttle', 6);
     } else {
       onRunway(a);
@@ -438,7 +439,7 @@ function startFree(id = save.home, time = save.settings.time, how = 'runway', sk
   });
 }
 const HOVER_KEYS = () => (isTouch ? 'Stick: forwards, back and turn. Slider: up and down' : 'W S forwards and back   A D turn   Q E sideways   Shift Ctrl up and down');
-const startHint = () => spec.glider ? hint(isTouch ? 'Slide the throttle up and the winch pulls you into the air' : 'Hold Shift and the winch pulls you into the air', 9) : spec.heli ? hint(isTouch ? 'Slide the throttle above the middle to lift off' : 'Hold Shift to go straight up', 6, HOVER_KEYS()) : flight.cat ? hint(isTouch ? 'Slide the throttle all the way up and the catapult fires' : 'Hold Shift. At full throttle the catapult fires', 9, isTouch ? '' : 'V frees the mouse. F shows you the way to a runway') : hint(isTouch ? 'Slide the throttle up, then push the stick up to lift off' : `Hold Shift for full throttle, then W at ${spec.rotate} kts to lift off`, 9, spec.vtol ? (isTouch ? 'Or tap the hover button and go straight up' : 'Or press J, then hold Shift to go straight up') : isTouch ? '' : 'V frees the mouse. F shows you the way to a runway');
+const startHint = () => spec.glider ? hint(isTouch ? 'Slide the throttle up and the winch pulls you into the air' : 'Hold Shift and the winch pulls you into the air', 9) : spec.heli ? hint(isTouch ? 'Slide the throttle above the middle to lift off' : 'Hold Shift to go straight up', 6, HOVER_KEYS()) : flight.cat ? hint(isTouch ? 'Slide the throttle all the way up and the catapult fires' : 'Hold Shift. At full throttle the catapult fires', 9, isTouch ? '' : 'V frees the mouse. F shows you the way to a runway') : hint(isTouch ? 'Slide the throttle up, then push the stick up to lift off' : `Hold Shift for full throttle, then W at ${spec.rotate} kts to lift off`, 9, spec.vtol ? (isTouch ? 'Or tap the hover button and go straight up' : 'Or press J, then hold Shift to go straight up') : spec.floats ? 'It can land on the sea too. Docks are on the map' : isTouch ? '' : 'V frees the mouse. F shows you the way to a runway');
 function startContract(o) {
   restart = () => startContract(o);
   return begin(async () => {
@@ -521,7 +522,7 @@ function startDrop(def) {
       return y;
     };
     const a = Array.from({ length: 16 }, (_, i) => rad(i * 22.5)).sort((p, q) => top(p, -0.5) - top(q, -0.5))[0], x = s.x + Math.sin(a) * def.km * 1000, z = s.z - Math.cos(a) * def.km * 1000, y = top(a, 0) + 90;
-    flight.air(x, Math.max(y, surfaceAt(s.x, s.z) + def.h), z, a + Math.PI, lerp(spec.slow, spec.fast, spec.cls === 'light' ? 0.55 : 0.32), spec.cls === 'light' ? 0.55 : 0.34);
+    flight.air(x, Math.max(y, surfaceAt(s.x, s.z) + def.h), z, a + Math.PI, lerp(spec.slow, spec.fast, spec.cls === 'light' || spec.floats ? 0.55 : 0.32), spec.cls === 'light' || spec.floats ? 0.55 : 0.34);
     hint(isTouch ? 'Fly over the orange smoke and tap the round button' : 'Fly over the orange smoke. Space lets a crate go', 7, 'The ring on the ground shows where it will land. Blue means now');
   });
 }
@@ -1033,6 +1034,8 @@ function openMap(on) {
     if (mission) return;
     const h = PADS.find((q) => Math.hypot(q.x - x, q.z - z) < 900);
     if (h) return (waypoint = { x: h.x, z: h.z, y: h.y, label: h.name }), drawBigMap();
+    const w = DOCKS.find((q) => Math.hypot(q.ex - x, q.ez - z) < 900);
+    if (w) return (waypoint = { x: w.ex, z: w.ez, y: 2, label: w.name, dock: w }), drawBigMap();
     const a = PLACES.find((q) => Math.hypot(q.x - x, q.z - z) < 1800), r = !a && RANGES.find((q) => Math.hypot(q.x - x, q.z - z) < 1500);
     if (r) return (waypoint = { x: r.x, z: r.z, y: surfaceAt(r.x, r.z) + 60, label: r.name }), drawBigMap();
     waypoint = a ? { x: a.x, z: a.z, y: a.elev, label: a.id, airport: a } : { x, z, y: surfaceAt(x, z) + 40, label: 'Waypoint' };
@@ -1056,6 +1059,15 @@ function padVisit(G) {
   if (first) been.push(G.pad.id), sound.chime(5);
   earn(pay);
   toast(first ? G.pad.name : G.name, `${G.name}, ${G.score} points${first ? `, helipad ${been.length} of ${PADS.length}` : ''}   +${money(pay)}`, 'pay');
+}
+// free flight: tied up at a dock. Somebody always has something for you to take along
+let tied = '', splash = 60;
+function dockVisit(d) {
+  const been = (save.docks ||= []), first = !been.includes(d.id), pay = Math.round((spec.pay * 260 * splash) / 100 / 10) * 10 + (first ? 3000 : 0);
+  if (first) been.push(d.id), sound.chime(5);
+  if (waypoint && waypoint.dock === d) waypoint = null;
+  earn(pay);
+  toast(d.name, `${first ? `Dock ${been.length} of ${DOCKS.length}` : 'Mail handed over'}   +${money(pay)}`, 'pay');
 }
 // what the hover display points at: the target, or the nearest pad
 function padGoal() {
@@ -1365,7 +1377,7 @@ function fly1(dt) {
   guideLanding(dt);
   flight.easy = save.settings.assist;
   if (waypoint && !waypoint.airport && flight.hover && Math.hypot(waypoint.x - flight.pos.x, waypoint.z - flight.pos.z) < 12 && flight.onGround) waypoint = null;
-  if (spec.hull) flight.toRunway = !(mission && mission.type === 'fire') && (!!landing.end || AIRPORTS.some((a) => Math.hypot(a.x - flight.pos.x, a.z - flight.pos.z) < a.len * 0.5 + 1200));
+  if (spec.hull || spec.floats) flight.toRunway = !(mission && mission.type === 'fire') && (!!landing.end || AIRPORTS.some((a) => Math.hypot(a.x - flight.pos.x, a.z - flight.pos.z) < a.len * 0.5 + 1200));
   fires.pour = !!spec.tank && !mapOpen && (trigger.held || keys.has('Space'));
   if (save.settings.assist && !flight.hover) input = landing.help(dt, flight, spec, input, flight.dead ? 0 : mission && mission.type === 'landing' && mission.def.stars > 2 ? 0.6 : 1);
   flight.step(dt, input);
@@ -1399,9 +1411,12 @@ function fly1(dt) {
     if (e.type === 'touchdown') {
       tape.touch();
       const hard = clamp(e.fpm / 1400, 0, 1);
-      sound.screech(hard);
+      if (e.water) {
+        sound.touchSea();
+        for (const s of [-1, 1]) for (let i = 0; i < 14; i++) puffs.add(t1.set(s * (1.3 + Math.random()), -spec.floats + 0.2, -1 + Math.random() * 3.5).applyQuaternion(flight.quat).add(flight.pos), t2.set(s * (3 + Math.random() * 6), 3 + Math.random() * (4 + hard * 7), 0).applyQuaternion(flight.quat).addScaledVector(flight.vel, 0.5), { size: 0.7, grow: 3.4, life: 1.1 + Math.random() * 0.6, color: [0.86, 0.92, 0.95], alpha: 0.6, up: -7, drag: 1, floor: 0 });
+      } else sound.screech(hard);
       shake = 1 + hard * 3;
-      for (const s of [-1, 1]) for (let i = 0; i < 5; i++) puffs[e.paved ? 'smoke' : 'dust'](t1.set(s * model.kit.span * 0.07, -flight.wheels + 0.3, model.kit.length * 0.04).applyQuaternion(flight.quat).add(flight.pos), flight.vel);
+      if (!e.water) for (const s of [-1, 1]) for (let i = 0; i < 5; i++) puffs[e.paved ? 'smoke' : 'dust'](t1.set(s * model.kit.span * 0.07, -flight.wheels + 0.3, model.kit.length * 0.04).applyQuaternion(flight.quat).add(flight.pos), flight.vel);
       const G = gradeLanding(e);
       if (sinceStart - lastLift > 25 || mission) {
         save.landings++;
@@ -1412,6 +1427,7 @@ function fly1(dt) {
           earn(pay);
           toast(G.name, `${G.fpm} ft/min, ${G.score} points   +${money(pay)}`, G.score >= 82 ? 'pay' : '');
         } else if (!mission && G.pad) padVisit(G);
+        else if (G.water) (splash = G.score), (save.splashes = (save.splashes || 0) + 1), toast(G.name, `${G.fpm} ft/min, ${G.score} points`, G.score >= 82 ? 'pay' : '');
         else toast(G.name, `${G.fpm} ft/min, ${G.score} points`);
       }
       if (waypoint && G.airport && waypoint.airport === G.airport) waypoint = null;
@@ -1419,6 +1435,12 @@ function fly1(dt) {
       lastLift = sinceStart;
     }
     if (mission && !mission.over) mission.event(e, game);
+  }
+  // tied up at a dock (a new visit counts after the next take-off)
+  if (!flight.onGround) tied = '';
+  else if (flight.afloat && flight.speed < 5 && !tied && !mission) {
+    const d = dockAt(flight.pos.x, flight.pos.z);
+    if (d) (tied = d.id), dockVisit(d);
   }
   if (flight.held) {
     if (flight.throttle < 0.2) trapped = 1;
@@ -1435,14 +1457,14 @@ function fly1(dt) {
   if (!mission || mission.type === 'contract') discover(game);
 
   // warnings
-  const f = flight, agl = f.height, slowIn = f.gear > 0.5 && f.speed < spec.approach * 1.7, scooping = spec.hull && f.gear < 0.5 && f.vel.y > -9 && heightAt(f.pos.x, f.pos.z) < 0 && heightAt(f.pos.x + f.vel.x * 3, f.pos.z + f.vel.z * 3) < 0;
+  const f = flight, agl = f.height, slowIn = f.gear > 0.5 && f.speed < spec.approach * 1.7, scooping = (spec.hull || spec.floats) && f.gear < 0.5 && f.vel.y > -9 && heightAt(f.pos.x, f.pos.z) < 0 && heightAt(f.pos.x + f.vel.x * 3, f.pos.z + f.vel.z * 3) < 0;
   warning = '';
   if (!f.onGround) {
     if (f.stalling) warning = 'STALL';
     else if (scooping) warning = '';
     else if (!slowIn && agl < 1500) {
       for (const s of [1.2, 2.2, 3.2]) if (f.pos.y + f.vel.y * s < surfaceAt(f.pos.x + f.vel.x * s, f.pos.z + f.vel.z * s) + 2) warning = 'PULL UP';
-      if (!warning && agl < 70 && f.vel.y < -1 && f.speed < spec.approach * 1.15 && f.gear < 0.5) warning = 'GEAR UP';
+      if (!warning && agl < 70 && f.vel.y < -1 && f.speed < spec.approach * 1.15 && f.gear < 0.5 && !spec.floats) warning = 'GEAR UP';
     } else if (slowIn && agl < 90 && agl > 3 && f.vel.y < -9) warning = 'SINK RATE';
     if (slowIn && f.vel.y < -0.5) callouts(agl);
     if (agl > 220) called = 0;
@@ -1464,6 +1486,8 @@ function fly1(dt) {
   }
   // white water beside the hull while it skims
   if (f.skim) for (const s of [-1, 1]) if (Math.random() < dt * 22 * Math.min(1, f.speed / 110)) puffs.add(t1.set(s * (1.1 + Math.random()), -spec.hull + 0.2, 1 + Math.random() * 3).applyQuaternion(f.quat).add(f.pos), t2.set(s * (5 + Math.random() * 5), 3 + Math.random() * 4, 0).applyQuaternion(f.quat).addScaledVector(f.vel, 0.45), { size: 0.7, grow: 3.6, life: 1.1 + Math.random() * 0.5, color: [0.86, 0.92, 0.95], alpha: 0.6, up: -7, drag: 1, floor: 0 });
+  // two white tails behind the floats
+  if (f.afloat && f.speed > 7) for (const s of [-1, 1]) if (Math.random() < dt * 26 * Math.min(1, f.speed / 30)) puffs.add(t1.set(s * (1.36 + (Math.random() - 0.5) * 0.7), -spec.floats + 0.12, 1.4 + Math.random() * 1.5).applyQuaternion(f.quat).add(f.pos), t2.set(s * (0.8 + Math.random() * 2.6), (0.5 + Math.random() * 2) * Math.min(1, f.speed / 32), 1).applyQuaternion(f.quat).addScaledVector(f.vel, 0.3), { size: 0.5, grow: 2.5, life: 0.9 + Math.random() * 0.6, color: [0.86, 0.92, 0.95], alpha: 0.5, up: -4, drag: 1.2, floor: 0 });
   // tyre smoke while braking hard, dust and spray
   if (f.onGround && f.braking && f.speed > 60 && Math.random() < dt * 9) puffs.smoke(t1.set((Math.random() < 0.5 ? -1 : 1) * model.kit.span * 0.07, -flight.wheels + 0.2, 0).applyQuaternion(f.quat).add(f.pos), f.vel);
   if (f.onGround && f.bump > 0.2 && Math.random() < dt * 22) puffs.dust(t1.set((Math.random() - 0.5) * model.kit.span * 0.2, -flight.wheels + 0.2, 0).applyQuaternion(f.quat).add(f.pos), f.vel);
@@ -1525,7 +1549,7 @@ function update(dt, newFrame = true) {
 
   const near = camera.position.distanceTo(f.pos), v = t1.copy(camera.position).sub(f.pos).normalize().dot(f.vel);
   sound.update({
-    rpm: on ? model.s.rpm : 0, fire: on ? model.s.fire : 0, speed: on ? f.speed : 0, inside, quiet: state === 'menu', wheels: f.onGround ? 1 : f.skim ? 0.7 : 0,
+    rpm: on ? model.s.rpm : 0, fire: on ? model.s.fire : 0, speed: on ? f.speed : 0, inside, quiet: state === 'menu', wheels: f.onGround && !f.afloat ? 1 : (f.afloat && f.speed > 6) || f.skim ? 0.7 : 0,
     near: view === 4 || tape.on ? clamp(90 * size() / Math.max(30, near), 0.05, 1.5) : 1, pitch: view === 4 || tape.on ? clamp(343 / Math.max(110, 343 - v), 0.6, 1.8) : 1,
   });
   if (net.active && (sendT -= dt) < 0 && state !== 'menu') {

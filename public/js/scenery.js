@@ -8,6 +8,7 @@ import { addSunShadow } from './materials.js';
 import { rng, hash } from './worldnoise.js';
 import { Carrier } from './carrier.js';
 import { buildPads } from './pads.js';
+import { buildDocks } from './docks.js';
 import { wet } from './weather.js';
 
 export const nightGlow = { value: 0 }; // 1 at night: windows and lamps shine
@@ -162,6 +163,7 @@ export class Scenery {
     this.landmarks();
     this.carrier = new Carrier(this, nightGlow, matchMedia('(pointer: coarse)').matches);
     buildPads(this);
+    buildDocks(this);
     this.makeLamps();
   }
 

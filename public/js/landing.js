@@ -70,6 +70,8 @@ export class Landing {
     if (!e) return void (this.advice = this.mark = null);
     const { out, across } = this.where(p, e), G = this.gate(spec), v = Math.max(20, f.speed * KTS), dh0 = wrap(e.hdg - f.heading), AIM = aim(e);
     this.out = out;
+    // on floats and well below the way down, over the sea: that's a water landing. Hands off
+    if (spec.floats && !fixed && out > 150 && f.height < 45 && f.height < (out + AIM) * SLOPE * 0.55 && f.world.water(p.x, p.z)) return void ((this.away = 4), (this.final = this.own = false), (this.advice = this.mark = null));
     // lined up? (in a cone in front of the runway, and pointing in or far enough out to turn in)
     // Too high, too far off or already past it: around for another try
     if (!this.final) this.final = this.own || (out > G * 0.5 && Math.abs(across) < out * 0.36 && (Math.abs(dh0) < 1.2 || out > G * 0.95));
@@ -122,6 +124,7 @@ export class Landing {
       e = this.own && this.end && this.end.a === near.a ? this.end : bestEnd(near.a, p.x, p.z, spec.runway);
       const { out, across } = this.where(p, e);
       if (out < -e.len * 0.6 || Math.abs(across) > out * 0.3 + 120 || Math.abs(wrap(e.hdg - f.heading)) > 0.6 || this.away > 0) e = null;
+      else if (spec.floats && (Math.abs(across) > out * 0.07 + 50 || Math.abs(wrap(e.hdg - f.heading)) > 0.2)) e = null; // (it may just as well be going for the sea)
     }
     if (!e) (this.final = false), (this.own = false);
     else this.own = true;

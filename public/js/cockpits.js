@@ -550,6 +550,34 @@ function ask21(G) {
   return { group: b.done(), column: col, levers: () => {}, tick: (t, s) => ((brake.position.z = -0.3 + s.brake * 0.17), wool.rotation.set(Math.sin(t * 17) * 0.02, Math.sin(t * 9) * 0.05 - s.yaw * 0.6 + s.roll * 0.12, 0)) };
 }
 
+function beaver(G) {
+  // a black panel full of round dials, one column in the middle whose arm carries the wheel, and the round nose in front
+  const b = new Build(), h = hull(b, { cx: 0.31, W: -0.5, T: -0.2, up: 0.36, post: 0.055, middle: 0.045, posts: [[-0.12, 0.06]], wall: 'pale', panel: 'dark', frame: 'pale', arch: 0.05, roof: 'pale' }), { cx, T } = h, z = (y) => face(T, y) + 0.012, r = [LEAN, 0, 0];
+  const row = (y, l) => l.map(([x, R, i, j]) => [x, y, z(y), R, i, j, LEAN]);
+  dials(b, G.dials, [...row(-0.315, [[-0.135, 0.052, 0, 0], [0, 0.056, 1, 0], [0.135, 0.052, 2, 0], [-0.27, 0.036, 4, 0]]), ...row(-0.44, [[-0.135, 0.05, 0, 1], [0, 0.052, 1, 1], [0.135, 0.05, 2, 1], [-0.27, 0.036, 4, 1]]), ...row(-0.335, [[0.5, 0.05, 3, 0], [0.62, 0.05, 3, 1], [0.74, 0.05, 4, 0]]), ...row(-0.45, [[0.5, 0.036, 4, 1], [0.6, 0.036, 4, 0], [0.7, 0.036, 3, 1]])]);
+  // the box with the engine levers, high up in the middle
+  b.box('steel', 0.19, 0.11, 0.08, [cx, -0.345, z(-0.345) + 0.02], r, null, 0.015);
+  b.box('black', 0.16, 0.018, 0.085, [cx, -0.293, z(-0.3) + 0.03], r, null, 0.004);
+  b.buttons(4, 2, 0.15, 0.06, [cx, -0.352, z(-0.345) + 0.063], r, { knobs: 0.9, lit: 0, seed: 23 });
+  const lev = levers(b, 3, cx, -0.355, z(-0.3) + 0.045, 0.045);
+  b.buttons(5, 3, 0.17, 0.1, [cx, -0.45, z(-0.45)], r, { knobs: 0.4, lit: 0.25, seed: 41 });
+  b.buttons(12, 1, 0.6, 0.03, [cx - 0.02, -0.535, z(-0.535)], r, { knobs: 0.6, lit: 0.1, seed: 8 });
+  // the wheel can be swung over to the other seat
+  b.bar('steel', [cx, -1.05, -0.36], [cx, -0.52, -0.5], 0.06, 0.06);
+  b.bar('steel', [cx, -0.53, -0.5], [0.02, -0.49, -0.5], 0.045, 0.045);
+  b.cyl('black', 0.045, 0.045, 0.07, [cx, -0.53, -0.5], [Math.PI / 2, 0, 0], null, 18);
+  const col = yoke(b, [0, -0.48, -0.47]);
+  // the nose, with the black paint that keeps the sun out of your eyes
+  const nose = (q, R, y) => Array.from({ length: 15 }, (_, i) => { const a = (i / 14 - 0.5) * 2.5; return [cx + Math.sin(a) * R, y + Math.cos(a) * R, q]; });
+  const S = [nose(-1.35, 0.6, -0.86), nose(-1.75, 0.63, -0.86), nose(-2.35, 0.62, -0.86), nose(-2.5, 0.56, -0.86)];
+  for (let i = 0; i < 3; i++) b.strip('black', S[i], S[i + 1]);
+  // the two bars from the panel to the roof, the compass, and the wing struts outside
+  for (const k of [-1, 1]) b.bar('pale', [cx + k * 0.2, T - 0.02, -1.0], [cx + k * 0.12, h.up + 0.1, -0.72], 0.025, 0.025);
+  b.cyl('black', 0.03, 0.03, 0.05, [cx, 0.12, -0.92], [0, 0, 0], null, 18);
+  for (const [s, k] of [[h.W, -1], [h.E, 1]]) b.bar('red', [s + k * 0.16, -1.1, -0.35], [s + k * 3.1, 0.52, -0.3], 0.05, 0.16);
+  return { group: b.done(), column: col, levers: lev };
+}
+
 function stearman(G) {
   // the back seat of an open biplane: leather around the edge, a small windscreen, and wings and wires in front of you
   const b = new Build(), T = -0.25, z = -0.55;
@@ -910,7 +938,7 @@ function buran(G) {
   return { group: b.done(), column: both(c1, c2), levers: () => {} };
 }
 
-const ROOMS = { ask21, stearman, f14, v22, ch47, dc3, p51: mustang, mig29, g650, buran, f35, h145, a380, beluga, a10, extra, b737, b787, b747, concorde, an225, b2, cl415, c130, f16, f18, f22, sr71, c172: lightPlane, spitfire: warbird };
+const ROOMS = { beaver, ask21, stearman, f14, v22, ch47, dc3, p51: mustang, mig29, g650, buran, f35, h145, a380, beluga, a10, extra, b737, b787, b747, concorde, an225, b2, cl415, c130, f16, f18, f22, sr71, c172: lightPlane, spitfire: warbird };
 export function makeCockpit(G, spec) {
   return (ROOMS[spec.id] || { light: lightPlane, fighter: f16, airliner: b737 }[spec.cockpit])(G, spec);
 }

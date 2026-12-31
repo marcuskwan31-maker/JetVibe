@@ -1,7 +1,7 @@
 // Things to do: contracts between airports, ring races, landing challenges, and the stunts and
 // discoveries that pay while you just fly around.
 import * as THREE from 'three';
-import { padAt, AIRPORTS, PLACES, CARRIER, FJORDS, CANYON, BRIDGE, LANDMARKS, hdgDir, rad, smoothLine, lineMeters } from './worlddata.js';
+import { padAt, DOCKS, dockAt, AIRPORTS, PLACES, CARRIER, FJORDS, CANYON, BRIDGE, LANDMARKS, hdgDir, rad, smoothLine, lineMeters } from './worlddata.js';
 import { FLEET, byId, money } from './fleet.js';
 import { save, store, earn } from './save.js';
 import { surfaceAt, heightAt } from './ground.js';
@@ -41,6 +41,11 @@ export const canUse = (spec, a) => (a.ship ? !!spec.deck : a.len >= spec.runway)
 
 // how good was that landing? e: the touchdown event from flight.js
 export function gradeLanding(e, near = null) {
+  if (e.water) {
+    // (on the sea: only how soft and how level)
+    const soft = clamp(1 - (e.fpm - 90) / 1000, 0, 1), score = Math.round((soft * 0.75 + clamp(1 - e.bank / 0.3, 0, 1) * 0.25) * 100);
+    return { score, soft, water: true, name: score >= 90 ? 'Like a swan' : score >= 75 ? 'Smooth splashdown' : score >= 50 ? 'Splashdown' : 'Big splash', fpm: Math.round(e.fpm), off: null, along: null, airport: null };
+  }
   let hit = null;
   for (const a of near ? [near] : PLACES) for (const end of ends(a)) {
     if (Math.cos(wrap(end.hdg - e.hdg)) < 0) continue;
@@ -98,6 +103,7 @@ export function contracts(fromId, spec) {
     if (!to) break;
     const d = km(from, to), kinds = [];
     if (spec.pax >= 28) kinds.push('pax', 'pax', 'vip');
+    if (spec.floats) kinds.push('small', 'dock', 'dock', 'vip');
     if (spec.cls === 'light' || spec.cls === 'stunt' || spec.heli) kinds.push('small', 'small', 'vip');
     if (spec.cls === 'heavy' || spec.cargo >= 20 || spec.id === 'dc3' || spec.tilt) kinds.push('cargo');
     if (spec.heli && spec.cargo > 5) kinds.push('cargo', 'cargo', 'cargo');
@@ -109,7 +115,7 @@ export function contracts(fromId, spec) {
     if (spec.arms) kinds.push('range');
     if (spec.cls === 'fire') kinds.push('small', 'cargo', 'fire', 'fire');
     if (spec.cls === 'cargo') kinds.push('drop', 'drop', 'drop');
-    const kind = i === 1 && spec.crates ? 'drop' : i === 1 && spec.arms ? 'range' : i === 1 && spec.tank ? 'fire' : i === 0 && kinds.includes('fast') ? 'fast' : pick(kinds);
+    const kind = i === 0 && spec.floats ? 'dock' : i === 1 && spec.crates ? 'drop' : i === 1 && spec.arms ? 'range' : i === 1 && spec.tank ? 'fire' : i === 0 && kinds.includes('fast') ? 'fast' : pick(kinds);
     const time = pick(['day', 'day', 'day', 'morning', 'golden', 'golden', 'night']);
     let pay = 120 * d * spec.pay + 950 * Math.pow(spec.pay, 0.75), what = '', rule = '', limit = 0;
     const n = Math.round(spec.pax * (0.62 + r() * 0.38));
@@ -128,9 +134,10 @@ export function contracts(fromId, spec) {
     if (time === 'night') pay *= 1.2;
     const sky = r(), bad = ['patrol', 'range', 'fire', 'drop'].includes(kind), weather = sky < 0.13 ? 'rain' : !bad && sky < 0.21 ? 'storm' : !bad && sky < 0.27 ? 'fog' : 'clear'; // (you have to see what you're looking for)
     pay *= EXTRA[weather];
-    const need = kind === 'range' ? 3 + Math.floor(r() * 3) : kind === 'fire' ? 3 + Math.floor(r() * 4) : kind === 'drop' ? (spec.cls === 'light' ? 1 : 2) + Math.floor(r() * 2) : 0;
-    const via = kind === 'drop' ? ZONES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[Math.floor(r() * 3)] : kind === 'fire' ? SITES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[Math.floor(r() * 2)] : kind === 'range' ? RANGES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[0] : kind === 'patrol' ? pick(LANDMARKS.filter((l) => km(l, from) + km(l, to) < d * 2.4 + 12)) || LANDMARKS[0] : null;
-    if (kind === 'drop') (what = `${need} ${need > 1 ? 'crates' : 'crate'} of ${pick(SUPPLIES)} for ${via.who}`), (rule = 'Drop them off on the way'), (pay += need * 380 * spec.pay);
+    const need = kind === 'range' ? 3 + Math.floor(r() * 3) : kind === 'fire' ? 3 + Math.floor(r() * 4) : kind === 'drop' ? (spec.cls === 'light' || spec.floats ? 1 : 2) + Math.floor(r() * 2) : 0;
+    const via = kind === 'dock' ? DOCKS.filter((q) => km(q, from) > 2.5 && km(q, to) > 2).sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[Math.floor(r() * 3)] : kind === 'drop' ? ZONES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[Math.floor(r() * 3)] : kind === 'fire' ? SITES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[Math.floor(r() * 2)] : kind === 'range' ? RANGES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[0] : kind === 'patrol' ? pick(LANDMARKS.filter((l) => km(l, from) + km(l, to) < d * 2.4 + 12)) || LANDMARKS[0] : null;
+    if (kind === 'dock') (what = pick(MAIL)), (rule = `Stop at the dock at ${via.name} on the way`), (pay = pay * 1.15 + 900);
+    else if (kind === 'drop') (what = `${need} ${need > 1 ? 'crates' : 'crate'} of ${pick(SUPPLIES)} for ${via.who}`), (rule = 'Drop them off on the way'), (pay += need * 380 * spec.pay);
     else if (kind === 'fire') (what = `a forest fire, ${need} hot spots`), (rule = 'Put out the fire on the way'), (pay += need * 900);
     else if (need) (what = need + ' practice targets'), (rule = 'Hit ' + need + ' targets on the way'), (pay += need * 420);
     if (via) pay += 60 * (km(from, via) + km(via, to) - d) * spec.pay;
@@ -145,10 +152,11 @@ export function contracts(fromId, spec) {
   return out.sort((a, b) => a.pay - b.pay);
 }
 const STARS = ['a film star and three suitcases of hats', 'a pianist who counts every bump', 'a tennis champion, half asleep', 'a prime minister with a cold', 'a chef and a very tall cake', 'a rock band after the concert', 'a prince and his nervous dog', 'a chess champion, thinking'];
+const MAIL = ['two bags of letters', 'the newspapers, only a day old', 'a doctor on her rounds', 'fishing nets and coffee', 'school books and one tuba', 'seeds, nails and a kitten', 'a teacher and forty exams'];
 const SUPPLIES = ['food and blankets', 'medicine', 'tools', 'tents', 'fuel cans', 'drinking water', 'radio parts'];
 const DECK_LOADS = ['the crew\'s mail', 'a replacement pilot', 'spare parts for the catapult', 'fresh fruit for 3,000 people', 'the admiral\'s new hat', 'a radio engineer'];
 const EXTRA = { clear: 1, rain: 1.1, storm: 1.4, fog: 1.3 }; // bad weather pays better
-export const KINDS = { pax: 'Passengers', small: 'Charter', cargo: 'Freight', big: 'Oversize freight', vip: 'VIP', fast: 'Express', deck: 'Carrier delivery', patrol: 'Recon', range: 'Target practice', fire: 'Firefighting', drop: 'Cargo drop' };
+export const KINDS = { pax: 'Passengers', small: 'Charter', cargo: 'Freight', big: 'Oversize freight', vip: 'VIP', fast: 'Express', deck: 'Carrier delivery', patrol: 'Recon', range: 'Target practice', fire: 'Firefighting', drop: 'Cargo drop', dock: 'Island mail' };
 export const fmtTime = (s, d = 0) => (s === Infinity || s == null ? '--:--' : `${Math.floor(s / 60)}:${(s % 60).toFixed(d).padStart(d ? 3 + d : 2, '0')}`);
 
 // ---------- races ----------
@@ -264,6 +272,7 @@ export class Contract {
     else if (this.fires && !this.overflown) l.push(['Still burning', `${this.fires.left} of ${this.need}`], ['Water', `${Math.round(this.fires.water * 100)}%`, this.fires.water < 0.12 ? 'warn' : '']);
     else if (this.drops && !this.overflown) l.push(['Crates delivered', this.hits + ' / ' + this.need], ['At', this.via.name]);
     else if (!this.overflown && this.need) l.push(['Targets hit', this.hits + ' / ' + this.need], ['At', this.via.name]);
+    else if (!this.overflown && this.kind === 'dock') l.push(['Stop at', `the dock, ${this.via.name}`]);
     else if (!this.overflown) l.push(['Overfly', `${this.via.name}, below 600 m`]);
     else if (this.stage === 'fly') l.push(['Fly to', this.dest.name]);
     else l.push(['Landed', this.dest.ship ? 'Let the cable stop you' : 'Throttle to 0, let it stop']);
@@ -274,6 +283,7 @@ export class Contract {
   get target() {
     if (this.fires && !this.overflown) return this.fires.goal();
     if (this.drops && !this.overflown) return this.drops.goal();
+    if (!this.overflown && this.kind === 'dock') return { x: this.via.ex, z: this.via.ez, y: 2, label: this.via.name };
     if (!this.overflown) return { x: this.via.x, z: this.via.z, y: surfaceAt(this.via.x, this.via.z) + 60, label: this.via.name };
     return { x: this.dest.x, z: this.dest.z, y: this.dest.elev, label: this.dest.id, airport: this.dest };
   }
@@ -281,6 +291,14 @@ export class Contract {
     const f = g.flight;
     this.t += dt;
     if (this.kind === 'vip' && !f.onGround) this.comfort = Math.max(0, this.comfort - Math.max(0, Math.abs(f.bank) - 0.62) * 14 * dt - Math.max(0, Math.abs(f.g - 1) - 0.75) * 9 * dt);
+    if (!this.overflown && this.kind === 'dock') {
+      if (!f.afloat || f.speed > 5 || dockAt(f.pos.x, f.pos.z) !== this.via) return;
+      this.overflown = true;
+      save.docks ||= [];
+      if (!save.docks.includes(this.via.id)) save.docks.push(this.via.id);
+      g.sound.chime(4);
+      g.toast('Handed over', `Now on to ${this.dest.name}`, 'find');
+    }
     if (!this.overflown && !this.need && Math.hypot(f.pos.x - this.via.x, f.pos.z - this.via.z) < 900 && f.pos.y - surfaceAt(this.via.x, this.via.z) < 700) {
       this.overflown = true;
       g.toast('Photos taken', `Now on to ${this.dest.name}`);
@@ -315,7 +333,7 @@ export class Contract {
     if (e.type === 'liftoff' && this.stage === 'landed') this.stage = 'fly';
     if (e.type === 'touchdown') {
       this.grade = gradeLanding(e);
-      if (this.overflown && Math.hypot(e.x - this.dest.x, e.z - this.dest.z) < this.dest.len * 0.75 + 900) this.stage = 'landed';
+      if (this.overflown && !e.water && Math.hypot(e.x - this.dest.x, e.z - this.dest.z) < this.dest.len * 0.75 + 900) this.stage = 'landed';
     }
   }
   complete(g) {

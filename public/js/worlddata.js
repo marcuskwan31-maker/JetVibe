@@ -96,6 +96,36 @@ export function padAt(x, z) {
   return null;
 }
 
+// ---------- docks ----------  a pier, a floating platform and a lane of orange buoys, for planes on floats (docks.js)
+// hdg: straight out to sea; len: how long the pier is, until the water is deep enough
+export const DOCKS = [
+  { id: 'W-SBY', name: 'Seabright Harbour', x: 12700, z: 1020, hdg: 165, len: 30 },
+  { id: 'W-TRN', name: 'Tern Bay', x: 19700, z: 2140, hdg: 240, len: 36 },
+  { id: 'W-PAL', name: 'Palm Bay', x: 18840, z: 18460, hdg: 330, len: 92 },
+  { id: 'W-ALD', name: 'South Beach', x: -540, z: 16160, hdg: 90, len: 30 },
+  { id: 'W-WES', name: 'Westmoor Beach', x: -17160, z: 5800, hdg: 270, len: 62 },
+  { id: 'W-SKU', name: 'Skua Cove', x: -24180, z: 2180, hdg: 240, len: 30 },
+  { id: 'W-RED', name: 'Red Sands', x: -18080, z: 13440, hdg: 0, len: 86 },
+  { id: 'W-RAV', name: 'Raven Fjord', x: -2540, z: -11040, hdg: 330, len: 30 },
+  { id: 'W-FRO', name: 'Frost Bay', x: -19380, z: -16700, hdg: 165, len: 56 },
+  { id: 'W-CIN', name: 'Cinder Bay', x: 22220, z: -11460, hdg: 240, len: 74 },
+];
+for (const d of DOCKS) {
+  const h = (d.hdg * Math.PI) / 180, dx = Math.sin(h), dz = -Math.cos(h);
+  d.at = (u, v) => [d.x + dx * u - dz * v, d.z + dz * u + dx * v]; // u meters out to sea, v to the right
+  d.uv = (x, z) => [(x - d.x) * dx + (z - d.z) * dz, (z - d.z) * dx - (x - d.x) * dz];
+  [d.ex, d.ez] = d.at(d.len + 4, 0); // the platform
+}
+// the dock you're at (r: how far from the platform still counts)
+export const dockAt = (x, z, r = 65) => DOCKS.find((d) => Math.abs(x - d.ex) < r && Math.abs(z - d.ez) < r && Math.hypot(x - d.ex, z - d.ez) < r) || null;
+// would a floating plane bump into the pier here?
+export function dockBlocks(x, z) {
+  const d = dockAt(x, z, 130);
+  if (!d) return false;
+  const [u, v] = d.uv(x, z);
+  return u < d.len + 14.5 && Math.abs(v) < (u > d.len - 6 ? 15.5 : 8.5);
+}
+
 // ---------- towns ----------  r: radius (m); kind: what gets built
 export const TOWNS = [
   { name: 'Seabright', x: km(11.6), z: km(-1.2), r: 1900, kind: 'city' },
