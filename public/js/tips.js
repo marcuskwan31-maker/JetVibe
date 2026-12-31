@@ -20,6 +20,8 @@ const TIPS = [
   'Six families of whales live far out at sea. Fly low and look for the spray.',
   'The orange windsocks beside the runway show where the wind comes from.',
   'The helicopter stays where it is when you let go of everything. Use Shift and Ctrl to go up and down.',
+  'The F-14 swings its wings back above 350 knots, and opens them again when you slow down.',
+  'The V-22 Osprey takes off like a helicopter and flies like a plane. Press J to switch.',
   'The F-35B can stop in the air: slow down below 270 knots and press J.',
   'There are five helipads: on a hospital, an oil rig, a mountain hut, a lighthouse and a glacier.',
   'Listen to the radio: sometimes people ask you for a favour, and it pays.',

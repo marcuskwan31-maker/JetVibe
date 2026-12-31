@@ -45,14 +45,14 @@ export class Parked {
       if (n >= this.max) break;
       const [x, z, hdg, size] = gates[i];
       if (hash(i, a.id.charCodeAt(1)) < 0.2 || Math.hypot(x - busy.x, z - busy.z) < (a.ship ? 24 : 60)) continue;
-      const pool = a.ship ? ['f18', 'f35', 'f16', 'f18', 'h145'] : a.military ? ['f16', 'c130', 'a10', 'mig29', 'f22', 'f35', 'b2', 'ch47', 'h145', 'sr71'] : GATE[size], id = pool[Math.floor(hash(i * 7, a.id.charCodeAt(0)) * pool.length)];
+      const pool = a.ship ? ['f18', 'f14', 'f35', 'v22', 'f18', 'f14', 'h145'] : a.military ? ['f16', 'c130', 'a10', 'mig29', 'f22', 'f35', 'b2', 'ch47', 'f14', 'h145', 'v22', 'sr71'] : GATE[size], id = pool[Math.floor(hash(i * 7, a.id.charCodeAt(0)) * pool.length)];
       n++;
       const kit = await loadPlane(id);
       if (this.at !== a) return;
       const paints = paintsFor(id), m = new PlaneModel(kit, paints[Math.floor(hash(i, 91) * paints.length)], { simple: true });
       m.group.position.set(x, a.elev + m.stand.height, z);
       m.group.quaternion.setFromEuler(e.set(m.stand.pitch, -rad(hdg), 0, 'YXZ'));
-      m.update(0, { gear: 1, flaps: 0, throttle: 0, engine: 0, night: 0 });
+      m.update(0, { gear: 1, flaps: 0, throttle: 0, engine: 0, night: 0, speed: a.ship && id === 'f14' ? 900 : 0 }); // (on the ship the Tomcats fold their wings back to save space)
       for (const k in m.lamps) m.lamps[k].visible = false;
       this.scene.add(m.group);
       this.list.push({ model: m, x, z });
@@ -200,7 +200,7 @@ export class Others {
       g.quaternion.copy(o.quat);
       g.visible = !o.s.c && now - o.last < 6000 && d < 20000;
       o.d = d;
-      if (g.visible) o.model.update(dt, { gear: o.s.g, flaps: o.s.f, throttle: byId[o.model.kit.id].heli ? 0.72 : o.s.th, lift: o.s.h || 0, roll: o.s.r, pitch: o.s.p, night: light.night, dist: d });
+      if (g.visible) o.model.update(dt, { gear: o.s.g, flaps: o.s.f, throttle: byId[o.model.kit.id].heli ? 0.72 : o.s.th, lift: o.s.h || 0, speed: o.s.v, roll: o.s.r, pitch: o.s.p, night: light.night, dist: d });
     }
   }
   list() {

@@ -99,11 +99,12 @@ export function contracts(fromId, spec) {
     const d = km(from, to), kinds = [];
     if (spec.pax >= 28) kinds.push('pax', 'pax', 'vip');
     if (spec.cls === 'light' || spec.cls === 'stunt' || spec.heli) kinds.push('small', 'small', 'vip');
-    if (spec.cls === 'heavy' || spec.cargo >= 20 || spec.id === 'dc3') kinds.push('cargo');
+    if (spec.cls === 'heavy' || spec.cargo >= 20 || spec.id === 'dc3' || spec.tilt) kinds.push('cargo');
     if (spec.heli && spec.cargo > 5) kinds.push('cargo', 'cargo', 'cargo');
     if (spec.cargo >= 200 || spec.big) kinds.push('big', 'big');
     if (['fighter', 'warbird', 'supersonic', 'attack', 'stunt'].includes(spec.cls)) kinds.push('fast', 'fast', 'patrol');
     if (spec.cls === 'bizjet') kinds.push('vip', 'vip', 'fast');
+    if (spec.tilt) kinds.push('small', 'pax', 'drop', 'fast');
     if (spec.cls === 'bomber') kinds.push('patrol', 'cargo', 'fast');
     if (spec.arms) kinds.push('range');
     if (spec.cls === 'fire') kinds.push('small', 'cargo', 'fire', 'fire');
@@ -228,6 +229,7 @@ export const LANDINGS = [
   { id: 'squall', name: 'Storm Front', plane: 'b737', at: 'HLD', time: 'golden', weather: 'storm', km: 7, wind: 5, stars: 4, pay: 14000, about: 'Rain on the windows, lightning ahead, and 160 people who would like to be on the ground.' },
   { id: 'soup', name: 'Pea Soup', plane: 'b787', at: 'SBY', time: 'morning', weather: 'fog', km: 7, stars: 4, pay: 13000, about: 'Fog down to the ground. You only see the runway at the very end, so trust the blue frames.' },
   { id: 'deck', name: 'First Trap', plane: 'f16', at: 'SHIP', time: 'day', km: 4.5, stars: 4, pay: 14000, about: 'A runway of 240 meters with water all around it. Fly the blue frames all the way down and let a cable catch you.' },
+  { id: 'tomcat', name: 'Evening Recovery', plane: 'f14', at: 'SHIP', time: 'golden', km: 5, wind: 3, stars: 4, pay: 16000, about: 'Twenty tonnes of Tomcat with its wings wide open, a low sun and a wet deck. The third cable is yours.' },
   { id: 'pitch', name: 'Black Water', plane: 'f18', at: 'SHIP', time: 'night', km: 6, wind: 4, stars: 5, pay: 24000, about: 'The same small deck, at night. Pilots say nothing in flying is harder.' },
   { id: 'orbit', name: 'Back from Space', plane: 'buran', at: 'RVN', time: 'morning', km: 14, dead: true, stars: 5, pay: 26000, about: 'A space shuttle has no engines for landing. It falls more than it flies, and there is only one try.' },
   { id: 'black', name: 'Blackbird Recovery', plane: 'sr71', at: 'RVN', time: 'night', km: 12, stars: 5, pay: 20000, about: 'Very little fuel, very little wing, and 185 knots over the fence.' },

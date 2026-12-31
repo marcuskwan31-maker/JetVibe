@@ -13,6 +13,7 @@
 //   hull, tank   a flying boat: how deep its belly is (m) and how much water it scoops up (t), see fires.js
 //   deck         strong enough for the aircraft carrier: a hook at the back, and a catapult at the front (carrier.js)
 //   heli         no wings at all: always flies the way hover.js does it
+//   tilt         its rotors turn from up to forwards (V-22)
 //   vtol         can stand still in the air when you want (J), and land straight down
 //   big          its hold is so large that it gets the oversize freight
 //   crates       how many crates with parachutes it drops (drops.js)
@@ -30,6 +31,7 @@ export const CLASSES = {
   fire: { name: 'Water bomber', short: 'Firefighter' },
   cargo: { name: 'Tactical transport', short: 'Transport' },
   attack: { name: 'Attack jet', short: 'Attack' },
+  tilt: { name: 'Tiltrotor', short: 'Tiltrotor' },
   heli: { name: 'Helicopter', short: 'Helicopter' },
   stunt: { name: 'Aerobatic plane', short: 'Aerobatic' },
   bizjet: { name: 'Business jet', short: 'Business jet' },
@@ -110,6 +112,12 @@ export const FLEET = [
     slow: 108, fast: 562, stall: 94, rotate: 116, approach: 124, turn: [0.72, 1.4, 0.26], ease: 4.4, push: 24, thrust: 6.6, runway: 1050, pax: 19, cargo: 2, pay: 5.1,
   },
   {
+    id: 'f14', name: 'F-14 Tomcat', nick: 'Tomcat', maker: 'Grumman', year: 1974, cls: 'fighter', price: 245000, cockpit: 'fighter', engine: 'burner', engines: 2,
+    about: 'Wings that move: wide open for the carrier, folded back like an arrow when it goes fast. Watch them swing at 400 knots.',
+    facts: { 'Length': '19.1 m', 'Wingspan': '19.5 m, or 11.6 m swept', 'Real top speed': 'Mach 2.3', 'Crew': '2' },
+    slow: 112, fast: 715, stall: 90, rotate: 118, approach: 130, turn: [1.3, 2.3, 0.48], ease: 7.5, push: 62, thrust: 11.8, runway: 600, deck: true, pax: 0, cargo: 1.4, pay: 1.55, arms: { bomb: 4 },
+  },
+  {
     id: 'f18', name: 'F/A-18E Super Hornet', nick: 'Super Hornet', maker: 'Boeing', year: 1999, cls: 'fighter', price: 260000, cockpit: 'fighter', engine: 'burner', engines: 2,
     about: 'Built for the aircraft carrier: strong legs, a big hook and wings that still hold it up when it flies slowly.',
     facts: { 'Length': '18.3 m', 'Wingspan': '13.6 m', 'Real top speed': 'Mach 1.6', 'Crew': '1' },
@@ -138,6 +146,12 @@ export const FLEET = [
     about: 'Carbon-fibre wings that bend upwards in flight. Quiet, long-legged and very well paid.',
     facts: { 'Length': '62.8 m', 'Wingspan': '60.1 m', 'Real cruise': '488 kts', 'Seats': '296' },
     slow: 124, fast: 505, stall: 110, rotate: 135, approach: 142, turn: [0.42, 0.75, 0.17], ease: 2.7, push: 13, thrust: 4.9, runway: 1600, pax: 296, cargo: 50, pay: 6.4,
+  },
+  {
+    id: 'v22', name: 'V-22 Osprey', nick: 'Osprey', maker: 'Bell Boeing', year: 2007, cls: 'tilt', price: 390000, cockpit: 'heli', engine: 'tilt', engines: 2,
+    about: 'Half helicopter, half plane. It goes straight up, tilts its two giant rotors forward, and flies away twice as fast as any helicopter.',
+    facts: { 'Length': '17.5 m', 'Rotors': '2 x 11.6 m', 'Real top speed': '275 kts', 'Seats': '24' },
+    slow: 92, fast: 296, stall: 84, rotate: 92, approach: 104, turn: [0.8, 1.3, 0.34], ease: 4.6, push: 15, thrust: 5.6, runway: 300, vtol: true, tilt: true, calm: 0.85, high: 1.25, grass: true, deck: true, crates: 4, pax: 24, cargo: 9, pay: 5.8,
   },
   {
     id: 'beluga', name: 'Airbus Beluga XL', nick: 'Beluga', maker: 'Airbus', year: 2020, cls: 'heavy', price: 460000, cockpit: 'airliner', engine: 'fan', engines: 2,
@@ -257,6 +271,18 @@ export const PAINTS = {
     { id: 'valiant', name: 'Valiant Squadron', price: 14000, main: '#8b9298', wing: '#8b9298', belly: '#a2a8ad', engine: '#8b9298', a: '#16243a', b: '#e3a92b', title: 'HV', look: 'navy', num: '200', fins: 1 },
     { id: 'reef', name: 'Reef Aggressor', price: 18000, main: '#6f93a8', wing: '#6f93a8', belly: '#a9bcc8', engine: '#6f93a8', camo: '#2f4d63', scale: 0.17, hard: 1, a: '#17293a', b: '#c33a2c', title: '31', look: 'navy', num: '31' },
     { id: 'display', name: 'Navy Display', price: 32000, main: '#142a55', wing: '#142a55', belly: '#142a55', engine: '#142a55', a: '#eab42c', b: '#eab42c', title: '1', look: 'show', num: '1' },
+  ],
+  f14: [
+    { id: 'gull', name: 'Gull Grey', price: 0, main: '#9aa1a5', wing: '#9aa1a5', belly: '#e2e4e2', engine: '#9aa1a5', a: '#1c2836', b: '#b3261e', title: 'HV', look: 'navy', num: '100', fins: 1 },
+    { id: 'haze', name: 'Low Haze', price: 9000, main: '#7f888e', wing: '#7f888e', belly: '#949ca1', engine: '#7f888e', camo: '#6e777e', scale: 0.12, a: '#3c434a', b: '#3c434a', title: 'HV', look: 'navy', num: '112' },
+    { id: 'sundown', name: 'Sundown', price: 18000, main: '#a3aaae', wing: '#a3aaae', belly: '#d9dcdb', engine: '#a3aaae', a: '#c5401f', b: '#f0b43a', title: 'HV', look: 'navy', num: '101', fins: 1 },
+    { id: 'black', name: 'Black Cat', price: 32000, main: '#15171a', wing: '#15171a', belly: '#15171a', engine: '#15171a', a: '#d9b24a', b: '#d9b24a', title: 'HV', look: 'navy', num: '1' },
+  ],
+  v22: [
+    { id: 'haze', name: 'Sea Haze', price: 0, main: '#767f86', wing: '#767f86', belly: '#8b949a', engine: '#767f86', a: '#2f363d', b: '#c9a13a', title: 'HVS VALIANT', look: 'osprey', ink: '#2f363d' },
+    { id: 'relief', name: 'Island Relief', price: 15000, main: '#eceeee', wing: '#dfe2e3', belly: '#d9dcde', engine: '#eceeee', a: '#e0641e', b: '#1d3557', title: 'ISLAND RELIEF', look: 'osprey', band: 1, ink: '#1d3557' },
+    { id: 'coast', name: 'Coast Guard', price: 15000, main: '#b3231c', wing: '#b3231c', belly: '#eceeee', engine: '#b3231c', a: '#eceeee', b: '#17191c', title: 'COAST GUARD', look: 'osprey', band: 1, ink: '#eceeee' },
+    { id: 'forest', name: 'Forest', price: 18000, main: '#454d38', wing: '#454d38', belly: '#666b63', engine: '#454d38', camo: '#3a3126', scale: 0.09, a: '#1d211a', b: '#1d211a', title: 'HV-22', look: 'osprey', ink: '#1d211a' },
   ],
   p51: [
     { id: 'checker', name: 'Checker Nose', price: 0, main: '#b9bec3', wing: '#b9bec3', belly: '#b9bec3', engine: '#b9bec3', a: '#e2b01e', b: '#17191c', title: 'HV M', look: 'stang', metal: 1, check: 1 },

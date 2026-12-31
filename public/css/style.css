@@ -183,7 +183,9 @@ kbd { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 4px
 /* hangar */
 .hang { display: grid; grid-template-columns: 116px 1fr; align-items: center; gap: 14px; padding: 7px 14px 7px 7px; }
 .hang img { width: 116px; height: 62px; object-fit: cover; border-radius: 5px; background: #24323f; }
-.info { position: absolute; right: var(--safe-r); bottom: var(--safe-b); width: 344px; background: rgba(11, 18, 25, 0.86); border-radius: 9px; padding: 18px 20px 20px; }
+.info { position: absolute; right: var(--safe-r); bottom: var(--safe-b); width: 344px; background: rgba(11, 18, 25, 0.86); border-radius: 9px; padding: 18px 20px 20px; max-height: calc(100% - var(--safe-b) * 2); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.3) transparent; }
+@media (max-height: 780px) { .info > p { margin: 5px 0 8px; } .info .armed { margin-top: 5px; } .info .facts { margin-top: 8px; padding-top: 7px; } .info .paints { margin: 9px 0 10px; } }
+@media (max-height: 700px) { .info .facts { display: none; } }
 .info h2 { font: 600 32px/1.05 var(--head); }
 .info > p { color: #c3cfd8; font-size: 15px; margin: 7px 0 12px; }
 .stat { display: grid; grid-template-columns: 92px 1fr 62px; gap: 10px; align-items: center; font: 500 16px/1.55 var(--head); }

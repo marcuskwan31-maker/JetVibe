@@ -10,7 +10,7 @@ const DIGITS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', '
 const spell = (s) => String(s).split('').map((c) => (c === 'L' ? 'left' : c === 'R' ? 'right' : DIGITS[+c])).join(' ');
 const tower = (a) => a.name.replace(/ (International|City|Field|Air Base|Strip)$/, '') + ' Tower';
 // what they call you
-const sign = (spec) => ({ dc3: 'Dakota', ch47: 'Big Windy' }[spec.id] || { light: 'Skyhawk', stunt: 'Extra', heli: 'Rescue', fighter: 'Viper', attack: 'Hog', bomber: 'Spirit', cargo: 'Hercules', fire: 'Scooper', warbird: spec.nick, bizjet: 'Gulfstream' }[spec.cls] || 'Halden') + ' ' + ((spec.id.charCodeAt(0) * 7 + spec.id.length * 3) % 90 + 10);
+const sign = (spec) => ({ dc3: 'Dakota', ch47: 'Big Windy', f14: 'Tomcat', v22: 'Osprey' }[spec.id] || { light: 'Skyhawk', stunt: 'Extra', heli: 'Rescue', fighter: 'Viper', attack: 'Hog', bomber: 'Spirit', cargo: 'Hercules', fire: 'Scooper', warbird: spec.nick, bizjet: 'Gulfstream' }[spec.cls] || 'Halden') + ' ' + ((spec.id.charCodeAt(0) * 7 + spec.id.length * 3) % 90 + 10);
 const CHAT = [
   ['Halden 41', 'Good morning, Halden 41 with you, flight level one two zero. Smooth ride up here.'],
   ['Cargo 88', 'Cargo 88, we have the volcano on our right. The passengers would love this. We only have cheese.'],

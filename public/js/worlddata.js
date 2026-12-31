@@ -79,7 +79,7 @@ export function onShip(x, z) {
 }
 export const PLACES = [...AIRPORTS, CARRIER]; // everywhere you can land
 
-// ---------- helipads ----------  small round places only a helicopter or the F-35B can land on (pads.js)
+// ---------- helipads ----------  small round places only a helicopter, the V-22 or the F-35B can land on (pads.js)
 export const PADS = [
   { id: 'P-HOS', name: 'Seabright Hospital', sign: 'SEABRIGHT HOSPITAL', kind: 'hospital', x: km(9.5), z: km(-0.55), r: 11 },
   { id: 'P-RIG', name: 'Kraken Platform', sign: 'KRAKEN', kind: 'rig', x: km(24.8), z: km(8.2), r: 12 },

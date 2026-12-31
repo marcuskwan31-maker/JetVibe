@@ -408,7 +408,7 @@ function startFree(id = save.home, time = save.settings.time, how = 'runway', sk
   });
 }
 const HOVER_KEYS = () => (isTouch ? 'Stick: forwards, back and turn. Slider: up and down' : 'W S forwards and back   A D turn   Q E sideways   Shift Ctrl up and down');
-const startHint = () => spec.heli ? hint(isTouch ? 'Slide the throttle above the middle to lift off' : 'Hold Shift to go straight up', 6, HOVER_KEYS()) : flight.cat ? hint(isTouch ? 'Slide the throttle all the way up and the catapult fires' : 'Hold Shift. At full throttle the catapult fires', 9, isTouch ? '' : 'V frees the mouse. F shows you the way to a runway') : hint(isTouch ? 'Slide the throttle up, then push the stick up to lift off' : `Hold Shift for full throttle, then W at ${spec.rotate} kts to lift off`, 9, isTouch ? '' : 'V frees the mouse. F shows you the way to a runway');
+const startHint = () => spec.heli ? hint(isTouch ? 'Slide the throttle above the middle to lift off' : 'Hold Shift to go straight up', 6, HOVER_KEYS()) : flight.cat ? hint(isTouch ? 'Slide the throttle all the way up and the catapult fires' : 'Hold Shift. At full throttle the catapult fires', 9, isTouch ? '' : 'V frees the mouse. F shows you the way to a runway') : hint(isTouch ? 'Slide the throttle up, then push the stick up to lift off' : `Hold Shift for full throttle, then W at ${spec.rotate} kts to lift off`, 9, spec.vtol ? (isTouch ? 'Or tap the hover button and go straight up' : 'Or press J, then hold Shift to go straight up') : isTouch ? '' : 'V frees the mouse. F shows you the way to a runway');
 function startContract(o) {
   restart = () => startContract(o);
   return begin(async () => {
@@ -851,11 +851,11 @@ function readInput() {
   if (touch.throttle !== null) (flight.throttle = touch.throttle), (throttle = 0), (touch.throttle = null);
   return { fwd: clamp(fwd, -1, 1), pitch: clamp(pitch, -1, 1), roll: clamp(roll, -1, 1), yaw, throttle: clamp(throttle, -1, 1) };
 }
-// the F-35B: stop in the air, or fly on
+// the F-35B and the V-22: stop in the air, or fly on
 function toggleHover() {
   if (!spec.vtol || crashT > 0 || busy || mapOpen) return;
   const f = flight;
-  if (f.hover && f.onGround) return (f.hover = null), hint('Wheels on the ground, nozzle back');
+  if (f.hover && f.onGround) return (f.hover = null), hint(spec.tilt ? 'Wheels on the ground, rotors forward' : 'Wheels on the ground, nozzle back');
   if (f.hover && !f.hover.out) return leaveHover(f), sound.gearMove(), hint('Flying on', 2);
   if (!f.hover && f.speed > LIMIT) return hint(`Slow down below ${LIMIT} kts first`, 3);
   if (f.hover) f.hover.out = false;
@@ -1424,7 +1424,7 @@ function update(dt, newFrame = true) {
   const d = frozen ? 0 : dt;
   place();
   const f = flight, on = crashT <= 0;
-  model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : spec.heli ? 0.72 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, night: light.night, engine: f.dead ? 0 : 1, dist: camera.position.distanceTo(f.pos), bay: weapons.open > 0 || drops.open > 0 ? 1 : 0, hook: spec.deck && f.gear && on && !f.held && !f.cat && (!f.onGround || f.wire) && Math.hypot(f.pos.x - CARRIER.x, f.pos.z - CARRIER.z) < 6000 ? 1 : 0, lift: tape.on ? (tape.lift ? 1 : 0) : spec.vtol && f.hover && !f.hover.out ? 1 : 0 });
+  model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : spec.heli ? 0.72 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, speed: state === 'menu' ? 0 : f.speed, night: light.night, engine: f.dead ? 0 : 1, dist: camera.position.distanceTo(f.pos), bay: weapons.open > 0 || drops.open > 0 ? 1 : 0, hook: spec.deck && f.gear && on && !f.held && !f.cat && (!f.onGround || f.wire) && Math.hypot(f.pos.x - CARRIER.x, f.pos.z - CARRIER.z) < 6000 ? 1 : 0, lift: tape.on ? (tape.lift ? 1 : 0) : spec.vtol && f.hover && !f.hover.out ? 1 : 0 });
   if (state === 'flying') ghost.update(d, on && mission && mission.type === 'race' && !mission.over ? mission : null, f, model.group.quaternion);
   if (state !== 'menu' || d) updateCamera(frozen ? 0 : dt);
   const inside = view === 2 && state === 'flying' && on;

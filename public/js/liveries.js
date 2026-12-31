@@ -140,6 +140,8 @@ const BODY = {
   f35: { fin: [9.8, 14.4, 0.5, 2.8], title: [12.9, 1.75, 0.45] },
   a10: { fin: [13.2, 15.6, -0.25, 2.45], title: [14.35, 1.62, 0.5] },
   extra: { fin: [5.3, 6.9, 0.2, 1.55], title: [4.25, 0.03, 0.26] },
+  f14: { fin: [12.9, 17.7, 0.45, 3.05], title: [15.75, 1.75, 0.5] },
+  v22: { fin: [14.9, 17.2, 0.05, 3.2], win: [[4.6, 9.6, 0.42, 2.4, 0.4, 0.4]], doors: [[3.55, -0.1, 0.74, 1.55]], title: [4.15, -0.02, 0.27], tail: 16.1, screen: [] },
   f18: { fin: [11.5, 17.4, 0.45, 3.05], title: [14.75, 1.9, 0.5] },
   f22: { fin: [12, 17, 0.5, 3], title: [13.9, 1.6, 0.42] },
   b2: { fin: [18, 21, 0, 1], title: [10, 0, 0.4] },
@@ -330,6 +332,19 @@ const LOOKS = {
     p.line([[1.05, -1.4], [1.05, 1.4]], 0.02, 'rgba(20,24,28,0.4)');
     for (const d of [3.7, 6.4, 9.1, 11.8]) p.line([[d, -1.4], [d, 1.4]], 0.018, 'rgba(20,24,28,0.3)');
   },
+  // the Osprey: a band that climbs to the tail, a number on the fins
+  osprey(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin;
+    if (c.band) {
+      p.curve([[-1, -0.42], [2.4, -0.4, 1, -0.34], [10.6, -0.4], [15.4, 0.75, 13.2, -0.2], [18, 1.5], [18, 0.8], [13.6, 0.1, 15.4, 0.4], [10.4, -0.72, 12, -0.7], [-1, -0.74]], c.a);
+      p.line([[-1, -0.84], [10.6, -0.82], [14, -0.02, 12.4, -0.76], [18, 0.68, 15.8, 0.32]], 0.07, c.b);
+      p.poly([[f0 - 0.4, 2.0], [f1 + 1, 2.0], [f1 + 1, 4], [f0 - 0.4, 4]], c.a);
+    } else p.poly([[f0, ft - 0.36], [f1 + 1, ft - 0.36], [f1 + 1, ft - 0.16], [f0, ft - 0.16]], c.b);
+    p.text('22', B.tail + 0.02, 1.62, 0.5, c.ink, s, { align: 'center' });
+    p.text('HV-22', 11.6, 0.62, 0.26, c.ink, s, { weight: 600 });
+    p.line([[1.45, -1.3], [1.45, 1.3]], 0.018, 'rgba(20,24,28,0.4)');
+    for (const d of [3.0, 6.2, 8.6, 10.7]) p.line([[d, -1.3], [d, 1.3]], 0.016, 'rgba(20,24,28,0.3)');
+  },
   // the stunt plane: fast curves from nose to tail
   aero(p, s, c, L, B) {
     const [f0, f1, fz, ft] = B.fin;
@@ -488,10 +503,10 @@ export function makeLivery(id, paint, box, big = true) {
       const all = B.screen.flat(), d0 = Math.min(...all.map((q) => q[0])), d1 = Math.max(...all.map((q) => q[0]));
       for (const pane of B.screen) p.line([...pane, pane[0]], (d1 - d0) * 0.07, dark || paint.look === 'shuttle' ? '#2b3037' : '#3a4149');
       for (const pane of B.screen) p.glass(pane);
-      if (paint.look !== 'mriya') p.text(paint.title, B.title[0], B.title[1], B.title[2], paint.look === 'wave' || paint.look === 'rise' ? paint.a : paint.look === 'line' || paint.orca || paint.look === 'tandem' ? (paint.id === 'olive' ? paint.b : paint.a) : paint.war || paint.id === 'arctic' ? paint.a : paint.look === 'shuttle' ? '#1d3f86' : '#22262b', s, { space: 0.05, weight: paint.look === 'line' ? 500 : 700, italic: paint.look === 'wave' });
+      if (paint.look !== 'mriya') p.text(paint.title, B.title[0], B.title[1], B.title[2], paint.ink ? paint.ink : paint.look === 'wave' || paint.look === 'rise' ? paint.a : paint.look === 'line' || paint.orca || paint.look === 'tandem' ? (paint.id === 'olive' ? paint.b : paint.a) : paint.war || paint.id === 'arctic' ? paint.a : paint.look === 'shuttle' ? '#1d3f86' : '#22262b', s, { space: 0.05, weight: paint.look === 'line' ? 500 : 700, italic: paint.look === 'wave' });
       // static ports, panels, nose cone
-      if (!['mriya', 'shuttle', 'dakota', 'tandem'].includes(paint.look)) p.line([[1.1 * (L / 40), p.box.z0], [1.1 * (L / 40), 2]], 0.03, 'rgba(60,66,74,0.4)');
-      if (!['shuttle', 'dakota', 'tandem'].includes(paint.look)) p.rect(L * 0.11, B.win[0][2] - 1.05, 0.22, 0.12, '#6d747b', 0.03);
+      if (!['mriya', 'shuttle', 'dakota', 'tandem', 'osprey'].includes(paint.look)) p.line([[1.1 * (L / 40), p.box.z0], [1.1 * (L / 40), 2]], 0.03, 'rgba(60,66,74,0.4)');
+      if (!['shuttle', 'dakota', 'tandem', 'osprey'].includes(paint.look)) p.rect(L * 0.11, B.win[0][2] - 1.05, 0.22, 0.12, '#6d747b', 0.03);
     }
   });
   const tex = (cv, srgb) => {

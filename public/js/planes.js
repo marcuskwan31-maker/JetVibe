@@ -15,7 +15,7 @@ const HARD = {
   strut: [0xb4b9be, 0.42, 0.6], prop: [0x1b1c1e, 0.45, 0.1], interior: [0x2c3036, 0.8, 0],
 };
 const TEXTURED = /^(fuselage|sponsons|canopy|hump|fin|ctl_rudder|winglet|dorsal)/;
-const ANIMATED = /^(ctl_|gear_|spin_|prop_)/;
+const ANIMATED = /^(ctl_|gear_|spin_|prop_|swing_|tilt_)/;
 
 // ---------- loading ----------
 const loader = new GLTFLoader();
@@ -271,6 +271,22 @@ export class PlaneModel {
       this.group.add(o);
       this.parts[name] = { o, rest: p.quat, base: p.pos, r: p.r };
     }
+    // some parts ride on others: the flaps on a wing that swings, the rotors on an engine that tilts
+    this.hosts = {};
+    for (const s of ['R', 'L']) {
+      const w = this.parts['swing_' + s], t = this.parts['tilt_' + s];
+      if (w) for (const n of ['light_nav' + s, 'tip_' + s]) this.hosts[n] = w;
+      for (const n in this.parts) if ((w && n.startsWith('ctl_flap') && n.endsWith('_' + s)) || (t && n === 'prop_' + s)) {
+        this.hosts[n] = w || t;
+        (w || t).o.add(this.parts[n].o);
+        this.parts[n].o.position.sub((w || t).base);
+      }
+    }
+    const ride = (n, o) => {
+      const h = this.hosts[n];
+      if (h) o.position.sub(h.base);
+      (h ? h.o : this.group).add(o);
+    };
     const fit = Math.max(1, kit.length / 22);
     if (!simple) {
       const burner = this.spec.engine === 'burner' || this.spec.engine === 'turbojet';
@@ -292,7 +308,7 @@ export class PlaneModel {
         d.position.z -= n.startsWith('prop_main') ? 0 : 0.05;
         d.userData.noTrack = true;
         this.discs.push(d);
-        this.group.add(d);
+        ride(n, d);
       }
     }
     for (const k in LAMPS) {
@@ -302,10 +318,10 @@ export class PlaneModel {
       s.scale.setScalar(0.001);
       s.userData.fit = fit;
       this.lamps[k] = s;
-      this.group.add(s);
+      ride(k, s);
     }
     // smoothed state
-    this.s = { gear: 1, flaps: 0, pitch: 0, roll: 0, yaw: 0, brake: 0, bay: 0, ramp: 0, hook: 0, lift: 0, spin: 0, rpm: 0, fire: 0, t: Math.random() * 9 };
+    this.s = { gear: 1, flaps: 0, pitch: 0, roll: 0, yaw: 0, brake: 0, bay: 0, ramp: 0, hook: 0, lift: 0, swing: 0, tilt: 0, spin: 0, rpm: 0, fire: 0, t: Math.random() * 9 };
     this.setPaint(paint || paintsFor(kit.id)[0]);
     this.update(0, { gear: 1, flaps: 0, throttle: 0 });
   }
@@ -321,7 +337,7 @@ export class PlaneModel {
     return { pitch: t, height: -this.kit.bottom * Math.cos(t) - (t ? 0.85 * Math.sin(t) : 0) };
   }
 
-  // c: { gear 0..1, flaps 0..1, throttle 0..1, pitch, roll, yaw -1..1, brake 0..1, night, speed, dist }
+  // c: { gear 0..1, flaps 0..1, throttle 0..1, pitch, roll, yaw -1..1, brake 0..1, night, speed (kts), dist }
   update(dt, c) {
     const s = this.s, P = this.parts, spec = this.spec;
     s.t += dt;
@@ -337,13 +353,24 @@ export class PlaneModel {
     s.hook = dt ? toward(s.hook, c.hook || 0, dt * 0.8) : c.hook || 0;
     s.lift = dt ? toward(s.lift, c.lift || 0, dt * 0.7) : c.lift || 0;
     const on = c.engine === undefined ? 1 : c.engine;
+    // the F-14's wings swing back the faster it goes; the V-22's engines point up to hover, half up with the wheels out
+    if (P.swing_R) {
+      const u = Math.max(0, Math.min(1, ((c.speed || 0) - 340) / 210)), want = u * u * (3 - 2 * u);
+      s.swing = dt ? toward(s.swing, want, dt * 0.3) : want;
+    }
+    if (P.tilt_R) {
+      const want = c.lift || (c.gear > 0.5 && (c.speed || 0) < 2) ? 1 : c.gear > 0.5 ? 0.74 : 0;
+      s.tilt = dt ? toward(s.tilt, want, dt * 0.3) : want;
+    }
     s.rpm += ((0.28 + 0.72 * (c.throttle || 0)) * on - s.rpm) * (dt ? ease(1.6, dt) : 1);
     for (const n in P) {
       const p = P[n], side = n.endsWith('_R') ? 1 : -1;
-      if (n.startsWith('ctl_')) {
+      if (n.startsWith('swing_')) p.o.rotation.y = -side * s.swing * 0.84;
+      else if (n.startsWith('tilt_')) p.o.rotation.x = (s.tilt * Math.PI) / 2;
+      else if (n.startsWith('ctl_')) {
         let a = 0;
         const w = n.slice(4).replace(/_[LR]$/, '');
-        if (w.startsWith('flap')) a = s.flaps * 0.62 - (spec.cls === 'fighter' ? side * s.roll * 0.12 : 0);
+        if (w.startsWith('flap')) a = s.flaps * 0.62 * (1 - s.swing) - (spec.cls === 'fighter' ? side * s.roll * 0.12 : 0);
         else if (w.startsWith('aileron')) a = -side * s.roll * 0.36 + s.flaps * 0.12;
         else if (w === 'elevator') a = -s.pitch * 0.38;
         else if (w === 'stab') a = -s.pitch * 0.32 - side * s.roll * 0.12;
@@ -371,7 +398,7 @@ export class PlaneModel {
         }
       } else if (n.startsWith('spin_')) p.o.rotation.z = s.spin * 1.0;
       else if (n.startsWith('prop_')) {
-        p.o.rotation.z = s.spin * (n === 'prop_main' ? 1.35 : n === 'prop_main2' ? -1.35 : 3.1); // (the Chinook's rotors turn opposite ways)
+        p.o.rotation.z = s.spin * (n === 'prop_main' ? 1.35 : n === 'prop_main2' ? -1.35 : P.tilt_R ? side * 1.45 : 3.1); // (the Chinook's and the Osprey's rotors turn opposite ways)
       }
     }
     s.spin += dt * s.rpm * 26;
@@ -387,7 +414,7 @@ export class PlaneModel {
     const thr = s.lift > 0.2 ? 0 : c.throttle || 0, want = spec.engine === 'burner' ? 0.12 * thr + 0.88 * Math.max(0, (thr - 0.86) / 0.14) : 0.1 * thr + 0.35 * Math.max(0, (thr - 0.92) / 0.08);
     s.fire += (want * on - s.fire) * (dt ? ease(6, dt) : 1);
     for (const f of this.flames) {
-      const wide = this.kit.id === 'f22', r = { f16: 0.4, f18: 0.44, mig29: 0.4, f22: 0.6, f35: 0.5, sr71: 0.52, concorde: 0.5 }[this.kit.id] || 0.4;
+      const wide = this.kit.id === 'f22', r = { f14: 0.46, f16: 0.4, f18: 0.44, mig29: 0.4, f22: 0.6, f35: 0.5, sr71: 0.52, concorde: 0.5 }[this.kit.id] || 0.4;
       const len = r * (3 + s.fire * 13);
       f.scale.set(r, wide ? r * 0.34 : r, len);
       f.material.uniforms.uPow.value = Math.min(1, 0.05 + s.fire) * (s.fire > 0.005 ? 1 : 0);
@@ -410,7 +437,9 @@ export class PlaneModel {
     }
   }
   spot(name, out) {
-    return out.copy(this.kit.spots[name] || new THREE.Vector3()).applyMatrix4(this.group.matrixWorld);
+    const h = this.hosts[name];
+    out.copy(this.kit.spots[name] || new THREE.Vector3());
+    return h ? out.sub(h.base).applyMatrix4(h.o.matrixWorld) : out.applyMatrix4(this.group.matrixWorld);
   }
   dispose() {
     living.delete(this);

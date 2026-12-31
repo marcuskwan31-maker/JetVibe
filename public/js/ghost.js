@@ -73,7 +73,7 @@ export class Ghost {
     }
     race.ghost = this.best;
     this.model = new PlaneModel(kit, null, { simple: true });
-    this.model.update(0, { gear: kit.spec.fixedGear ? 1 : 0, flaps: 0, throttle: 0.7 });
+    this.model.update(0, { gear: kit.spec.fixedGear ? 1 : 0, flaps: 0, throttle: 0.7, speed: kit.spec.fast * 0.8 });
     this.model.group.traverse((o) => {
       if (o.isSprite) o.visible = false;
       if (o.isMesh) (o.material = mat), (o.castShadow = o.receiveShadow = false);

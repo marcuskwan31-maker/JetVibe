@@ -823,7 +823,7 @@ def ch47():
     body('fuselage', NOSE, step=0.07, n=56, length=15.55, zr=ZR)
     for s in (1, -1):
         W = ((('x', 0.045, 0.0), ('x', 0.7, 0.0), ('x', 0.62, 0.66), ('x', 0.045, 0.74)), (('x', 0.77, 0.0), ('d', 1.2, 0.02), ('d', 1.3, 0.7), ('x', 0.7, 0.67)), (('d', 1.3, 0.02), ('d', 2.0, 0.02), ('d', 2.0, 0.7), ('d', 1.4, 0.7)), (('d', 0.2, -0.12), ('d', 0.78, -0.12), ('d', 0.78, -0.72), ('d', 0.24, -0.66)))
-        for k, q in enumerate(W): pane(f'window{k}_{"R" if s > 0 else "L"}', NOSE, q, s, section=ring, lift=0.09 if k == 3 else 0.03, near=0.02, m=10)
+        for k, q in enumerate(W): pane(f'window{k}_{"R" if s > 0 else "L"}', NOSE, q, s, section=ring, lift=0.03, near=0.02, m=10)
     body('fuselage2', [(2.28, 0, 1.26, 1.28, 1.25, 3.2, 3.8), (5, 0, 1.27, 1.29, 1.26, 3.4, 4), (11.2, 0, 1.27, 1.29, 1.26, 3.4, 4), (12.6, 0.2, 1.27, 1.1, 1.2, 3.4, 3.8), (14.2, 0.62, 1.25, 0.72, 0.98, 3.2, 3.6), (15.5, 0.92, 1.16, 0.42, 0.66, 3, 3.2)], 'skin', step=0.4, n=56, length=15.55, zr=ZR)
     # the back: the ramp and the door above it
     obj('rampseam', *slab(P(12.3, -1.02, -1.235), P(12.36, -1.02, -1.235), P(12.36, 1.02, -1.235), P(12.3, 1.02, -1.235), 0.03), 'dark')
@@ -886,10 +886,98 @@ def dc3():
     g = Merge(); c = P(17.3, 0, -0.42); g.add(rod('', P(16.95, 0, 0.3), c, 0.055), 'strut'); g.add(rod('', P(17.5, 0, 0.3), c, 0.04), 'strut'); t, h = ringwheel(c, 0.24, 0.15); g.add(t, 'tire'); g.add(h, 'strut'); g.make('tailwheel')
     empty('eye', P(2.75, -0.45, 0.85)); light('beacon', P(9.5, 0, 1.45)); light('tail', P(19.4, 0, 1.1)); empty('drop', P(13.2, -1.5, -0.6))
 
-dict(ch47=ch47, dc3=dc3, p51=p51, mig29=mig29, g650=g650, buran=buran, f35=f35, h145=h145, a380=a380, beluga=beluga, a10=a10, extra=extra, f18=f18, c130=c130, cl415=cl415, b2=b2, b737=b737, b787=b787, b747=b747, an225=an225, concorde=concorde, sr71=sr71, f22=f22, f16=f16, spitfire=spitfire, c172=c172)[WHO]()
+# things made in place that turn around a point later: give them that point as their middle
+def hinge(o, name, p):
+    o.data.transform(Matrix.Translation(-p)); o.location = p; o.name = name
+def carrier(name, p, parts):
+    e = empty(name, p); bpy.context.view_layer.update()
+    for o in parts: o.parent = e; o.matrix_parent_inverse = Matrix.Translation(-p)
+
+def f14():
+    # the Tomcat: a long nose with two seats, two engines far apart with a flat back between them, big slanted
+    # intakes, two fins, and wings that swing back when it goes fast
+    CG[0] = 10.7; INFO.update(length=19.1, span=19.55)
+    body('fuselage', [(0, -0.28, 0.02, 0.02, 0.02), (0.45, -0.27, 0.16, 0.15, 0.16), (1.4, -0.23, 0.4, 0.36, 0.4), (2.7, -0.14, 0.59, 0.53, 0.62), (4.0, -0.06, 0.68, 0.6, 0.74), (5.5, 0, 0.73, 0.63, 0.8), (7.2, 0.02, 0.8, 0.66, 0.8, 2, 2.2), (8.7, 0.06, 1.05, 0.64, 0.66, 2, 2.7), (10.5, 0.1, 1.55, 0.54, 0.42, 2.4, 3), (14, 0.08, 1.55, 0.4, 0.34, 3, 3), (16.5, 0.05, 1.05, 0.27, 0.26, 3, 3), (18.4, 0.02, 0.6, 0.05, 0.05, 3, 3)], step=0.3, n=56, sharp=48, length=18.5)
+    # the fixed part of the wing: a triangle beside the intakes, thick enough to hold the hinge
+    wing('glove', [(0.75, 6.1, 0.16, 7.6, 0.05, 0), (1.4, 6.75, 0.17, 6.95, 0.05, 0), (2.07, 7.35, 0.18, 6.2, 0.06, 0), (2.5, 8.35, 0.15, 5.0, 0.08, 0), (2.95, 9.25, 0.13, 3.7, 0.09, 0), (3.12, 9.75, 0.13, 2.6, 0.08, 0)], camber=0)
+    # the part that swings, drawn at its widest
+    piv = 10.75; W = [(1.85, 8.95, 0.13, 3.75, 0.07, 0), (3.0, 9.2, 0.12, 3.42, 0.075, 0), (9.45, 11.55, 0.02, 1.32, 0.06, -1), (9.7, 11.8, 0.02, 0.95, 0.05, -1)]
+    for o in wing('swing', W, ctl=[('flap1', 3.3, 6.1, 0.76), ('flap2', 6.15, 8.9, 0.76)], camber=0.008): hinge(o, o.name, P(piv, 2.72 if o.name.endswith('_R') else -2.72, 0.13))
+    alltail('stab', [(0, 14.6, 0, 3.3), (0.5, 14.95, 0, 3.0), (2.75, 17.0, -0.05, 1.6), (3.0, 17.45, -0.05, 1.05)], 16.6, 2.0, -0.06)
+    wing('fin', [(0, 12.9, 0, 4.4, 0.05, 0), (0.25, 13.45, 0, 3.7, 0.05, 0), (2.4, 15.35, 0, 1.75, 0.04, 0), (2.6, 15.75, 0, 1.2, 0.035, 0)], ctl=[('rudder', 0.35, 2.3, 0.72)], vertical=True, x0=1.42, z0=0.42, cant=5)
+    wing('ventral', [(0, 14.3, 0, 2.1, 0.05, 0), (0.42, 14.9, 0, 1.3, 0.04, 0)], vertical=True, x0=1.62, z0=-1.05, cant=-12)
+    for s, n in ((1, 'R'), (-1, 'L')):
+        X = s * 1.42; V = []; F = []; M = []
+        # the intakes stand a hand's width away from the body, and their mouths lean back
+        prof = [(7.2, 0.98, 2.02, 0.4, -0.78), (8.4, 0.94, 2.06, 0.4, -0.9), (10.4, 0.86, 2.06, 0.38, -0.92), (12.8, 0.84, 1.98, 0.34, -0.86)]
+        for i, (d, xi, xo, zt, zb) in enumerate(prof):
+            q = 1 if i == 0 else 0; V += [P(d, s * xi, zt), P(d, s * xo, zt), P(d + 0.95 * q, s * (xo - 0.05), zb), P(d + 0.95 * q, s * (xi + 0.04), zb)]
+        for i in range(3):
+            for k in range(4): F.append((i * 4 + k, i * 4 + (k + 1) % 4, i * 4 + 4 + (k + 1) % 4, i * 4 + 4 + k)); M.append(0)
+        obj('intake_' + n, V, F, ('skin', 'dark'), face_mats=M, sharp=25)
+        q = 0.06; obj('hole_' + n, [P(7.32, s * (0.98 + q), 0.4 - q), P(7.32, s * (2.02 - q), 0.4 - q), P(8.2, s * (1.97 - q), -0.78 + q), P(8.2, s * (1.02 + q), -0.78 + q)], [(0, 1, 2, 3)], 'dark')
+        body('duct_' + n, [(10.0, -0.26, 0.56, 0.6, 0.63, 5, 5), (12.6, -0.24, 0.62, 0.62, 0.68, 3.6, 3.8), (15.0, -0.18, 0.64, 0.6, 0.66, 2.5, 2.6), (17.2, -0.12, 0.6, 0.58, 0.58)], 'skin', step=0.3, n=36, xoff=X)
+        lathe('noz_' + n, [(-0.15, 0.6), (0.3, 0.6), (1.35, 0.46), (1.32, 0.42), (0.4, 0.5), (0.35, 0.02)], P(17.3, X, -0.12), ('metal', 'hot'), mats=[0, 0, 0, 1, 1], n=30)
+        empty('exhaust_' + n, P(18.6, X, -0.12))
+        # the shoulder that carries the tailplane
+        obj('shelf_' + n, *slab(P(13.2, s * 1.7, -0.04), P(17.5, s * 1.7, -0.04), P(17.5, s * 2.06, -0.06), P(14.2, s * 2.1, -0.02), 0.34), 'skin')
+        gear('main' + n, P(11.75, s * 2.0, -0.6), P(12.15, s * 2.48, -1.5), 0.47, 0.29, across=(0,), leg=0.1, fold='f', door=(0.9, s * 0.2))
+        light('nav' + n, P(12.3, s * 9.72, 0.02)); empty('tip_' + n, P(12.7, s * 9.72, 0.02)); light('land' + n, P(4.7, s * 0.12, -1.05))
+        obj('rail_' + n, *slab(P(9.6, s * 2.45, -0.1), P(12.6, s * 2.45, -0.1), P(12.5, s * 2.5, -0.55), P(10.0, s * 2.5, -0.55), 0.12), 'belly')
+    # the hook between the engines
+    g = Merge(); h = P(15.3, 0, -0.24); e = P(18.2, 0, -0.16)
+    for k in range(8): g.add(rod('', lerp(h, e, k / 8), lerp(h, e, (k + 1) / 8), 0.055), 'dark' if k % 2 else 'metal')
+    g.add(rod('', e + Vector((-0.1, 0, -0.03)), e + Vector((0.1, 0, -0.03)), 0.075), 'dark'); g.make('ctl_hook', matrix=Matrix.Translation(h))
+    # one long canopy for two, then the spine
+    body('canopy', [(3.15, 0.36, 0.05, 0.05, 0.1), (3.95, 0.45, 0.4, 0.42, 0.24), (4.9, 0.5, 0.49, 0.66, 0.24), (6.0, 0.52, 0.5, 0.7, 0.24), (7.1, 0.54, 0.48, 0.6, 0.24), (8.2, 0.55, 0.42, 0.38, 0.22), (10.5, 0.55, 0.3, 0.16, 0.2), (13.5, 0.44, 0.12, 0.06, 0.1)], ('glass', 'skin'), step=0.22, n=32, fmat=lambda c: 0 if CG[0] - c.y < 7.85 else 1, sharp=70)
+    for d, w, z in ((4.15, 0.43, 0.96), (5.75, 0.5, 1.225)):  # the frames across it
+        g = Merge(); q = [P(d, math.cos(a / 14 * math.pi) * (w + 0.012), 0.5 + math.sin(a / 14 * math.pi) * (z - 0.485)) for a in range(15)]
+        for a in range(14): g.add(rod('', q[a], q[a + 1], 0.028, n=8), 'skin')
+        g.make(f'bow{int(d)}')
+    gear('nose', P(5.0, 0, -0.75), P(4.75, 0, -1.68), 0.28, 0.17, across=(-0.17, 0.17), leg=0.075, fold='f')
+    obj('pitot', *rod('', P(-0.55, 0, -0.28), P(0.05, 0, -0.28), 0.018, r2=0.03), 'metal')
+    obj('chin', *rod('', P(2.6, 0, -0.84), P(3.3, 0, -0.9), 0.13, n=16), 'dark')
+    empty('eye', P(4.85, 0, 0.93)); light('beacon', P(9.2, 0, 0.82)); light('tail', P(17.0, 1.65, 2.9))
+
+def v22():
+    # the Osprey: a helicopter that turns into a plane. A square body, a wing across its back and at each
+    # end an engine that tilts, with a rotor as wide as a house
+    CG[0] = 7.7; INFO.update(length=17.5, span=25.6)
+    ZR = (-1.12, 1.24)
+    HULL = [(0, -0.58, 0.03, 0.03, 0.03), (0.08, -0.57, 0.33, 0.24, 0.27, 2.1, 2.1), (0.45, -0.48, 0.68, 0.5, 0.5, 2.1, 2.3), (1.1, -0.3, 0.94, 0.8, 0.76, 2.2, 2.7), (1.8, -0.12, 1.08, 1.12, 0.96, 2.4, 3), (2.6, 0, 1.15, 1.22, 1.1, 2.8, 3.4), (10.6, 0, 1.15, 1.22, 1.1, 2.8, 3.4), (12.3, 0.24, 1.08, 1.0, 0.98, 2.8, 3.2), (14.3, 0.66, 0.84, 0.6, 0.62, 2.6, 2.8), (16.2, 0.98, 0.5, 0.3, 0.3, 2.3, 2.4), (17.2, 1.08, 0.18, 0.12, 0.12)]
+    body('fuselage', HULL, step=0.22, n=56, length=17.3, zr=ZR)
+    for s in (1, -1):
+        for k, q in enumerate(((('x', 0.05, 0.06), ('x', 0.66, 0.04), ('x', 0.56, 0.62), ('x', 0.05, 0.7)), (('d', 1.5, 0.02), ('d', 2.12, 0.02), ('d', 2.2, 0.66), ('d', 1.78, 0.62)), (('d', 2.2, 0.02), ('d', 2.85, 0.02), ('d', 2.82, 0.66), ('d', 2.28, 0.68)), (('d', 0.55, -0.34), ('d', 1.05, -0.26), ('d', 1.08, -0.72), ('d', 0.66, -0.7)))):
+            pane(f'window{k}_{"R" if s > 0 else "L"}', HULL, q, s, section=ring, lift=0.03, near=0.05, m=10)
+    obj('rampseam', *slab(P(10.9, -0.92, -1.1), P(10.96, -0.92, -1.1), P(10.96, 0.92, -1.1), P(10.9, 0.92, -1.1), 0.03), 'dark')
+    # the wing sits in a hump on the back
+    body('hump', [(5.6, 1.05, 0.2, 0.1, 0.2), (6.3, 1.2, 0.62, 0.42, 0.3, 2.4, 2), (7.6, 1.25, 0.78, 0.52, 0.3, 2.6, 2), (9.2, 1.22, 0.7, 0.42, 0.3, 2.6, 2), (11.4, 1.02, 0.3, 0.16, 0.3, 2.4, 2)], 'paint', step=0.25, n=32, length=17.3)
+    wing('wing', [(0, 6.75, 0, 2.55, 0.2, 0), (6.35, 6.2, 0.26, 2.55, 0.2, 0)], ctl=[('flap1', 1.3, 3.75, 0.72), ('aileron', 3.85, 6.2, 0.72)], z0=1.42, camber=0.015)
+    wing('tail', [(0, 14.9, 0, 1.85, 0.11, 0), (2.8, 15.25, 0, 1.45, 0.1, 0)], ctl=[('elevator', 0.35, 2.65, 0.62)], z0=1.14, camber=0)
+    wing('fin', [(-1.1, 15.3, 0, 1.3, 0.09, 0), (0, 14.95, 0, 1.85, 0.1, 0), (1.85, 15.8, 0, 1.25, 0.09, 0), (2.0, 15.95, 0, 0.95, 0.08, 0)], ctl=[('rudder', -0.95, 1.75, 0.62)], vertical=True, x0=2.82, z0=1.14)
+    for s, n in ((1, 'R'), (-1, 'L')):
+        X = s * 6.95; z = 1.72; piv = P(7.45, X, z)
+        body('sponsons' + n, [(5.3, -0.66, 0.05, 0.1, 0.1), (6.0, -0.66, 0.32, 0.36, 0.38, 2.4, 2.6), (7.2, -0.66, 0.46, 0.46, 0.46, 2.6, 3), (10.4, -0.66, 0.46, 0.46, 0.46, 2.6, 3), (11.6, -0.58, 0.32, 0.34, 0.36, 2.4, 2.6), (12.4, -0.46, 0.05, 0.08, 0.1)], 'skin', step=0.3, n=30, xoff=s * 1.12, length=17.3, zr=ZR)
+        # the engine: everything here turns together
+        parts = [body('pod_' + n, [(4.85, z, 0.42, 0.42, 0.42), (5.3, z - 0.02, 0.55, 0.55, 0.62, 2.2, 2.3), (6.3, z - 0.06, 0.62, 0.62, 0.78, 2.6, 2.8), (8.2, z - 0.06, 0.62, 0.6, 0.8, 2.7, 2.9), (9.4, z - 0.12, 0.52, 0.5, 0.62, 2.4, 2.5), (10.0, z - 0.16, 0.44, 0.42, 0.46)], 'skin', step=0.2, n=36, xoff=X),
+            lathe('pipe_' + n, [(-0.1, 0.42), (0.55, 0.36), (0.52, 0.31), (0.1, 0.33), (0.05, 0.02)], P(10.0, X, z - 0.17), ('metal', 'hot'), mats=[0, 1, 1, 1], n=26),
+            obj('scoop_' + n, *slab(P(5.12, X - 0.3, z - 0.78), P(5.12, X + 0.3, z - 0.78), P(5.3, X + 0.3, z - 0.42), P(5.3, X - 0.3, z - 0.42), 0.22), 'dark'),
+            obj('band_' + n, *slab(P(6.5, X + s * 0.625, z - 0.42), P(8.1, X + s * 0.625, z - 0.42), P(8.1, X + s * 0.625, z + 0.2), P(6.5, X + s * 0.625, z + 0.2), 0.02), 'paint')]
+        carrier('tilt_' + n, piv, parts)
+        prop(n, P(4.6, X, z), 5.8, 3, 0.72, 0.42, 0.62, pitch=0.42, spinner='paint', tip='accent')
+        obj('elbow_' + n, *rod('', P(7.45, s * 6.2, 1.68), P(7.45, X, 1.72), 0.42, n=22), 'paint')
+        gear('main' + n, P(9.3, s * 1.2, -0.75), P(9.5, s * 1.45, -1.62), 0.36, 0.22, across=(-0.2, 0.2), leg=0.09, fold='f', door=(0.9, s * 0.35))
+        light('nav' + n, P(8.9, s * 1.6, -0.3)); empty('tip_' + n, P(8.6, s * 6.9, 1.7)); light('land' + n, P(1.1, s * 0.4, -1.06))
+    gear('nose', P(2.6, 0, -0.95), P(2.45, 0, -1.66), 0.3, 0.17, across=(-0.17, 0.17), leg=0.075, fold='b')
+    # the pipe it fills up through, and the round eye under the nose
+    obj('probe', *rod('', P(0.35, 0.52, -0.42), P(-1.9, 0.56, -0.36), 0.06, r2=0.035), 'belly')
+    lathe('turret', [(-0.02, 0.02), (0.02, 0.12), (0.12, 0.19), (0.3, 0.2)], P(0.35, -0.2, -0.98), 'dark', n=20)
+    empty('eye', P(1.85, 0.42, 0.52)); light('beacon', P(9.3, 0, 1.7)); light('tail', P(17.2, 0, 1.2)); empty('drop', P(13.0, 0, -0.9)); empty('winch', P(3.6, 1.6, 1.1))
+
+dict(f14=f14, v22=v22, ch47=ch47, dc3=dc3, p51=p51, mig29=mig29, g650=g650, buran=buran, f35=f35, h145=h145, a380=a380, beluga=beluga, a10=a10, extra=extra, f18=f18, c130=c130, cl415=cl415, b2=b2, b737=b737, b787=b787, b747=b747, an225=an225, concorde=concorde, sr71=sr71, f22=f22, f16=f16, spitfire=spitfire, c172=c172)[WHO]()
 fix_normals()
 bpy.context.view_layer.update()
-zs = [(o.matrix_world @ v.co).z for o in bpy.data.objects if o.type == 'MESH' for v in o.data.vertices]
+zs = [(o.matrix_world @ v.co).z for o in bpy.data.objects if o.type == 'MESH' and not (WHO == 'v22' and o.name.startswith('prop_')) for v in o.data.vertices]  # (the Osprey never stands with its rotors forward)
 ROOT[0]['length'] = INFO['length']; ROOT[0]['span'] = INFO['span']; ROOT[0]['bottom'] = min(zs); ROOT[0]['cg'] = CG[0]
 if 'draft' in args:  # just a quick picture of the shape
     preview(args[2], max(INFO['length'], INFO['span'] * 0.74), (min(zs) + max(zs)) / 2); sys.exit()

@@ -67,7 +67,7 @@ export class Cockpit {
     }
     this.now.column(s.model.s.pitch, s.model.s.roll);
     this.now.levers(f.throttle);
-    if (this.now.tick) this.now.tick(this.t);
+    if (this.now.tick) this.now.tick(this.t, s.model.s);
     // the sun, seen from inside the turning plane
     q1.copy(s.model.group.quaternion).invert();
     v1.copy(L.dir).applyQuaternion(q1);

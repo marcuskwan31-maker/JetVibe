@@ -12,6 +12,7 @@ const ENGINES = {
   fan: { tones: [['sawtooth', 38, 82, 0.05, 160, 420]], whine: 0.016, rush: 0.085, roar: 0, notes: [620, 1750] },
   turbojet: { tones: [['sawtooth', 44, 96, 0.055, 200, 560]], whine: 0.02, rush: 0.12, roar: 0.16, notes: [900, 2500] },
   rotor: { tones: [['sawtooth', 30, 38, 0.17, 170, 330], ['square', 60, 76, 0.05, 240, 520]], whine: 0.017, rush: 0.05, roar: 0, notes: [1150, 1500], beat: [11.5, 0.85] },
+  tilt: { tones: [['sawtooth', 32, 52, 0.15, 190, 480], ['sawtooth', 64.5, 105, 0.05, 280, 760]], whine: 0.015, rush: 0.06, roar: 0, notes: [980, 1550], beat: [13, 0.6] },
   burner: { tones: [['sawtooth', 42, 98, 0.06, 200, 620]], whine: 0.013, rush: 0.11, roar: 0.26, notes: [800, 2300] },
 };
 

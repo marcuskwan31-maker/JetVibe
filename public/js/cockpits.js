@@ -291,6 +291,41 @@ function ch47(G) {
   const c1 = stick(b, [0, -0.86, -0.36], 0.32), c2 = stick(b, [cx * 2, -0.86, -0.36], 0.32), up2 = lift(b, [-0.33, cx * 2 - 0.33]);
   return { group: b.done(), column: both(c1, c2), levers: up2 };
 }
+function v22(G) {
+  // four big screens side by side, a small one in the middle, a stick between the knees and a lever at the left
+  // hand that goes forward for more power, like in a plane. The windows go down to the knees
+  const b = new Build(), h = hull(b, { cx: 0.54, W: -0.72, T: -0.235, up: 0.4, post: 0.075, middle: 0.065, posts: [[-0.24, 0.08], [0.2, 0.09]], wall: 'slate', panel: 'coal', frame: 'dark', arch: 0.06, eyebrows: true, chin: true }), { cx, T } = h, r = [LEAN, 0, 0], y = -0.415, z = face(T, y) + 0.012, at = (yy) => face(T, yy) + 0.006;
+  modePanel(b, h, 0.6, 'black');
+  screens(b, G.screens, [[[-0.12, y, z], 0.215, 0.215, 0, r], [[0.13, y, z], 0.215, 0.215, 1, r], [[cx, -0.4, face(T, -0.4) + 0.012], 0.15, 0.15, 2, r], [[cx * 2 - 0.13, y, z], 0.215, 0.215, 1, r], [[cx * 2 + 0.12, y, z], 0.215, 0.215, 0, r]]);
+  dials(b, G.dials, [[cx - 0.04, -0.515, at(-0.515) + 0.004, 0.03, 1, 0, LEAN], [cx + 0.04, -0.515, at(-0.515) + 0.004, 0.03, 0, 0, LEAN]]);
+  b.buttons(4, 6, 0.12, 0.2, [-0.36, y, at(y)], r, { knobs: 0.45, lit: 0.25, seed: 18 });
+  b.buttons(4, 6, 0.12, 0.2, [cx * 2 + 0.36, y, at(y)], r, { knobs: 0.45, lit: 0.25, seed: 28 });
+  b.buttons(9, 1, 0.42, 0.028, [cx, -0.575, at(-0.575)], r, { knobs: 0.2, lit: 0.7, seed: 6 });
+  // where the engines point: a small arrow in a quarter circle beside the middle screen
+  b.box('black', 0.075, 0.075, 0.012, [cx + 0.125, -0.505, at(-0.505)], r, null, 0.004);
+  const arrow = new THREE.Group();
+  arrow.position.set(cx + 0.1, -0.53, at(-0.53) + 0.012);
+  b.g.add(arrow);
+  b.box('glowG', 0.05, 0.005, 0.003, [0.025, 0, 0], [0, 0, 0], arrow);
+  for (let i = 0; i < 4; i++) b.box('white', 0.007, 0.0025, 0.002, [cx + 0.1 + Math.cos(i * 0.5236) * 0.058, -0.53 + Math.sin(i * 0.5236) * 0.058, at(-0.53) + 0.009], [LEAN, 0, i * 0.5236]);
+  pedestal(b, cx, 0.34, 'coal');
+  overhead(b, h, 0.5, 'black');
+  for (const x of [0.02, cx * 2 - 0.02]) for (const k of [-1, 1]) b.box('metal', 0.09, 0.12, 0.015, [x + k * 0.1, -0.86, -0.78], [-0.5, 0, 0]);
+  // the two power levers slide along a rail
+  const lev = [-0.32, cx * 2 - 0.32].map((x) => {
+    const o = new THREE.Group();
+    o.position.set(x, 0, 0);
+    b.g.add(o);
+    b.box('coal', 0.09, 0.05, 0.62, [x, -0.62, -0.18], [0.08, 0, 0], null, 0.012);
+    b.box('metal', 0.018, 0.12, 0.03, [0, -0.55, 0], [0, 0, 0], o);
+    b.box('black', 0.055, 0.055, 0.12, [0, -0.475, -0.01], [0.15, 0, 0], o, 0.018);
+    b.cyl('red', 0.007, 0.007, 0.01, [0.012, -0.445, -0.03], [0, 0, 0], o, 10);
+    b.cyl('grey', 0.01, 0.01, 0.022, [0.03, -0.475, 0.01], [0, 0, Math.PI / 2], o, 12);
+    return o;
+  });
+  const c1 = stick(b, [0, -0.86, -0.36], 0.32), c2 = stick(b, [cx * 2, -0.86, -0.36], 0.32);
+  return { group: b.done(), column: both(c1, c2), levers: (t) => lev.forEach((o) => (o.position.z = 0 - t * 0.34)), tick: (t, s) => (arrow.rotation.z = (s.tilt * Math.PI) / 2) };
+}
 function dc3(G) {
   // 1936: two small flat windows, a black panel full of round dials, and a bunch of coloured levers in the middle
   const b = new Build(), h = hull(b, { cx: 0.46, W: -0.58, T: -0.17, up: 0.31, post: 0.1, middle: 0.085, posts: [[-0.24, 0.1], [0.2, 0.1]], wall: 'green', panel: 'black', frame: 'green', arch: 0.05, roof: 'green' }), { cx, T } = h, z = (y) => face(T, y) + 0.008, r = [LEAN, 0, 0];
@@ -397,6 +432,37 @@ function f18(G) {
   for (const [k, z] of [[-1, -0.6], [1, -0.6]]) b.box('metal', 0.05, 0.035, 0.012, [k * 0.17, 0.27, z + 0.03], [0.2, k * -0.3, 0], null, 0.008); // the mirrors
   const col = stick(b, [0, -0.75, -0.36], 0.27), thr = throttle(b);
   return { group: b.done(), column: col, levers: thr, tint: [0, 2] };
+}
+
+function f14(G) {
+  // 1974: a thick flat window in front, a big green picture of the sky in the middle with the map under it,
+  // round dials left and right, and a strip that shows how far back the wings are
+  const b = new Build(), T = -0.235, r = [-0.22, 0, 0], z = (y) => -0.68 + (T - 0.06 - y) * 0.27;
+  shield(b, -0.31, 0.31, T, -0.6, -1.15, 'shield', 0.07);
+  tub(b, T, { rim: 0.46 });
+  b.sheet('panel', [-0.45, T - 0.17, -0.65], [-0.26, T - 0.08, -0.68], [0.26, T - 0.08, -0.68], [0.45, T - 0.17, -0.65], [0.36, -0.85, -0.52], [-0.36, -0.85, -0.52]);
+  b.box('black', 0.21, 0.2, 0.06, [0, -0.375, -0.645], r, null, 0.014);
+  b.box('black', 0.19, 0.19, 0.06, [0, -0.57, -0.59], r, null, 0.014);
+  screens(b, G.screens, [[[0, -0.372, -0.61], 0.158, 0.158, 0, r], [[0, -0.568, -0.555], 0.145, 0.145, 1, r]]);
+  dials(b, G.dials, [[-0.158, -0.352, z(-0.352) + 0.014, 0.043, 2, 0, -0.22], [-0.158, -0.452, z(-0.452) + 0.014, 0.043, 0, 0, -0.22], [-0.25, -0.375, z(-0.375) + 0.012, 0.036, 2, 1, -0.22], [-0.25, -0.462, z(-0.462) + 0.012, 0.036, 0, 1, -0.22], [-0.158, -0.548, z(-0.548) + 0.014, 0.036, 1, 1, -0.22],
+    [0.158, -0.352, z(-0.352) + 0.014, 0.04, 1, 0, -0.22], ...[0, 1].flatMap((i) => [0, 1, 2].map((j) => [0.15 + i * 0.075, -0.44 - j * 0.074, z(-0.44 - j * 0.074) + 0.013, 0.031, j === 1 ? 4 : 3, j === 2 ? 1 : 0, -0.22]))]);
+  // how far the wings are swung back: a yellow mark that slides down a black strip
+  const x = 0.262, y0 = -0.32, y1 = -0.41, mark = new THREE.Group();
+  b.box('black', 0.05, 0.125, 0.012, [x, -0.365, z(-0.365) + 0.012], r, null, 0.004);
+  for (let i = 0; i < 6; i++) b.box('white', i % 5 ? 0.01 : 0.018, 0.0022, 0.003, [x + 0.011, y0 + ((y1 - y0) * i) / 5, z(y0 + ((y1 - y0) * i) / 5) + 0.02], r);
+  b.g.add(mark);
+  b.box('yellow', 0.018, 0.007, 0.006, [x - 0.009, 0, 0.021], r, mark);
+  b.box('yellow', 0.034, 0.013, 0.02, [-0.32, -0.43, -0.595]);
+  gearHandle(b, -0.335, -0.52, -0.56);
+  b.buttons(8, 1, 0.2, 0.018, [0, T - 0.035, -0.612], r, { lit: 0.6, seed: 4 });
+  // the window: a flat pane between two strong posts, a bow with three mirrors behind it
+  for (const k of [-1, 1]) b.bar('frame', [k * 0.215, T, -0.98], [k * 0.165, 0.275, -0.6], 0.032, 0.045);
+  b.tube('frame', [[-0.42, T + 0.02, -0.52], [-0.375, 0.1, -0.56], [-0.21, 0.29, -0.58], [0, 0.345, -0.585], [0.21, 0.29, -0.58], [0.375, 0.1, -0.56], [0.42, T + 0.02, -0.52]], 0.021, null, 60);
+  for (const [px, py, a] of [[-0.19, 0.258, 0.3], [0, 0.3, 0], [0.19, 0.258, -0.3]]) b.box('metal', 0.06, 0.034, 0.012, [px, py, -0.55], [0.2, a, 0], null, 0.009);
+  // the compass on the bow
+  b.cyl('black', 0.024, 0.024, 0.04, [0.09, T + 0.035, -0.74], [Math.PI / 2, 0, 0], null, 18);
+  const col = stick(b, [0, -0.77, -0.36], 0.29), thr = throttle(b);
+  return { group: b.done(), column: col, levers: thr, tint: [0, 1], tick: (t, s) => (mark.position.set(0, y0 + (y1 - y0) * s.swing, z(y0 + (y1 - y0) * s.swing))) };
 }
 
 function a10(G) {
@@ -764,7 +830,7 @@ function buran(G) {
   return { group: b.done(), column: both(c1, c2), levers: () => {} };
 }
 
-const ROOMS = { ch47, dc3, p51: mustang, mig29, g650, buran, f35, h145, a380, beluga, a10, extra, b737, b787, b747, concorde, an225, b2, cl415, c130, f16, f18, f22, sr71, c172: lightPlane, spitfire: warbird };
+const ROOMS = { f14, v22, ch47, dc3, p51: mustang, mig29, g650, buran, f35, h145, a380, beluga, a10, extra, b737, b787, b747, concorde, an225, b2, cl415, c130, f16, f18, f22, sr71, c172: lightPlane, spitfire: warbird };
 export function makeCockpit(G, spec) {
   return (ROOMS[spec.id] || { light: lightPlane, fighter: f16, airliner: b737 }[spec.cockpit])(G, spec);
 }

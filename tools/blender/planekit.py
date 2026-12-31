@@ -128,18 +128,19 @@ def pane(name, st, corners, side=1, section=pear, material='glass', lift=0.035, 
             for _ in range(24): d = (lo + hi) / 2; lo, hi = (d, hi) if half(d)[0] < v else (lo, d)
         else: d = v
         return d, -side * (half(d)[1] / n - 0.5) * 2
-    A, B, C, D = [find(c) for c in corners]; V = []; F = []
+    A, B, C, D = [find(c) for c in corners]; V = []; F = []; NR = []
     for j in range(m + 1):
         for i in range(m + 1):
             u, v = i / m, j / m
             d = lerp(lerp(A[0], B[0], u), lerp(D[0], C[0], u), v); a = lerp(lerp(A[1], B[1], u), lerp(D[1], C[1], u), v)
             p = on(d, a); nrm = (on(d + 0.06, a) - on(d - 0.06, a)).cross(on(d, a + 0.004) - on(d, a - 0.004)).normalized()
-            if nrm.z < 0: nrm = -nrm
-            V.append(p + nrm * lift)
+            sl = seen[round(d, 3)]; mz = (min(q[2] for q in sl) + max(q[2] for q in sl)) / 2
+            if nrm.dot(p - P(d, 0, mz)) < 0: nrm = -nrm  # (outwards, also below the middle)
+            V.append(p + nrm * lift); NR.append(nrm)
     w = m + 1; F = [(j * w + i, j * w + i + 1, j * w + w + i + 1, j * w + w + i) for j in range(m) for i in range(m)]
     # an edge all around, going into the body
     rim = [i for i in range(w)] + [j * w + m for j in range(1, w)] + [m * w + i for i in range(m - 1, -1, -1)] + [j * w for j in range(m - 1, 0, -1)]
-    mid = sum(V, Vector()) / len(V); b = len(V); down = Vector((0, 0, -1)); V += [V[i] + down * lift * 4 for i in rim]
+    b = len(V); V += [V[i] - NR[i] * lift * 2.2 for i in rim]
     F += [(rim[k], rim[(k + 1) % len(rim)], b + (k + 1) % len(rim), b + k) for k in range(len(rim))]
     return obj(name, V, F, material, sharp=50)
 def body(name, st, material='skin', n=48, step=0.8, cap=True, length=None, zr=None, sharp=40, xoff=0, parent=None, fmat=None, section=ring):
@@ -403,7 +404,7 @@ def fix_normals():
         bm = bmesh.new(); bm.from_mesh(o.data)
         if not o.name.startswith(('spin_', 'prop_')) or True:
             bmesh.ops.recalc_face_normals(bm, faces=[f for f in bm.faces])
-        if o.name.startswith(('wing', 'tail', 'fin', 'dorsal', 'ventral', 'ctl_', 'pyl')):
+        if o.name.startswith(('wing', 'swing', 'glove', 'tail', 'fin', 'dorsal', 'ventral', 'ctl_', 'pyl')):
             # these are made of separate open tubes, and Blender can turn such a piece inside out
             # (it's black in the game then): make every piece face away from its own middle
             left = set(bm.faces)
