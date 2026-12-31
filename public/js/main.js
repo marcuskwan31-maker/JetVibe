@@ -56,7 +56,7 @@ sun.shadow.radius = 3;
 scene.add(sun, sun.target);
 const clouds = new CloudSystem(), sky = makeSky(), atmo = new Atmosphere(renderer), film = new Film(renderer), sea = new Sea(scene, renderer);
 scene.add(sky);
-const recorder = new Recorder(), sound = new Sound(), hud = new Hud($('hudc')), puffs = new Puffs(scene), markers = new Markers(scene), stunts = new Stunts(), landing = new Landing(isTouch);
+const recorder = new Recorder(), sound = new Sound(), hud = new Hud($('hudc')), puffs = new Puffs(), markers = new Markers(scene), stunts = new Stunts(), landing = new Landing(isTouch);
 let weapons, fires, ghost;
 const shadow = new PlaneShadow(renderer, scene, isTouch ? 256 : 512);
 const tips = [new Ribbon(scene, 70), new Ribbon(scene, 70)], trails = [new Ribbon(scene, 90), new Ribbon(scene, 90)];
@@ -740,8 +740,10 @@ const target = () => (mission && !mission.over ? mission.target : waypoint || fi
 function fire() {
   if (spec.tank && crashT <= 0 && !mapOpen && !busy) return void (fires.water > 0 ? flight.onGround && hint('Take off first') : hint('Tank empty. Fly low over the sea and touch the water', 4));
   if (!spec.arms || crashT > 0 || mapOpen || busy) return;
-  const no = weapons.fire(game);
+  const had = weapons.now.n, no = weapons.fire(game);
   if (no) hint(no, 2.2);
+  // the first few times: it lands behind you
+  else if (weapons.now.n < had && !mission && (save.bombHints || 0) < 3) (save.bombHints = (save.bombHints || 0) + 1), hint('Bomb away. It lands behind you', 5, isTouch ? 'Drag on the picture to look back' : 'Move the mouse to the side to look back');
 }
 function nextWeapon() {
   if (!spec.arms) return;
@@ -1171,6 +1173,7 @@ function draw(seed) {
   scene.fog.far = 2e8;
   atmo.render(scene, camera, t, seed);
   fires.render(renderer, camera, t, atmo.rt.depthTexture);
+  puffs.render(renderer, camera, t, atmo.rt.depthTexture);
 }
 // (no shadow from the plane where a mountain already shades it)
 const half = THREE.DataUtils.fromHalfFloat;
@@ -1262,7 +1265,7 @@ function warmFilm() {
     s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
     return [s, cam, target];
   };
-  return warm(full(atmo.cloudMat, atmo.crt), ...[sky.material, atmo.mat, f.camVelMat, f.blurMat, f.downMat, f.upMat].map((m) => full(m)), full(f.finishMat, f.small), ...(f.small ? [full(f.enlargeMat, null)] : []));
+  return warm([puffs.own, cam, linear], full(atmo.cloudMat, atmo.crt), ...[sky.material, atmo.mat, f.camVelMat, f.blurMat, f.downMat, f.upMat].map((m) => full(m)), full(f.finishMat, f.small), ...(f.small ? [full(f.enlargeMat, null)] : []));
 }
 function warmWorld() {
   const jobs = warm([scene, camera, atmo.rt], [film.velScene, camera, film.vel]);

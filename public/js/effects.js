@@ -142,43 +142,148 @@ export class Ribbon {
   }
 }
 
-// ---------- puffs: smoke, dust, spray, fire ----------
-const MAX = 640;
-export class Puffs {
+// ---------- burnt spots on the ground ----------
+const SPOTS = 24, SG = 8, SV = (SG + 1) * (SG + 1);
+export class Scars {
   constructor(scene) {
+    const g = (this.geo = new THREE.BufferGeometry()), n = SPOTS * SV, uv = new Float32Array(n * 2), idx = [];
+    for (let s = 0; s < SPOTS; s++) for (let j = 0; j <= SG; j++) for (let i = 0; i <= SG; i++) {
+      const k = s * SV + j * (SG + 1) + i;
+      uv.set([(i / SG) * 2 - 1, (j / SG) * 2 - 1], k * 2);
+      if (i < SG && j < SG) idx.push(k, k + SG + 1, k + 1, k + 1, k + SG + 1, k + SG + 2);
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); // seed, strength
+    g.setIndex(idx);
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, side: THREE.DoubleSide,
+      vertexShader: 'attribute vec2 aS; varying vec2 vU, vS; void main(){ vU = uv; vS = aS; vec4 w = modelMatrix * vec4( position, 1.0 ); float d = distance( w.xyz, cameraPosition ); w.y += 0.12 + d * d * 2.8e-7; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `varying vec2 vU, vS;
+        float h( float x ) { return fract( sin( x * 91.7 + vS.x * 53.0 ) * 43758.5 ); }
+        float n( float x, float m ) { float i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f ); return mix( h( mod( i, m ) ), h( mod( i + 1.0, m ) ), f ); }
+        void main() {
+          float r = length( vU ), a = ( atan( vU.y, vU.x ) / 6.2831853 + 0.5 );
+          float e = 0.42 + 0.3 * n( a * 9.0, 9.0 ) + 0.26 * n( a * 31.0, 31.0 );
+          float d = smoothstep( e, e * 0.3, r ) * 0.72 + smoothstep( 0.34, 0.16, r ) * 0.2;
+          gl_FragColor = vec4( vec3( 0.014, 0.011, 0.009 ), d * vS.y );
+        }`,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 1;
+    this.list = [];
+    this.next = 0;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+  }
+  // a spot of R meters around p, lying on the ground
+  add(p, R, ground) {
+    const s = this.next, pos = this.geo.attributes.position, a = Math.random() * 6.28, c = Math.cos(a) * R, d = Math.sin(a) * R;
+    this.next = (s + 1) % SPOTS;
+    for (let j = 0, k = s * SV; j <= SG; j++) for (let i = 0; i <= SG; i++, k++) {
+      const u = (i / SG) * 2 - 1, v = (j / SG) * 2 - 1, x = p.x + u * c - v * d, z = p.z + u * d + v * c;
+      pos.setXYZ(k, x, ground(x, z), z);
+    }
+    pos.needsUpdate = true;
+    this.list[s] = { t: 0, seed: Math.random() };
+  }
+  update(dt) {
+    const at = this.geo.attributes.aS;
+    let any = false;
+    this.list.forEach((q, s) => {
+      if (!q) return;
+      q.t += dt;
+      const k = Math.min(1, q.t * 5) * Math.min(1, (150 - q.t) / 20);
+      any = true;
+      if (k === q.k) return;
+      q.k = k;
+      for (let i = 0; i < SV; i++) at.setXY(s * SV + i, q.seed, Math.max(0, k));
+      at.needsUpdate = true;
+      if (q.t > 150) this.list[s] = null;
+    });
+    this.mesh.visible = any;
+  }
+  clear() {
+    this.list.length = this.next = 0;
+    this.geo.attributes.aS.array.fill(0);
+    this.geo.attributes.aS.needsUpdate = true;
+    this.mesh.visible = false;
+  }
+}
+
+// soft blotches (random heights on a 32 x 32 grid, blended), made once: working them out for every
+// dot of every puff of smoke is slow
+export function blotches(cells = 32, size = 256) {
+  const h = Float32Array.from({ length: cells * cells }, () => Math.random()), d = new Uint8Array(size * size), at = (x, y) => h[(y % cells) * cells + (x % cells)], ease = (t) => t * t * (3 - 2 * t);
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const x = (i * cells) / size, y = (j * cells) / size, X = Math.floor(x), Y = Math.floor(y), u = ease(x - X), w = ease(y - Y);
+    d[j * size + i] = 255 * ((at(X, Y) * (1 - u) + at(X + 1, Y) * u) * (1 - w) + (at(X, Y + 1) * (1 - u) + at(X + 1, Y + 1) * u) * w);
+  }
+  const t = new THREE.DataTexture(d, size, size, THREE.RedFormat);
+  Object.assign(t, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true });
+  return t;
+}
+
+// ---------- puffs: smoke, dust, spray, fire ----------
+const MAX = 1400;
+export class Puffs {
+  constructor() {
     const g = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(2, 2);
     g.index = quad.index;
     g.setAttribute('position', quad.attributes.position);
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); // x y z size
     this.b = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); // r g b alpha (negative alpha: glowing)
-    this.c = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2); // noise, height of the ground
+    this.c = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3); // noise, height of the ground, how hot it still is
     g.setAttribute('aA', this.a);
     g.setAttribute('aB', this.b);
     g.setAttribute('aC', this.c);
     this.uSun = { value: new THREE.Vector3(1, 1, 1) };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uSun: this.uSun },
-      vertexShader: 'attribute vec4 aA, aB; attribute vec2 aC; varying vec2 vU; varying vec4 vB; varying float vC, vH; void main(){ vU = position.xy; vB = aB; vC = aC.x; vH = ( aA.y - aC.y + dot( vec2( viewMatrix[ 1 ][ 0 ], viewMatrix[ 1 ][ 1 ] ), position.xy ) * aA.w ) / clamp( aA.w * 0.7, 0.3, 9.0 ); vec4 mv = viewMatrix * vec4( aA.xyz, 1.0 ); mv.xy += position.xy * aA.w; gl_Position = projectionMatrix * mv; }',
-      fragmentShader: `varying vec2 vU; varying vec4 vB; varying float vC, vH; uniform vec3 uSun;
-        float h( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5 ); }
-        float n( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h( i ), h( i + vec2( 1, 0 ) ), f.x ), mix( h( i + vec2( 0, 1 ) ), h( i + vec2( 1, 1 ) ), f.x ), f.y ); }
+      transparent: true, depthWrite: false, depthTest: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: (this.u = { uSun: this.uSun, tDepth: { value: null }, uProj: { value: new THREE.Vector2() }, uHaze: { value: light.horizon }, tBlot: { value: blotches() } }),
+      vertexShader: 'attribute vec4 aA, aB; attribute vec3 aC; varying vec2 vU; varying vec4 vB; varying float vC, vH, vT; varying vec2 vZ; void main(){ vU = position.xy; vB = aB; vC = aC.x; vT = aC.z; vH = ( aA.y - aC.y + dot( vec2( viewMatrix[ 1 ][ 0 ], viewMatrix[ 1 ][ 1 ] ), position.xy ) * aA.w ) / clamp( aA.w * 0.7, 0.3, 9.0 ); vec4 mv = viewMatrix * vec4( aA.xyz, 1.0 ); mv.xy += position.xy * aA.w; vZ = vec2( - mv.z, aA.w ); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `varying vec2 vU; varying vec4 vB; varying float vC, vH, vT; varying vec2 vZ; uniform vec3 uSun, uHaze; uniform sampler2D tDepth, tBlot; uniform vec2 uProj;
+        float n( vec2 p ) { return texture2D( tBlot, p / 32.0 ).r; }
         void main() {
           float r = length( vU ); if ( r > 1.0 ) discard;
+          // what's in front of it hides it, softly
+          float z = texelFetch( tDepth, ivec2( gl_FragCoord.xy ), 0 ).r * 2.0 - 1.0;
+          float open = clamp( ( uProj.y / ( z + uProj.x ) - vZ.x ) / ( 0.2 + vZ.y * 0.2 ), 0.0, 1.0 );
+          if ( open <= 0.0 ) discard;
+          float air = exp( - vZ.x / 15000.0 );
           float q = n( vU * 2.4 + vC * 17.0 ) * 0.6 + n( vU * 5.0 - vC * 9.0 ) * 0.4;
-          float d = smoothstep( 1.0, 0.15, r + ( q - 0.5 ) * 0.85 ) * smoothstep( 0.0, 1.0, vH + ( q - 0.5 ) * 0.5 ); // (no hard edge where it meets the ground)
+          float d = smoothstep( 1.0, 0.15, r + ( q - 0.5 ) * 0.85 ) * smoothstep( 0.0, 1.0, vH + ( q - 0.5 ) * 0.5 ) * open; // (no hard edge where it meets the ground)
           if ( vB.a < 0.0 ) { gl_FragColor = vec4( vB.rgb * d * d * - vB.a * 9.0, d * - vB.a * 0.4 ); return; }
           float a = d * vB.a; vec3 c = vB.rgb * uSun * ( 0.62 + 0.4 * vU.y + 0.35 * q );
-          gl_FragColor = vec4( c * a, a );
+          // fire inside the smoke: bright in the middle, and it cools from the outside in
+          if ( vT > 0.0 ) { float f = clamp( vT * 1.75 - r * 0.55 - ( 1.0 - q ) * 0.95, 0.0, 1.0 ); c = mix( c, mix( vec3( 1.5, 0.16, 0.012 ), vec3( 7.5, 3.1, 0.75 ), f * f ), smoothstep( 0.0, 0.3, f ) ); }
+          gl_FragColor = vec4( mix( uHaze, c, air ) * a, a );
         }`,
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
     this.list = [];
-    scene.add(this.mesh);
+    this.own = new THREE.Scene();
+    this.own.add(this.mesh);
   }
-  add(p, v, { size = 1, grow = 2, life = 1.5, color = [0.8, 0.8, 0.8], alpha = 0.6, glow = false, drag = 1.2, up = 0.6, floor = p.y - 1.5 } = {}) {
+  // drawn over the finished picture of the world (target), or the sky would be painted over the
+  // smoke. depth: how far away everything in the picture is
+  render(renderer, camera, target, depth) {
+    if (!this.list.length) return;
+    const e = camera.projectionMatrix.elements, auto = renderer.autoClear;
+    this.u.tDepth.value = depth;
+    this.u.uProj.value.set(e[10], e[14]);
+    renderer.autoClear = false;
+    renderer.setRenderTarget(target);
+    renderer.render(this.own, camera);
+    renderer.setRenderTarget(null);
+    renderer.autoClear = auto;
+  }
+  // pop: how much it swells in the first moment (m); hot: glows for so many seconds; hold: stays
+  // thick for longer
+  add(p, v, { size = 1, grow = 2, life = 1.5, color = [0.8, 0.8, 0.8], alpha = 0.6, glow = false, drag = 1.2, up = 0.6, floor = p.y - 1.5, pop = 0, hot = 0, hold = false } = {}) {
     if (this.list.length >= MAX) this.list.shift();
-    this.list.push({ p: p.clone(), v: v.clone(), size, grow, life, t: 0, color, alpha, glow, drag, up, floor, k: Math.random() });
+    this.list.push({ p: p.clone(), v: v.clone(), size, grow, life, t: 0, color, alpha, glow, drag, up, floor, pop, hot, hold, k: Math.random() });
   }
   update(dt, camera) {
     const l = this.list;
@@ -200,10 +305,10 @@ export class Puffs {
     const cp = camera.position;
     l.sort((a, b) => b.p.distanceToSquared(cp) - a.p.distanceToSquared(cp));
     l.forEach((q, i) => {
-      const f = q.t / q.life, a = q.alpha * Math.min(1, q.t * 9 + 0.2) * (1 - f) * (1 - f * 0.4);
-      this.a.setXYZW(i, q.p.x, q.p.y, q.p.z, q.size + q.grow * q.t);
+      const f = q.t / q.life, a = q.alpha * Math.min(1, q.t * 9 + 0.2) * (q.hold ? Math.min(1, (1 - f) * 1.7) : (1 - f) * (1 - f * 0.4));
+      this.a.setXYZW(i, q.p.x, q.p.y, q.p.z, q.size + q.grow * q.t + (q.pop && q.pop * (1 - Math.exp(-7 * q.t))));
       this.b.setXYZW(i, ...q.color, q.glow ? -a : a);
-      this.c.setXY(i, q.k, q.floor);
+      this.c.setXYZ(i, q.k, q.floor, q.hot && Math.max(0, 1 - q.t / q.hot));
     });
     this.a.needsUpdate = this.b.needsUpdate = this.c.needsUpdate = true;
   }

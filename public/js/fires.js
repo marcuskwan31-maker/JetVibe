@@ -4,6 +4,7 @@
 // They're drawn after the clouds and the air (render), or the clouds would cover them.
 import * as THREE from 'three';
 import { surfaceAt } from './ground.js';
+import { blotches } from './effects.js';
 import { light } from './atmosphere.js';
 import { save, earn, store } from './save.js';
 import { money } from './fleet.js';
@@ -29,19 +30,6 @@ export const SITES = [
 
 const MAX = 20, SMOKES = 13, FLAMES = 9;
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
-
-// soft blotches (random heights on a 32 x 32 grid, blended), made once: working them out for every
-// dot of every puff of smoke is slow
-function blotches(cells = 32, size = 256) {
-  const h = Float32Array.from({ length: cells * cells }, () => Math.random()), d = new Uint8Array(size * size), at = (x, y) => h[(y % cells) * cells + (x % cells)], ease = (t) => t * t * (3 - 2 * t);
-  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const x = (i * cells) / size, y = (j * cells) / size, X = Math.floor(x), Y = Math.floor(y), u = ease(x - X), w = ease(y - Y);
-    d[j * size + i] = 255 * ((at(X, Y) * (1 - u) + at(X + 1, Y) * u) * (1 - w) + (at(X, Y + 1) * (1 - u) + at(X + 1, Y + 1) * u) * w);
-  }
-  const t = new THREE.DataTexture(d, size, size, THREE.RedFormat);
-  Object.assign(t, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true });
-  return t;
-}
 
 export class Fires {
   constructor(scene, { sound, puffs }) {

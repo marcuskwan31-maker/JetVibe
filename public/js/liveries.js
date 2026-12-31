@@ -116,8 +116,8 @@ const BODY = {
     screen: [[[3.45, 3.02], [4.5, 3.82], [5.0, 3.86], [4.85, 3.08]], [[4.95, 3.08], [5.1, 3.86], [5.75, 3.8], [5.72, 3.12]], [[5.82, 3.13], [5.84, 3.78], [6.3, 3.66], [6.25, 3.2]]] },
   concorde: { fin: [44, 59.5, 1.2, 7.4], win: [[11.6, 45, 0.55, 0.48, 0.16, 0.22]], doors: [[10.6, 0.25, 0.75, 1.5], [27.6, 0.3, 0.75, 1.5], [46, 0.35, 0.7, 1.4]], title: [13.5, 1.05, 0.55], tail: 51.5,
     screen: [[[6.6, 0.62], [7.5, 1.16], [7.95, 1.22], [7.75, 0.62]], [[7.85, 0.62], [8.06, 1.22], [8.65, 1.18], [8.5, 0.66]]] },
-  an225: { fin: [71, 84.2, 1, 11.7], win: [[11.5, 20.5, 3.7, 1.5, 0.34, 0.44]], doors: [[9.4, 3.1, 0.85, 1.7], [24, 0.5, 0.9, 1.8]], title: [12.5, 1.9, 1.5], tail: 77,
-    screen: [[[2.9, 2.95], [4.2, 4.25], [5.0, 4.35], [4.7, 3.2]], [[4.97, 3.22], [5.22, 4.33], [5.95, 4.5], [5.85, 3.36]], [[5.97, 3.38], [6.07, 4.52], [6.75, 4.6], [6.7, 3.5]]] },
+  an225: { fin: [71, 84.2, 1, 11.7], win: [[12.4, 21, 3.75, 1.7, 0.3, 0.36]], doors: [[10.2, 3.1, 0.85, 1.6], [24, 0.5, 0.9, 1.8]], title: [12.5, 1.7, 1.4], tail: 77,
+    screen: [] }, // (its cockpit windows are part of the model)
   cl415: { fin: [14, 19.6, 1.4, 6.55], win: [[5.55, 7.3, 0.72, 0.85, 0.4, 0.42], [12.6, 13, 0.72, 0.85, 0.36, 0.36]], doors: [[11.6, 0.42, 0.9, 1.35]], title: [7.95, 0.7, 0.42], tail: 17.4,
     screen: [[[2.86, 0.62], [3.42, 1.5], [3.78, 1.6], [3.72, 0.62]], [[3.82, 0.62], [3.88, 1.61], [4.74, 1.56], [4.78, 0.66]]] },
   c172: { fin: [6, 8.4, 0.3, 1.8], title: [4.75, 0.08, 0.3] },
@@ -171,19 +171,24 @@ const LOOKS = {
     p.line([[L * 0.04, w - 0.35 - L * 0.008], [L * 0.66, w - L * 0.008], [f1 + 1.5, ft * 0.9, f0 + (f1 - f0) * 0.4, w]], L * 0.0016, c.b);
     p.text('N', B.tail + (f1 - f0) * 0.1, fz + (ft - fz) * 0.5, (ft - fz) * 0.34, c.a, s, { align: 'center', italic: true });
   },
-  // Mriya: yellow over blue around the nose and all the way along, silver-grey below
+  // Mriya: a yellow band low around the nose and all the way along, blue under it, grey belly
   mriya(p, s, c, L, B) {
-    const y = 0.35, h = 0.95, band = (a, b, k) => p.poly([[-1, a], [56, a], [72, a + 2.27], [72, b + 2.27], [56, b], [-1, b]], k);
-    band(y - h * 2, -12, '#bcc3c8');
-    band(y, y - h, c.b);
-    band(y - h, y - h * 2, c.a);
-    const [f0, f1, , ft] = B.fin;
-    p.poly([[f0 - 2, ft - 2.6], [f1 + 2, ft - 2.6], [f1 + 2, ft - 4.4], [f0 - 2, ft - 4.4]], c.a);
-    p.poly([[f0 - 2, ft - 4.4], [f1 + 2, ft - 4.4], [f1 + 2, ft - 6.2], [f0 - 2, ft - 6.2]], c.b);
-    p.text('ANTONOV 225', 57, 2.9, 1.3, '#1c2b44', s, { align: 'center' });
-    p.text('UR-82060', 63.2, 3.3, 0.7, '#1c2b44', s, { weight: 600 });
-    p.rect(10.9, 2.2, 1.7, 0.56, c.a);
-    p.rect(10.9, 1.64, 1.7, 0.56, c.b);
+    const band = (a, b, k) => p.poly([[-1, a], [54, a], [70, a + 1.15], [90, a + 1.3], [90, b + 1.3], [70, b + 1.15], [54, b], [-1, b]], k), ink = '#1c2b44';
+    band(-3.7, -14, '#bcc3c8');
+    band(-1.05, -2.6, c.b);
+    band(-2.6, -3.75, c.a);
+    // the nose is a big door: its seam, and the panels that run together at the tip
+    p.line([[5.5, 3.6], [8.3, -0.6, 7.6, 1.6], [8.8, -5]], 0.05, 'rgba(50,58,68,0.45)');
+    p.line([[2.3, 2], [2.5, -5]], 0.05, 'rgba(50,58,68,0.45)');
+    for (const z of [1.0, 0, -0.95, -1.9]) p.line([[0.12, -1.9 + (z + 1.9) * 0.2], [2.35, z, 0.6, -1.9 + (z + 1.9) * 0.66]], 0.03, 'rgba(50,58,68,0.26)');
+    p.text('ANTONOV 225', 9.4, -0.15, 0.95, ink, s, { space: 0.02 });
+    p.text('МРІЯ', 12.6, 1.75, 1.15, ink, s, { space: 0.05 });
+    p.rect(11.2, 2.02, 1.5, 0.48, c.a);
+    p.rect(11.2, 1.54, 1.5, 0.48, c.b);
+    p.text('UR-82060', 60.5, 2.8, 0.85, ink, s, { weight: 600 });
+    // white fins with a small flag
+    p.rect(79.2, 8.3, 2.7, 0.85, c.a);
+    p.rect(79.2, 7.45, 2.7, 0.85, c.b);
   },
   // the water bomber: a band along the hull that sweeps up over the tail
   scoop(p, s, c, L, B) {
@@ -270,9 +275,9 @@ export function makeLivery(id, paint, box, big = true) {
       const all = B.screen.flat(), d0 = Math.min(...all.map((q) => q[0])), d1 = Math.max(...all.map((q) => q[0]));
       for (const pane of B.screen) p.line([...pane, pane[0]], (d1 - d0) * 0.07, dark ? '#2b3037' : '#3a4149');
       for (const pane of B.screen) p.glass(pane);
-      p.text(paint.title, B.title[0], B.title[1], B.title[2], paint.look === 'wave' || paint.look === 'rise' || paint.look === 'mriya' ? paint.a : paint.look === 'line' ? paint.a : '#22262b', s, { space: 0.05, weight: paint.look === 'line' ? 500 : 700, italic: paint.look === 'wave' });
+      if (paint.look !== 'mriya') p.text(paint.title, B.title[0], B.title[1], B.title[2], paint.look === 'wave' || paint.look === 'rise' ? paint.a : paint.look === 'line' ? paint.a : '#22262b', s, { space: 0.05, weight: paint.look === 'line' ? 500 : 700, italic: paint.look === 'wave' });
       // static ports, panels, nose cone
-      p.line([[1.1 * (L / 40), p.box.z0], [1.1 * (L / 40), 2]], 0.03, 'rgba(60,66,74,0.4)');
+      if (paint.look !== 'mriya') p.line([[1.1 * (L / 40), p.box.z0], [1.1 * (L / 40), 2]], 0.03, 'rgba(60,66,74,0.4)');
       p.rect(L * 0.11, B.win[0][2] - 1.05, 0.22, 0.12, '#6d747b', 0.03);
     }
   });

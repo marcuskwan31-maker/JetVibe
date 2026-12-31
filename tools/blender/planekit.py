@@ -86,9 +86,65 @@ def ring(s, n):
         x = w * math.copysign(abs(c) ** (2 / max(r, 0.35) if r < 2 else 2 / r), c); hgt = up if si >= 0 else dn
         pts.append((d, x, z + hgt * math.copysign(abs(si) ** (2 / r), si)))
     return pts
-def body(name, st, material='skin', n=48, step=0.8, cap=True, length=None, zr=None, sharp=40, xoff=0, parent=None, fmat=None):
+# a pear-shaped slice: a wide body with a narrower round one on top, and a skin stretched around both.
+# stations: (d, z, half width, up, down, roundness, z of the top part, its half width, its half height)
+def pear(s, n):
+    d, z, w, up, dn, r, zu, wu, hu = s; m = 180; pts = []
+    for k in range(m):
+        a = k / m * math.tau; c, si = math.cos(a), math.sin(a)
+        pts.append((w * math.copysign(abs(c) ** (2 / r), c), z + (up if si >= 0 else dn) * math.copysign(abs(si) ** (2 / r), si))); pts.append((wu * c, zu + hu * si))
+    pts = sorted(set((round(x, 6), round(y, 6)) for x, y in pts))
+    def half(q):
+        h = []
+        for p in q:
+            while len(h) > 1 and (h[-1][0] - h[-2][0]) * (p[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0]) <= 0: h.pop()
+            h.append(p)
+        return h[:-1]
+    H = half(pts) + half(pts[::-1]); lo = min(p[1] for p in H); hi = max(p[1] for p in H); mz = lo + (hi - lo) * 0.45
+    # the same number of points on every slice: where rays from the middle meet the skin
+    A = np.array(H); E = np.roll(A, -1, 0) - A; x0, y0 = A[:, 0], A[:, 1] - mz; ex, ey = E[:, 0], E[:, 1]
+    a = np.arange(n) / n * math.tau - math.pi / 2; c = (np.cos(a) * w)[:, None]; si = (np.sin(a) * (hi - lo) * 0.5)[:, None]
+    q = c * ey - si * ex; q = np.where(abs(q) < 1e-12, 1e-12, q); t = (x0 * ey - y0 * ex) / q; u = (x0 * si - y0 * c) / q
+    best = np.where((t > 0) & (u >= -1e-6) & (u <= 1 + 1e-6), t, 0).max(1)
+    return [(d, float(c[k, 0] * best[k]), float(mz + si[k, 0] * best[k])) for k in range(n)]
+# a window pane lying on a body made of such slices. corners: ('x', x, z) as seen from the front or
+# ('d', d, z) as seen from the side; side: 1 or -1
+def pane(name, st, corners, side=1, section=pear, material='glass', lift=0.035, m=6):
+    S = np.array(resample(st, 0.1)); n = 180
+    seen = {}
+    def on(d, a):
+        k = round(d, 3)
+        if k not in seen: seen[k] = section([float(np.interp(k, S[:, 0], S[:, c])) for c in range(S.shape[1])], n)
+        r = seen[k]
+        f = (0.5 + a / 2) * n; i = int(math.floor(f)); t = f - i; p, q = r[i % n], r[(i + 1) % n]
+        return P(d, lerp(p[1], q[1], t), lerp(p[2], q[2], t))
+    def find(c):
+        kind, v, z = c
+        def half(d):  # where the right side of the slice is z high: (x, position along the slice)
+            on(d, 0); r = seen[round(d, 3)][:n // 2 + 1]; zs = [p[2] for p in r]
+            return (0 if z >= zs[-1] else float(np.interp(z, zs, [p[1] for p in r]))), float(np.interp(z, zs, range(len(r))))
+        if kind == 'x':
+            lo, hi = 1.0, 9.5
+            for _ in range(24): d = (lo + hi) / 2; lo, hi = (d, hi) if half(d)[0] < v else (lo, d)
+        else: d = v
+        return d, -side * (half(d)[1] / n - 0.5) * 2
+    A, B, C, D = [find(c) for c in corners]; V = []; F = []
+    for j in range(m + 1):
+        for i in range(m + 1):
+            u, v = i / m, j / m
+            d = lerp(lerp(A[0], B[0], u), lerp(D[0], C[0], u), v); a = lerp(lerp(A[1], B[1], u), lerp(D[1], C[1], u), v)
+            p = on(d, a); nrm = (on(d + 0.06, a) - on(d - 0.06, a)).cross(on(d, a + 0.004) - on(d, a - 0.004)).normalized()
+            if nrm.z < 0: nrm = -nrm
+            V.append(p + nrm * lift)
+    w = m + 1; F = [(j * w + i, j * w + i + 1, j * w + w + i + 1, j * w + w + i) for j in range(m) for i in range(m)]
+    # an edge all around, going into the body
+    rim = [i for i in range(w)] + [j * w + m for j in range(1, w)] + [m * w + i for i in range(m - 1, -1, -1)] + [j * w for j in range(m - 1, 0, -1)]
+    mid = sum(V, Vector()) / len(V); b = len(V); down = Vector((0, 0, -1)); V += [V[i] + down * lift * 4 for i in rim]
+    F += [(rim[k], rim[(k + 1) % len(rim)], b + (k + 1) % len(rim), b + k) for k in range(len(rim))]
+    return obj(name, V, F, material, sharp=50)
+def body(name, st, material='skin', n=48, step=0.8, cap=True, length=None, zr=None, sharp=40, xoff=0, parent=None, fmat=None, section=ring):
     S = resample(st, step); V = []; F = []
-    for s in S: V += [P(p[0], p[1] + xoff, p[2]) for p in ring(s, n)]
+    for s in S: V += [P(p[0], p[1] + xoff, p[2]) for p in section(s, n)]
     for i in range(len(S) - 1):
         for k in range(n):
             a = i * n + k; b = i * n + (k + 1) % n

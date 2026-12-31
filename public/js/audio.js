@@ -217,9 +217,9 @@ export class Sound {
   }
   blast(dist, size, water) {
     if (!this.ctx) return;
-    const near = Math.min(1, Math.sqrt(size) * 0.7) / (1 + dist / 700), at = Math.min(3, dist / 343);
+    const near = Math.min(1.25, Math.sqrt(size) * 0.85) / (1 + dist / 1300), at = Math.min(3, dist / 343);
     if (near < 0.02) return;
-    this.burst(this.brown, 1.6 + size * 0.3, 2.1 * near, 1000 / (1 + dist / 1500), 45, 'lowpass', at);
+    this.burst(this.brown, 2.4 + Math.min(2.5, size * 0.2), 2.4 * near, 1100 / (1 + dist / 1800), 40, 'lowpass', at);
     this.burst(this.noise, water ? 1.5 : 0.7, 0.4 * near, 2600, 220, 'lowpass', at);
   }
   // a height or a warning, spoken

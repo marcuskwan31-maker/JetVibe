@@ -8,6 +8,7 @@ import { AIRPORTS, TOWNS } from './worlddata.js';
 import { surfaceAt, heightAt } from './ground.js';
 import { addSunShadow } from './materials.js';
 import { light } from './atmosphere.js';
+import { Scars } from './effects.js';
 import { save, earn } from './save.js';
 import { money } from './fleet.js';
 
@@ -17,8 +18,8 @@ const G = 9.81;
 // name; wait: seconds between shots; hold: keeps firing while the button is held; load: seconds to
 // get one back; blast: how close is a hit (m); size: how big the bang looks
 export const ARMS = {
-  bomb: { name: 'Bombs', one: 'Bomb', wait: 0.32, hold: true, load: 6, blast: 38, size: 1.5 },
-  heavy: { name: 'Big bombs', one: 'Big bomb', wait: 1.5, load: 25, blast: 95, size: 5 },
+  bomb: { name: 'Bombs', one: 'Bomb', wait: 0.32, hold: true, load: 6, blast: 38, size: 4 },
+  heavy: { name: 'Big bombs', one: 'Big bomb', wait: 1.5, load: 25, blast: 95, size: 13 },
 };
 
 // ---------- the ranges ----------
@@ -119,6 +120,8 @@ export class Weapons {
       this.pool.push({ kind, o, on: false, p: new THREE.Vector3(), v: new THREE.Vector3() });
       film.also(o);
     }
+    this.scars = new Scars(scene);
+    this.embers = []; // (what still burns where a bomb hit)
     // the ring on the ground where a bomb would land
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.15, 0.35), transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
     this.ring.renderOrder = 3;
@@ -147,6 +150,8 @@ export class Weapons {
     this.aim = null;
     this.ring.visible = false;
     this.only = null;
+    this.scars.clear();
+    this.embers.length = 0;
     for (const t of this.list) (t.alive = true), (t.back = 0), (t.held = null);
   }
   stop(s) {
@@ -257,6 +262,14 @@ export class Weapons {
       t.puff = 0.3;
       if (cam.distanceTo(t.pos) < 6000) this.puffs.add(v1.copy(t.pos).setY(t.pos.y + 1.5), v2.set(1.5 + Math.random(), 6 + Math.random() * 2, Math.random()), { size: 1.6, grow: 2.1, life: 4.5, color: [0.06, 0.058, 0.055], alpha: 0.6 * Math.min(1, t.burn / 3), up: 0.4, drag: 0.25, floor: t.pos.y });
     }
+    this.scars.update(dt);
+    // a hit keeps burning for a while
+    for (const q of this.embers) if ((q.t -= dt) > 0 && (q.puff -= dt) < 0 && cam.distanceTo(q.p) < 5000) {
+      q.puff = 0.16 + Math.random() * 0.1;
+      const S = q.S, r = Math.random;
+      this.puffs.add(v1.copy(q.p).add(v2.set(r() - 0.5, 0.1, r() - 0.5).multiplyScalar(7 * S)), v2.set(1 + r(), 5 + r() * 3, r()), { size: 1.1 * S, grow: 1.5 * S, life: 1.9, color: [0.05, 0.047, 0.045], alpha: 0.7 * Math.min(1, q.t / 3), up: 1, drag: 0.4, floor: q.p.y - 1, hot: 0.75 });
+    }
+    if (this.embers.length && this.embers[0].t <= 0) this.embers.shift();
     const b = this.now;
     this.near9 = playing && b && !f.onGround ? this.list.filter((t) => t.alive && (!this.only || this.only(t)) && t.pos.distanceTo(f.pos) < 9000) : [];
     this.aiming(dt, g, playing && b && !f.onGround ? b : null);
@@ -297,6 +310,7 @@ export class Weapons {
     const water = low && heightAt(s.p.x, s.p.z) <= 0;
     this.stop(s);
     this.blast(s.p, water, A.size, g.camera);
+    if (low && !water) this.scars.add(s.p, 17 * Math.sqrt(A.size), surfaceAt), this.embers.push({ p: s.p.clone(), S: Math.sqrt(A.size), t: 9, puff: 0.6 });
     if (!s.mine) return;
     const got = this.list.filter((t) => t.alive && t.pos.distanceTo(s.p) < A.blast + t.size);
     for (const t of got) this.score(t, g, got.length);
@@ -322,17 +336,30 @@ export class Weapons {
     t.alive = false;
     t.back = 75;
     t.burn = !t.range.land ? 0 : 9; // (smokes for a while)
-    this.blast(v1.copy(t.pos).setY(t.pos.y + 2).clone(), false, t.kind === 'hulk' ? 3 : 1.2, null);
+    this.blast(v1.copy(t.pos).setY(t.pos.y + 2).clone(), false, t.kind === 'hulk' ? 7 : 2.2);
   }
-  // a bang: a flash, a ball of fire, smoke that stays for a while (or a column of water)
-  blast(p, water, size, camera, smoke = true) {
+  // a bang: a flash, a ball of fire that turns into smoke, earth thrown up, a ring of dust and a tall
+  // column of smoke you still see when you've turned around (or a column of water).
+  // camera: only for the bomb itself; without it it's a target blowing up, which is smaller
+  blast(p, water, size, camera) {
     const P = this.puffs, S = Math.sqrt(size), r = Math.random, floor = water ? 1 : p.y - 2 * S;
     const add = (n, f) => { for (let i = 0; i < n; i++) f(i, v2.set(r() - 0.5, r() * 0.9, r() - 0.5).normalize()); };
-    if (water) add(12, (i, d) => P.add(p, d.set(d.x * 9, 26 + r() * 26, d.z * 9).multiplyScalar(S), { size: 2.2 * S, grow: 4.5 * S, life: 1.5 + r(), color: [0.86, 0.92, 0.95], alpha: 0.65, up: -17, drag: 0.7, floor }));
+    if (water) {
+      add(22, (i, d) => P.add(p, d.set(d.x * 8, 24 + r() * 38, d.z * 8).multiplyScalar(S), { size: 2.6 * S, grow: 4.6 * S, life: 2.2 + r() * 1.6, color: [0.86, 0.92, 0.95], alpha: 0.75, up: -17, drag: 0.6, floor }));
+      add(14, (i, d) => P.add(p, d.set(Math.sin(i * 0.449) * 24, 1.5, Math.cos(i * 0.449) * 24).multiplyScalar(S), { size: 2 * S, grow: 4 * S, life: 2 + r(), color: [0.86, 0.92, 0.95], alpha: 0.5, up: 0, drag: 1.6, floor }));
+      add(5, (i, d) => P.add(p, d.set(1.5, 9 + i * 5, 0.5).multiplyScalar(S), { size: 5 * S, pop: 4 * S, grow: 1.6 * S, life: 5 + r() * 3, color: [0.8, 0.86, 0.9], alpha: 0.35, up: -1, drag: 1, floor }));
+    }
     else {
-      add(1, () => P.add(p, d0, { size: 7 * S, grow: 30 * S, life: 0.16, color: [1, 0.86, 0.6], alpha: 1, glow: true, floor }));
-      add(11, (i, d) => P.add(p, d.multiplyScalar((8 + r() * 17) * S), { size: 2.6 * S, grow: 7 * S, life: 0.55 + r() * 0.75, color: [1, 0.3 + r() * 0.16, 0.06], alpha: 1, glow: true, drag: 2.6, floor }));
-      add(8, (i, d) => P.add(p, d.multiplyScalar((7 + r() * 13) * S), { size: 3 * S, grow: 5 * S, life: 2.4 + r() * 2.4, color: smoke ? [0.07, 0.066, 0.062] : [0.16, 0.14, 0.12], alpha: 0.75, up: 5, drag: 1.7, floor }));
+      add(1, () => P.add(p, d0, { size: 12 * S, grow: 190 * S, life: 0.15, color: [1, 0.86, 0.6], alpha: 1, glow: true, floor }));
+      add(1, () => P.add(p, d0, { size: 55 * S, grow: 60 * S, life: 0.4, color: [1, 0.5, 0.18], alpha: 0.16, glow: true, floor }));
+      add(camera ? 18 : 12, (i, d) => P.add(p, d.multiplyScalar((10 + r() * 32) * S), { size: 4 * S, pop: (7 + r() * 5) * S, grow: 1.5 * S, life: 3 + r() * 2.5, color: SOOT, alpha: 0.95, up: 5.5, drag: 1.7, floor, hot: 0.9 + r() * 1.1 }));
+      if (camera) {
+        add(14, (i, d) => P.add(p, d.set(d.x * 13, 24 + r() * 30, d.z * 13).multiplyScalar(S), { size: 1.1 * S, grow: 3.4 * S, life: 2 + r() * 1.2, color: EARTH, alpha: 0.85, up: -17, drag: 0.5, floor }));
+        add(18, (i, d) => P.add(p, d.set(Math.sin(i * 0.349) * 34, 1.2, Math.cos(i * 0.349) * 34).multiplyScalar(S * (0.8 + r() * 0.4)), { size: 2.4 * S, grow: 3.4 * S, life: 2.6 + r() * 1.6, color: DUST, alpha: 0.5, up: 0.4, drag: 1.5, floor }));
+        // the column: the lower ones rise slowly, the top ones fast. Dark at the bottom and paler with
+        // dust higher up, so it stands out from forests as well as from the sky
+        add(13, (i, d) => P.add(d0b.copy(p).addScaledVector(UP, i * 1.6 * S), d.set(1.6 + d.x * 2.2, (3 + i * 2.5) * S, d.z * 2.2), { size: 3.5 * S, pop: (4.5 + i * 0.95) * S, grow: 1.25 * S, life: 16 + r() * 8, color: ASH.map((c) => c * (0.3 + i * 0.05)), alpha: 0.85, up: 0.7, drag: 0.46, floor, hot: i > 2 ? 0.7 + i * 0.07 : 0, hold: true }));
+      } else add(5, (i, d) => P.add(p, d.multiplyScalar((7 + r() * 13) * S), { size: 3 * S, grow: 4 * S, life: 4 + r() * 3, color: SOOT, alpha: 0.7, up: 4, drag: 1.4, floor }));
     }
     if (camera) this.sound.blast(p.distanceTo(camera.position), size, water);
   }
@@ -361,7 +388,8 @@ export class Weapons {
     }
   }
 }
-const d0 = new THREE.Vector3(), e1 = new THREE.Euler();
+const SOOT = [0.075, 0.07, 0.066], ASH = [0.32, 0.295, 0.27], EARTH = [0.2, 0.145, 0.09], DUST = [0.42, 0.36, 0.27];
+const d0 = new THREE.Vector3(), d0b = new THREE.Vector3(), e1 = new THREE.Euler();
 const made = {};
 const shape = (kind) => (made[kind] ||= mergeGeometries(SHAPES[kind]()));
 const shell = (kind) => (made[kind] ||= mergeGeometries(SHELLS[kind]()));

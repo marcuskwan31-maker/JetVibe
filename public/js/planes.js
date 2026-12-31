@@ -13,7 +13,7 @@ const HARD = {
   metal: [0x9a9da1, 0.32, 0.9], dark: [0x14161a, 0.75, 0.1], tire: [0x17181a, 0.9, 0], fan: [0x3a3f46, 0.38, 0.85], hot: [0x4b4138, 0.5, 0.8],
   strut: [0xb4b9be, 0.42, 0.6], prop: [0x1b1c1e, 0.45, 0.1], interior: [0x2c3036, 0.8, 0],
 };
-const TEXTURED = /^(fuselage|canopy|hump|fin|ctl_rudder|winglet|dorsal)/;
+const TEXTURED = /^(fuselage|sponsons|canopy|hump|fin|ctl_rudder|winglet|dorsal)/;
 const ANIMATED = /^(ctl_|gear_|spin_|prop_)/;
 
 // ---------- loading ----------
