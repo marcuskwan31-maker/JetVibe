@@ -1162,7 +1162,7 @@ function updateCamera(dt) {
   } else if (state === 'menu') {
     orbit.t += dt;
     if (orbit.t > 4) orbit.a += dt * 0.05;
-    const L = Math.max(model.kit.length, model.kit.span * 0.95), d = (0.83 + 0.65 / (0.768 * camera.aspect * room)) * L * orbit.zoom, h = flight.hdg + orbit.a;
+    const L = Math.max(model.kit.length, model.kit.span * 0.95), d = (0.83 + (room < 0.45 ? 0.8 : 0.74) / (0.768 * camera.aspect * room)) * L * orbit.zoom, h = flight.hdg + orbit.a;
     const c = Math.cos(orbit.up);
     camera.position.set(p.x + Math.sin(h) * d * c, p.y + Math.sin(orbit.up) * d + L * 0.02, p.z - Math.cos(h) * d * c);
     camera.position.y = Math.max(camera.position.y, surfaceAt(camera.position.x, camera.position.z) + 1.3);

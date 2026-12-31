@@ -1,4 +1,4 @@
-// The career: a story in five parts, told by the people you fly for. Every chapter is one flight with a
+// The career: a story in six parts, told by the people you fly for. Every chapter is one flight with a
 // plane that's lent to you. Win any medal to go on; at the end of each part you get to keep a plane.
 import { byId } from './fleet.js';
 import { RACES, LANDINGS } from './missions.js';
@@ -13,6 +13,7 @@ export const PARTS = [
   { name: 'HVS Valiant', gift: 'f18' },
   { name: 'Show Season', gift: 'spitfire' },
   { name: 'Legends', gift: 'an225' },
+  { name: 'Wind and Canvas', gift: 'stearman' },
 ];
 const WHO = { mara: 'Mara Lindqvist, flying teacher', osei: 'Captain Osei, Halden Air', falk: 'Dr. Falk, island rescue', reyes: 'Commander Reyes, HVS Valiant', bo: 'Bo Tanner, airshow announcer' };
 
@@ -46,6 +47,12 @@ export const CHAPTERS = [
   { part: 4, name: 'The Worst Night of the Year', who: 'falk', kind: 'special', def: { ...special('gale'), par: [250, 400, 700] }, pay: 24000, text: 'I would not ask if there was anybody else. A fishing boat has gone down in the storm, six people. Every other plane is on the ground. You are the only one I know who would even try.' },
   { part: 4, name: 'Silence', who: 'osei', kind: 'landing', def: { ...land('silent') }, pay: 30000, text: 'Flight 41, both engines have stopped, and nobody knows why. You are in that seat because you are the one I would want there. No throttle, no second try. Glide it to Southport.' },
   { part: 4, name: 'The Dream', who: 'mara', kind: 'landing', def: { ...land('dream') }, pay: 60000, text: 'Do you remember the Cessna? Same runway lights, same blue frames, same sky. This one only has six engines. The Mriya needs somebody who will look after it, and we all voted. Bring it home. It is yours.' },
+  // ---------- wind and canvas ---------- (new parts go at the end: save.career counts the chapters)
+  { part: 5, name: 'No Engine at All', who: 'mara', kind: 'special', def: { ...special('warm'), par: [240, 330, 540] }, pay: 14000, text: 'You have flown six engines. Now try none. I learned on a glider like this one when I was fourteen, and I still think it is the only honest way to fly. The warm air is under the clouds. Follow the eagles, they never get it wrong.' },
+  { part: 5, name: 'Last Light', who: 'mara', kind: 'landing', def: { ...land('hush') }, pay: 14000, text: 'Hear that? That is what it sounds like when nothing is running. Bring her home to Westmoor before it gets dark. If you are too high, open the air brakes. If you are too low, say something nice to her.' },
+  { part: 5, name: 'Like a Hundred Years Ago', who: 'bo', kind: 'show', def: { plane: 'stearman', at: 'KVL', time: 'golden', secs: 85, par: [2600, 1400, 600] }, pay: 18000, text: 'No jets this time. One biplane, one brass band, and half the valley sitting on hay bales. My grandfather did this show in 1931. He forgot his trousers in the other plane. You only have to loop and roll.' },
+  { part: 5, name: 'Across the Water', who: 'falk', kind: 'special', def: { ...special('cross'), par: [440, 560, 800] }, pay: 22000, text: 'There is a sick child at the airfield on the mesa, and medicine here. Every engine on the coast is full of volcano ash. Then Mara looked at me and said: a glider has no engine. So. Climb first, and only then go.' },
+  { part: 5, name: 'Midnight at Seabright', who: 'mara', kind: 'landing', def: { plane: 'stearman', at: 'SBY', time: 'night', km: 3.6, stars: 2 }, pay: 30000, text: 'Everybody is down at the bay tonight, the whole lot of them: Osei, Falk, the commander, even Bo. They do not know that you are coming. Fly in low over the water, right through the fireworks, and put my old biplane down on the city runway. She is yours now. Happy landings, my friend.' },
 ].map((c, i) => ({ ...c, id: 'c' + i, i, about: WHO[c.who], plane: c.plane || c.def.plane, def: { stars: 2, about: '', ...c.def, id: 'career-' + i, name: c.name, pay: 0 } }));
 
 export const chapter = () => save.career || 0; // how many are done
