@@ -259,6 +259,64 @@ function c130(G) {
   return { group: b.done(), column: both(c1, c2), levers: lev };
 }
 
+// the lever at the left hand of a helicopter pilot: goes up and down with it
+function lift(b, xs) {
+  const lev = [];
+  for (const x of xs) {
+    const o = new THREE.Group();
+    o.position.set(x, -0.82, 0.2);
+    b.g.add(o);
+    b.bar('dark', [0, 0, 0], [0, 0.1, -0.5], 0.03, 0.03, o);
+    b.box('black', 0.055, 0.06, 0.12, [0, 0.12, -0.54], [0.2, 0, 0], o, 0.014);
+    b.cyl('red', 0.007, 0.007, 0.01, [0, 0.152, -0.54], [0, 0, 0], o, 10);
+    lev.push(o);
+  }
+  return (t) => lev.forEach((o) => (o.rotation.x = -0.12 + t * 0.42));
+}
+function ch47(G) {
+  // a wide black panel with five screens, windows down to the knees, sticks, and a lever for each pilot
+  const b = new Build(), h = hull(b, { cx: 0.6, W: -0.76, T: -0.24, up: 0.42, post: 0.075, middle: 0.07, posts: [[-0.28, 0.07], [0.16, 0.09]], wall: 'dark', panel: 'coal', frame: 'dark', arch: 0.05, eyebrows: true, chin: true }), { cx, T, up } = h, r = [LEAN, 0, 0], y = -0.42, z = face(T, y) + 0.012, at = (yy) => face(T, yy) + 0.006;
+  modePanel(b, h, 0.5, 'black');
+  screens(b, G.screens, [[[-0.115, y, z], 0.2, 0.2, 0, r], [[0.125, y, z], 0.2, 0.2, 1, r], [[cx, y, z], 0.2, 0.2, 2, r], [[cx * 2 - 0.125, y, z], 0.2, 0.2, 1, r], [[cx * 2 + 0.115, y, z], 0.2, 0.2, 0, r]]);
+  dials(b, G.dials, [[0.36, -0.36, at(-0.36) + 0.004, 0.034, 1, 0, LEAN], [0.36, -0.445, at(-0.445) + 0.004, 0.03, 0, 0, LEAN], [cx * 2 - 0.36, -0.36, at(-0.36) + 0.004, 0.034, 3, 0, LEAN], [cx * 2 - 0.36, -0.445, at(-0.445) + 0.004, 0.03, 4, 0, LEAN]]);
+  b.buttons(14, 1, 0.5, 0.03, [cx, -0.555, at(-0.555)], r, { knobs: 0.2, lit: 0.7, seed: 6 });
+  b.buttons(4, 6, 0.13, 0.2, [-0.36, y, at(y)], r, { knobs: 0.45, lit: 0.25, seed: 18 });
+  b.buttons(4, 6, 0.13, 0.2, [cx * 2 + 0.36, y, at(y)], r, { knobs: 0.45, lit: 0.25, seed: 28 });
+  // the handle that lets go of the load
+  b.box('yellow', 0.05, 0.03, 0.012, [cx + 0.17, -0.5, at(-0.5) + 0.004], r);
+  b.box('red', 0.028, 0.05, 0.02, [cx + 0.17, -0.5, at(-0.5) + 0.016], r, null, 0.006);
+  pedestal(b, cx, 0.36, 'coal');
+  overhead(b, h, 0.56, 'black');
+  for (const x of [0.02, cx * 2 - 0.02]) for (const k of [-1, 1]) b.box('metal', 0.09, 0.12, 0.015, [x + k * 0.1, -0.86, -0.78], [-0.5, 0, 0]);
+  const c1 = stick(b, [0, -0.86, -0.36], 0.32), c2 = stick(b, [cx * 2, -0.86, -0.36], 0.32), up2 = lift(b, [-0.33, cx * 2 - 0.33]);
+  return { group: b.done(), column: both(c1, c2), levers: up2 };
+}
+function dc3(G) {
+  // 1936: two small flat windows, a black panel full of round dials, and a bunch of coloured levers in the middle
+  const b = new Build(), h = hull(b, { cx: 0.46, W: -0.58, T: -0.17, up: 0.31, post: 0.1, middle: 0.085, posts: [[-0.24, 0.1], [0.2, 0.1]], wall: 'green', panel: 'black', frame: 'green', arch: 0.05, roof: 'green' }), { cx, T } = h, z = (y) => face(T, y) + 0.008, r = [LEAN, 0, 0];
+  for (const x of [0, cx * 2]) dials(b, G.dials, six(x, -0.315, 0.122, 0.124, 0.054, z, LEAN));
+  // the engines between them: two of everything
+  dials(b, G.dials, [0, 1].flatMap((i) => [[cx + (i - 0.5) * 0.098, -0.292, z(-0.292), 0.042, 3, 0, LEAN], [cx + (i - 0.5) * 0.098, -0.385, z(-0.385), 0.042, 3, 1, LEAN], [cx + (i - 0.5) * 0.098, -0.474, z(-0.474), 0.036, 4, i, LEAN]]));
+  // the old autopilot, in the middle on top
+  b.box('coal', 0.3, 0.09, 0.05, [cx, T - 0.03, -0.69], [-0.1, 0, 0], null, 0.01);
+  dials(b, G.dials, [[cx - 0.075, T - 0.03, -0.66, 0.034, 1, 1, -0.1], [cx + 0.075, T - 0.03, -0.66, 0.034, 1, 0, -0.1]]);
+  b.buttons(3, 1, 0.05, 0.03, [cx, T - 0.03, -0.663], [-0.1, 0, 0], { knobs: 1, lit: 0, seed: 3 });
+  b.buttons(10, 1, 0.3, 0.03, [cx, -0.54, z(-0.54)], r, { knobs: 0.8, lit: 0.1, seed: 5 });
+  for (const x of [-0.27, cx * 2 + 0.27]) b.buttons(3, 6, 0.12, 0.26, [x, -0.38, z(-0.38)], r, { knobs: 0.7, lit: 0.08, seed: 24 });
+  // pedestal: throttles in white, propellers in black, fuel in red, and big wheels for the trim at its sides
+  b.box('green', 0.3, 0.5, 0.62, [cx, -0.86, -0.4], [0.12, 0, 0], null, 0.02);
+  for (const k of [-1, 1]) b.cyl('dark', 0.13, 0.13, 0.022, [cx + k * 0.165, -0.66, -0.34], [0, 0, Math.PI / 2], null, 34), b.cyl('metal', 0.02, 0.02, 0.05, [cx + k * 0.17, -0.66, -0.34], [0, 0, Math.PI / 2], null, 14);
+  for (const [c, x] of [['black', -0.1], ['red', 0.1]]) for (const k of [-1, 1]) b.box('metal', 0.007, 0.13, 0.014, [cx + x + k * 0.017, -0.57, -0.46], [-0.3, 0, 0]), b.cyl(c, 0.015, 0.015, 0.03, [cx + x + k * 0.017, -0.505, -0.48], [0, 0, Math.PI / 2], null, 14);
+  const lev = levers(b, 2, cx, -0.64, -0.46, 0.036);
+  // switches over the windows, and the wheel's lever on the floor
+  b.box('black', 0.5, 0.05, 0.3, [cx, 0.36, -0.42], [0.3, 0, 0], null, 0.01);
+  b.buttons(10, 4, 0.46, 0.24, [cx, 0.332, -0.41], [Math.PI / 2 + 0.3, 0, 0], { knobs: 0.4, lit: 0.15, seed: 41 });
+  b.bar('metal', [cx + 0.2, -1.05, 0.05], [cx + 0.2, -0.78, -0.02], 0.014, 0.014);
+  b.cyl('red', 0.02, 0.02, 0.07, [cx + 0.2, -0.76, -0.025], [0.26, 0, 0], null, 14);
+  const c1 = yoke(b, [0, -0.5, -0.46]), c2 = yoke(b, [cx * 2, -0.5, -0.46]);
+  return { group: b.done(), column: both(c1, c2), levers: lev };
+}
+
 // ---------- one seat ----------
 // the tub: rails on both sides, consoles full of switches, the seat
 function tub(b, T, { rim = 0.43, consoles = 'panel' } = {}) {
@@ -706,7 +764,7 @@ function buran(G) {
   return { group: b.done(), column: both(c1, c2), levers: () => {} };
 }
 
-const ROOMS = { p51: mustang, mig29, g650, buran, f35, h145, a380, beluga, a10, extra, b737, b787, b747, concorde, an225, b2, cl415, c130, f16, f18, f22, sr71, c172: lightPlane, spitfire: warbird };
+const ROOMS = { ch47, dc3, p51: mustang, mig29, g650, buran, f35, h145, a380, beluga, a10, extra, b737, b787, b747, concorde, an225, b2, cl415, c130, f16, f18, f22, sr71, c172: lightPlane, spitfire: warbird };
 export function makeCockpit(G, spec) {
   return (ROOMS[spec.id] || { light: lightPlane, fighter: f16, airliner: b737 }[spec.cockpit])(G, spec);
 }

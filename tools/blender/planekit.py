@@ -109,7 +109,7 @@ def pear(s, n):
     return [(d, float(c[k, 0] * best[k]), float(mz + si[k, 0] * best[k])) for k in range(n)]
 # a window pane lying on a body made of such slices. corners: ('x', x, z) as seen from the front or
 # ('d', d, z) as seen from the side; side: 1 or -1
-def pane(name, st, corners, side=1, section=pear, material='glass', lift=0.035, m=6):
+def pane(name, st, corners, side=1, section=pear, material='glass', lift=0.035, m=6, near=1.0):
     S = np.array(resample(st, 0.1)); n = 180
     seen = {}
     def on(d, a):
@@ -124,7 +124,7 @@ def pane(name, st, corners, side=1, section=pear, material='glass', lift=0.035, 
             on(d, 0); r = seen[round(d, 3)][:n // 2 + 1]; zs = [p[2] for p in r]
             return (0 if z >= zs[-1] else float(np.interp(z, zs, [p[1] for p in r]))), float(np.interp(z, zs, range(len(r))))
         if kind == 'x':
-            lo, hi = 1.0, 9.5
+            lo, hi = near, 9.5
             for _ in range(24): d = (lo + hi) / 2; lo, hi = (d, hi) if half(d)[0] < v else (lo, d)
         else: d = v
         return d, -side * (half(d)[1] / n - 0.5) * 2

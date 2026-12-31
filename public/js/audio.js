@@ -7,6 +7,7 @@ import { save } from './save.js';
 const ENGINES = {
   piston: { tones: [['sawtooth', 26, 84, 0.12, 260, 900], ['square', 52, 168, 0.045, 300, 1200]], whine: 0, rush: 0.02, roar: 0, chop: 13 },
   merlin: { tones: [['sawtooth', 34, 118, 0.12, 320, 1500], ['sawtooth', 51.3, 178, 0.08, 380, 1900], ['square', 68, 236, 0.03, 500, 2200]], whine: 0.004, rush: 0.03, roar: 0, chop: 9 },
+  radial: { tones: [['sawtooth', 27, 88, 0.13, 260, 1050], ['sawtooth', 40.6, 132, 0.08, 300, 1300], ['square', 54, 177, 0.035, 380, 1400]], whine: 0.002, rush: 0.03, roar: 0, chop: 8 },
   turboprop: { tones: [['sawtooth', 48, 98, 0.1, 240, 980], ['sawtooth', 96.6, 197, 0.045, 380, 1500]], whine: 0.011, rush: 0.05, roar: 0, chop: 17, notes: [780, 1500] },
   fan: { tones: [['sawtooth', 38, 82, 0.05, 160, 420]], whine: 0.016, rush: 0.085, roar: 0, notes: [620, 1750] },
   turbojet: { tones: [['sawtooth', 44, 96, 0.055, 200, 560]], whine: 0.02, rush: 0.12, roar: 0.16, notes: [900, 2500] },

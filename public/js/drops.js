@@ -127,6 +127,7 @@ export class Drops {
   reset() {
     this.zones = [];
     this.at = 0;
+    this.has = !!(this.spec && this.spec.crates);
     this.n = this.max = this.has ? this.spec.crates : 0;
     this.limited = false; // (challenges: no new crates)
     this.t = this.open = this.wait = this.smokeT = 0;

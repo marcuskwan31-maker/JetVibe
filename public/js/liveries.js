@@ -134,6 +134,8 @@ const BODY = {
   buran: { fin: [25.4, 37, 2.7, 10.5], win: [[5.9, 6, -0.35, 1, 0.34, 0.34]], doors: [], title: [11.6, 1.35, 1.35], tail: 32,
     screen: [[[2.75, 0.62], [3.35, 1.42], [3.95, 1.86], [3.62, 0.86]], [[3.78, 0.92], [4.1, 1.9], [4.75, 2.05], [4.6, 1.12]]] },
   f16: { fin: [10.5, 15, 0.8, 3.2], title: [12.2, 2.2, 0.42] },
+  dc3: { fin: [15.2, 19.7, 1.15, 4.1], win: [[5.55, 12, 0.4, 1.03, 0.5, 0.42]], doors: [[13.05, 0.1, 1.05, 1.55]], title: [5.4, 1.0, 0.44], tail: 17.8, screen: [] }, // (its cockpit windows are part of the model)
+  ch47: { fin: [10.9, 15.7, 1.2, 3.6], win: [[4.3, 10.9, 0.3, 1.5, 0.46, 0.46]], doors: [[2.95, -0.12, 0.72, 1.55]], title: [4.4, 0.86, 0.36], tail: 13.6, screen: [] },
   h145: { fin: [9.7, 11.7, 0.1, 2.95], title: [5.0, 0.35, 0.42] },
   f35: { fin: [9.8, 14.4, 0.5, 2.8], title: [12.9, 1.75, 0.45] },
   a10: { fin: [13.2, 15.6, -0.25, 2.45], title: [14.35, 1.62, 0.5] },
@@ -302,6 +304,32 @@ const LOOKS = {
     p.text('HV-SAR', 7.0, 0.72, 0.2, s ? c.b === '#f3f3ee' ? '#1b1d20' : c.b : c.b, s, { weight: 600 });
     for (const [w, h] of [[0.62, 0.2], [0.2, 0.62]]) p.rect(11.0, 2.35, w, h, c.b);
   },
+  // the DC-3: a stripe through the windows and a rudder in two colours; or an old transport with bands around it
+  dakota(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin;
+    if (c.war) {
+      for (let k = 0; k < 5; k++) p.poly([[13.75 + k * 0.42, -3], [14.17 + k * 0.42, -3], [14.17 + k * 0.42, 1.55], [13.75 + k * 0.42, 1.55]], k % 2 ? c.b : c.a);
+      p.text('HV-1936', 16.6, 2.5, 0.42, c.a, s, { weight: 600 });
+      return;
+    }
+    if (c.top) p.curve([[-1, 0.86], [2.2, 0.72, 0.6, 0.9], [15, 0.75], [20, 1.35, 17.6, 0.9], [20, 6], [-1, 6]], c.main), p.curve([[-1, -3], [-1, -0.05], [3, 0.05, 1, 0], [15, 0.05], [20, 0.9, 17.6, 0.2], [20, -3]], '#c9ced1');
+    p.line([[-0.5, 0.2], [3.4, 0.4, 1.4, 0.42], [14.5, 0.4], [20, 1.2, 17.4, 0.5]], 0.62, c.a);
+    p.line([[-0.5, -0.18], [3.4, 0.0, 1.4, 0.02], [14.5, 0.0], [20, 0.82, 17.4, 0.1]], 0.09, c.b);
+    p.poly([[f0 - 3, fz + 1.05], [f1 + 1, fz + 1.05], [f1 + 1, fz + 1.75], [f0 - 3, fz + 1.75]], c.a);
+    p.poly([[f0 - 3, fz + 0.86], [f1 + 1, fz + 0.86], [f1 + 1, fz + 0.96], [f0 - 3, fz + 0.96]], c.b);
+    p.text('DC-3', B.tail + 0.15, fz + 1.4, 0.5, c.a === '#f2f3ef' ? c.b : '#f2f3ef', s, { align: 'center', italic: true });
+    p.text('HV-1936', 14.2, 0.98, 0.3, c.metal ? '#22262b' : c.a, s, { weight: 600 });
+  },
+  // the Chinook: one colour, or a broad band that climbs up the back tower
+  tandem(p, s, c, L, B) {
+    if (c.band) {
+      p.curve([[-1, -0.35], [3, -0.42, 1, -0.3], [9.4, -0.42], [13, 2.2, 11.4, -0.3], [14.2, 5], [17, 5], [17, 1.6], [14.4, 0.6, 15.5, 1], [10.4, -0.86, 12, -0.8], [-1, -0.86]], c.a);
+      p.line([[-1, -0.98], [10.5, -0.98], [14.5, 0.46, 12.2, -0.92], [17, 1.4, 15.6, 0.9]], 0.09, c.b);
+    }
+    p.text('47', 13.75, 2.55, 0.8, c.band ? c.main : c.b, s, { align: 'center' });
+    p.line([[1.05, -1.4], [1.05, 1.4]], 0.02, 'rgba(20,24,28,0.4)');
+    for (const d of [3.7, 6.4, 9.1, 11.8]) p.line([[d, -1.4], [d, 1.4]], 0.018, 'rgba(20,24,28,0.3)');
+  },
   // the stunt plane: fast curves from nose to tail
   aero(p, s, c, L, B) {
     const [f0, f1, fz, ft] = B.fin;
@@ -460,10 +488,10 @@ export function makeLivery(id, paint, box, big = true) {
       const all = B.screen.flat(), d0 = Math.min(...all.map((q) => q[0])), d1 = Math.max(...all.map((q) => q[0]));
       for (const pane of B.screen) p.line([...pane, pane[0]], (d1 - d0) * 0.07, dark || paint.look === 'shuttle' ? '#2b3037' : '#3a4149');
       for (const pane of B.screen) p.glass(pane);
-      if (paint.look !== 'mriya') p.text(paint.title, B.title[0], B.title[1], B.title[2], paint.look === 'wave' || paint.look === 'rise' ? paint.a : paint.look === 'line' || paint.orca ? paint.a : paint.look === 'shuttle' ? '#1d3f86' : '#22262b', s, { space: 0.05, weight: paint.look === 'line' ? 500 : 700, italic: paint.look === 'wave' });
+      if (paint.look !== 'mriya') p.text(paint.title, B.title[0], B.title[1], B.title[2], paint.look === 'wave' || paint.look === 'rise' ? paint.a : paint.look === 'line' || paint.orca || paint.look === 'tandem' ? (paint.id === 'olive' ? paint.b : paint.a) : paint.war || paint.id === 'arctic' ? paint.a : paint.look === 'shuttle' ? '#1d3f86' : '#22262b', s, { space: 0.05, weight: paint.look === 'line' ? 500 : 700, italic: paint.look === 'wave' });
       // static ports, panels, nose cone
-      if (paint.look !== 'mriya' && paint.look !== 'shuttle') p.line([[1.1 * (L / 40), p.box.z0], [1.1 * (L / 40), 2]], 0.03, 'rgba(60,66,74,0.4)');
-      if (paint.look !== 'shuttle') p.rect(L * 0.11, B.win[0][2] - 1.05, 0.22, 0.12, '#6d747b', 0.03);
+      if (!['mriya', 'shuttle', 'dakota', 'tandem'].includes(paint.look)) p.line([[1.1 * (L / 40), p.box.z0], [1.1 * (L / 40), 2]], 0.03, 'rgba(60,66,74,0.4)');
+      if (!['shuttle', 'dakota', 'tandem'].includes(paint.look)) p.rect(L * 0.11, B.win[0][2] - 1.05, 0.22, 0.12, '#6d747b', 0.03);
     }
   });
   const tex = (cv, srgb) => {

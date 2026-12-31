@@ -14,6 +14,7 @@ export const LIMIT = 270; // the F-35B can only stop when it's slower than this 
 
 // begin to hover with the speed it has now
 export function startHover(f) {
+  f.load = 0; // (something hangs on the rope: specials.js)
   const h = f.heading;
   f.hdg = h;
   const c = Math.cos(h), s = Math.sin(h);
@@ -28,7 +29,7 @@ export function leaveHover(f) {
 }
 
 export function stepHover(f, dt, input) {
-  const h = f.hover, spec = f.spec, H = spec.heli ? HELI : JUMP, W = f.world, p = f.pos, top = spec.heli ? spec.fast * KTS : H.fwd;
+  const h = f.hover, spec = f.spec, H = spec.heli ? HELI : JUMP, W = f.world, p = f.pos, top = spec.heli ? spec.fast * KTS * (f.load ? 0.62 : 1) : H.fwd, calm = spec.calm || 1;
   f.airTime += dt;
   f.stalling = f.skim = f.braking = false;
   f.g = 1;
@@ -51,7 +52,7 @@ export function stepHover(f, dt, input) {
       f.events.push({ type: 'liftoff' });
     }
   }
-  const quick = spec.heli ? 1 : 1.2;
+  const quick = spec.heli ? calm : 1.2;
   if (!f.onGround) {
     // faster needs more time; letting go slows it down until it stands still
     const want = ahead > 0 ? ahead * (h.out ? spec.approach * 1.3 * KTS : top) : ahead * H.back, slow = Math.abs(ahead) < 0.05;
@@ -61,7 +62,7 @@ export function stepHover(f, dt, input) {
   }
   const fast = clamp(h.v / Math.max(30, top), 0, 1), turn = clamp(input.roll, -1, 1);
   h.yaw += (turn - h.yaw) * (1 - Math.exp(-5 * dt));
-  if (!f.onGround) f.hdg += h.yaw * H.turn * (1 - 0.45 * fast) * dt;
+  if (!f.onGround) f.hdg += h.yaw * H.turn * calm * (1 - 0.45 * fast) * dt;
   // how it leans: nose down to go, up to stop, and into the turn
   const lean = f.onGround ? f.stand.pitch : clamp(-0.17 * (h.v / top) - (Math.abs(ahead) > 0.05 ? ahead * 0.12 : clamp(-h.v / 14, -1, 1) * 0.1), -0.3, 0.24) * (spec.heli ? 1 : 0.45), roll = f.onGround ? 0 : -clamp(h.yaw * (0.08 + 0.5 * fast) + (h.r / H.side) * 0.16, -0.6, 0.6) * (spec.heli ? 1 : 0.6);
   h.tilt += (lean - h.tilt) * (1 - Math.exp(-3 * dt));

@@ -1168,7 +1168,8 @@ function updateCamera(dt) {
     camera.lookAt(p);
     fov = clamp((Math.atan((Math.max(model.kit.length, model.kit.span) * 1.5) / Math.max(20, d)) * 360) / Math.PI, 5, 62);
   } else {
-    const base = flight.quat, off = chase(t1);
+    const base = flight.quat, off = chase(t1), low = (mission && mission.look) || 0; // (a load on a rope: further back, and looking down at it)
+    if (low) (off.y *= 1 + low * 0.7), (off.z *= 1 + low * 0.5);
     if (look.yaw || look.pitch) {
       off.applyQuaternion(q1.setFromAxisAngle(RIGHT, look.pitch * 0.9)).applyQuaternion(q1.setFromAxisAngle(UP, look.yaw));
     }
@@ -1179,7 +1180,8 @@ function updateCamera(dt) {
     if (camPos.distanceTo(p) > back * 4 + 260) camPos.copy(want);
     camPos.y = Math.max(camPos.y, surfaceAt(camPos.x, camPos.z) + 1.6);
     const ahead = 22 * k * (Math.cos(look.yaw) > 0.4 && Math.abs(look.pitch) < 0.7 ? 1 : 0);
-    t2.set(0, 1.5 * k, -ahead).applyQuaternion(base).add(p);
+    t2.set(0, 1.5 * k, -ahead * (1 - low * 0.7)).applyQuaternion(base).add(p);
+    t2.y -= low * 10;
     camUp.lerp(t3.set(0, 1, 0).applyQuaternion(base).lerp(UP, 0.45), 1 - Math.exp(-3 * dt)).normalize();
     camera.position.copy(camPos);
     camera.up.copy(camUp);

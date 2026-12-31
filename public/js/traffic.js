@@ -14,7 +14,7 @@ const hash = (a, b) => {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
-const GATE = [['c172', 'extra', 'h145', 'p51', 'c172', 'spitfire'], ['b737', 'g650', 'b737', 'b787'], ['b747', 'an225', 'a380', 'b787', 'beluga', 'concorde']];
+const GATE = [['c172', 'extra', 'h145', 'p51', 'c172', 'spitfire', 'dc3'], ['b737', 'g650', 'dc3', 'b737', 'b787'], ['b747', 'an225', 'a380', 'b787', 'beluga', 'concorde']];
 const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
 
 // ---------- parked planes ----------
@@ -45,7 +45,7 @@ export class Parked {
       if (n >= this.max) break;
       const [x, z, hdg, size] = gates[i];
       if (hash(i, a.id.charCodeAt(1)) < 0.2 || Math.hypot(x - busy.x, z - busy.z) < (a.ship ? 24 : 60)) continue;
-      const pool = a.ship ? ['f18', 'f35', 'f16', 'f18', 'h145'] : a.military ? ['f16', 'c130', 'a10', 'mig29', 'f22', 'f35', 'b2', 'h145', 'sr71'] : GATE[size], id = pool[Math.floor(hash(i * 7, a.id.charCodeAt(0)) * pool.length)];
+      const pool = a.ship ? ['f18', 'f35', 'f16', 'f18', 'h145'] : a.military ? ['f16', 'c130', 'a10', 'mig29', 'f22', 'f35', 'b2', 'ch47', 'h145', 'sr71'] : GATE[size], id = pool[Math.floor(hash(i * 7, a.id.charCodeAt(0)) * pool.length)];
       n++;
       const kit = await loadPlane(id);
       if (this.at !== a) return;

@@ -18,6 +18,7 @@ servers, so the players' browsers can find each other).
 | Spitfire Mk IX | Warbird | $30,000 |
 | P-51D Mustang | Warbird | $42,000 |
 | Extra 330 | Aerobatic plane | $55,000 |
+| Douglas DC-3 | Airliner from the 1930s | $72,000 |
 | Boeing 737-800 | Airliner | $90,000 |
 | Airbus H145 | Rescue helicopter | $120,000 |
 | Canadair CL-415 | Water bomber | $140,000 |
@@ -25,6 +26,7 @@ servers, so the players' browsers can find each other).
 | C-130J Hercules | Tactical transport | $210,000 |
 | Gulfstream G650 | Business jet | $230,000 |
 | F/A-18E Super Hornet | Fighter | $260,000 |
+| Boeing CH-47 Chinook | Transport helicopter | $275,000 |
 | MiG-29 | Fighter | $285,000 |
 | F-22 Raptor | Fighter | $320,000 |
 | Boeing 787-9 | Airliner | $340,000 |
@@ -50,8 +52,10 @@ The space shuttle Buran is only lent to you, for a landing without engines.
   there is no engine, so you glide down (once in a space shuttle), and two are on the aircraft carrier.
 - **Special flights**: lead a lost plane home, fill up behind a tanker, photograph a giant from close by,
   stay right behind a display pilot in a canyon, find a life raft, winch people off a mountain or a volcano,
-  or put a jet down on an oil platform.
-- **Cargo drops**: crates on parachutes out of the C-130, and small parcels out of the Cessna.
+  put a jet down on an oil platform, or carry a lighthouse lamp, a stuck plane and roof machines on a rope
+  under the Chinook.
+- **Cargo drops**: crates on parachutes out of the C-130, the DC-3 and the Chinook, and small parcels out of
+  the Cessna.
 - **Airshows**: displays where tricks close to the crowd score points. Smoke gives 25% extra.
 - **Radio**: the tower talks to you, and in free flight people sometimes ask for a favour that pays.
 - **Weather balloons**: 40 are lost around the islands. Fly through one to bring it back; the small map
@@ -86,7 +90,7 @@ settings). Progress is saved in your browser.
 | Guide me to the nearest runway | `F` | landing button |
 | Drop a bomb / switch size | `Space` / `T` | the round button / the weapon's name |
 | Pour water (CL-415) | hold `Space` | hold the round button |
-| Let a crate go (C-130, Cessna) | `Space` | the round button |
+| Let a crate go (C-130, DC-3, Chinook, Cessna) | `Space` | the round button |
 | Hover, or fly on (F-35B) | `J` | hover button |
 | Airshow smoke (pick the colour in the hangar) | `N` | smoke button |
 | Look around, zoom | move the mouse, scroll | drag |
@@ -97,7 +101,7 @@ settings). Progress is saved in your browser.
 | Record a video | `R` | |
 | Pause | `Esc` or `P` | pause button |
 
-Hovering (the helicopter, and the F-35B after `J`): `W` / `S` go forwards and back, `A` / `D` turn,
+Hovering (the helicopters, and the F-35B after `J`): `W` / `S` go forwards and back, `A` / `D` turn,
 `Q` / `E` go sideways, `Shift` / `Ctrl` straight up and down. Let go of everything and it stays where it is.
 
 The weather (clear, rain, storm, fog) and the time of day are picked under **Fly**. The pause menu has a

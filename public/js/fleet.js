@@ -17,6 +17,7 @@
 //   big          its hold is so large that it gets the oversize freight
 //   crates       how many crates with parachutes it drops (drops.js)
 //   glide        no engines at all: how steeply it comes down (1 = like the others with a dead engine)
+//   calm         a big helicopter: how quickly it turns and gets going (1 = like the small one)
 //   arms         practice bombs and how many it carries (weapons.js), only for the target ranges
 export const CLASSES = {
   light: { name: 'Light aircraft', short: 'Light' },
@@ -29,7 +30,7 @@ export const CLASSES = {
   fire: { name: 'Water bomber', short: 'Firefighter' },
   cargo: { name: 'Tactical transport', short: 'Transport' },
   attack: { name: 'Attack jet', short: 'Attack' },
-  heli: { name: 'Rescue helicopter', short: 'Helicopter' },
+  heli: { name: 'Helicopter', short: 'Helicopter' },
   stunt: { name: 'Aerobatic plane', short: 'Aerobatic' },
   bizjet: { name: 'Business jet', short: 'Business jet' },
   shuttle: { name: 'Space shuttle', short: 'Shuttle' },
@@ -65,6 +66,12 @@ export const FLEET = [
     about: 'Made for one thing: aerobatics. It rolls all the way round in a second and a half, and flies upside down just as happily.',
     facts: { 'Length': '7.0 m', 'Wingspan': '8.0 m', 'Real top speed': '220 kts', 'Load': '±10 g' },
     slow: 58, fast: 226, stall: 54, rotate: 62, approach: 78, turn: [2.1, 4.3, 0.85], ease: 11, push: 19, thrust: 6, runway: 350, fixedGear: true, grass: true, tail: 0.17, pax: 1, cargo: 0.1, pay: 1.7,
+  },
+  {
+    id: 'dc3', name: 'Douglas DC-3', nick: 'DC-3', maker: 'Douglas', year: 1936, cls: 'airliner', price: 72000, cockpit: 'airliner', engine: 'radial', engines: 2,
+    about: 'The plane that taught the world to fly. Two big round engines, a wheel under the tail, and it still works for a living after 90 years.',
+    facts: { 'Length': '19.7 m', 'Wingspan': '29.0 m', 'Real cruise': '180 kts', 'Seats': '28' },
+    slow: 62, fast: 212, stall: 58, rotate: 74, approach: 84, turn: [0.72, 1.12, 0.3], ease: 4.2, push: 12, thrust: 4.2, runway: 650, grass: true, tail: 0.2, crates: 4, pax: 28, cargo: 3, pay: 2.9,
   },
   {
     id: 'b737', name: 'Boeing 737-800', nick: '737', maker: 'Boeing', year: 1998, cls: 'airliner', price: 90000, cockpit: 'airliner', engine: 'fan', engines: 2,
@@ -107,6 +114,12 @@ export const FLEET = [
     about: 'Built for the aircraft carrier: strong legs, a big hook and wings that still hold it up when it flies slowly.',
     facts: { 'Length': '18.3 m', 'Wingspan': '13.6 m', 'Real top speed': 'Mach 1.6', 'Crew': '1' },
     slow: 112, fast: 640, stall: 92, rotate: 120, approach: 134, turn: [1.4, 2.7, 0.5], ease: 8.5, push: 58, thrust: 11.5, runway: 600, deck: true, pax: 0, cargo: 1.4, pay: 1.55, arms: { bomb: 6 },
+  },
+  {
+    id: 'ch47', name: 'Boeing CH-47 Chinook', nick: 'Chinook', maker: 'Boeing', year: 1962, cls: 'heli', price: 275000, cockpit: 'heli', engine: 'rotor', engines: 2,
+    about: 'Two rotors that turn opposite ways, and strong enough to carry another helicopter on a rope. Faster than most small ones, too.',
+    facts: { 'Length': '15.5 m', 'Rotors': '2 x 18.3 m', 'Real top speed': '170 kts', 'Lifts': '12 t' },
+    slow: 0, fast: 172, stall: 0, rotate: 0, approach: 45, turn: [0.8, 1.3, 0.5], ease: 4, push: 7, thrust: 4, runway: 0, heli: true, calm: 0.78, high: 1.45, fixedGear: true, grass: true, deck: true, crates: 6, pax: 44, cargo: 11, pay: 4.7,
   },
   {
     id: 'mig29', name: 'MiG-29', nick: 'Fulcrum', maker: 'Mikoyan', year: 1983, cls: 'fighter', price: 285000, cockpit: 'fighter', engine: 'burner', engines: 2,
@@ -211,6 +224,18 @@ export const PAINTS = {
     { id: 'rescue', name: 'Mountain Rescue', price: 0, main: '#e8b514', wing: '#e8b514', belly: '#c9241b', engine: '#e8b514', a: '#c9241b', b: '#f3f3ee', title: 'RESCUE', look: 'heli' },
     { id: 'coast', name: 'Coast Guard', price: 8000, main: '#eef0f0', wing: '#eef0f0', belly: '#1c3f6e', engine: '#eef0f0', a: '#d4481e', b: '#1c3f6e', title: 'COAST', look: 'heli' },
     { id: 'night', name: 'Night Flight', price: 15000, main: '#15181c', wing: '#15181c', belly: '#101214', engine: '#15181c', a: '#c8a25a', b: '#8a6b34', title: 'HALDEN', look: 'heli' },
+  ],
+  ch47: [
+    { id: 'olive', name: 'Olive Drab', price: 0, main: '#434a38', wing: '#434a38', belly: '#434a38', engine: '#434a38', a: '#1d211a', b: '#8c8f7c', title: 'HV-47', look: 'tandem' },
+    { id: 'relief', name: 'Island Relief', price: 14000, main: '#eceeee', wing: '#eceeee', belly: '#d9dcde', engine: '#eceeee', a: '#e0641e', b: '#1d3557', title: 'ISLAND RELIEF', look: 'tandem', band: 1 },
+    { id: 'lift', name: 'Heavy Lift', price: 18000, main: '#b3231c', wing: '#b3231c', belly: '#8d1a15', engine: '#eceeee', a: '#eceeee', b: '#17191c', title: 'HEAVY LIFT', look: 'tandem', band: 1 },
+    { id: 'night', name: 'Night Shift', price: 22000, main: '#17191d', wing: '#17191d', belly: '#121417', engine: '#17191d', a: '#c8a25a', b: '#8a6b34', title: 'HALDEN', look: 'tandem', band: 1 },
+  ],
+  dc3: [
+    { id: 'silver', name: 'Silver Thirties', price: 0, main: '#c2c7cb', wing: '#c2c7cb', belly: '#b4b9bd', engine: '#c2c7cb', a: '#1c3f78', b: '#c8322a', title: 'HALDEN AIR LINES', look: 'dakota', metal: 1 },
+    { id: 'coral', name: 'Coral Clipper', price: 9000, main: '#f0f1ec', wing: '#c9ced1', belly: '#c9ced1', engine: '#f0f1ec', a: '#0f7f86', b: '#f2915a', title: 'CORAL CLIPPER', look: 'dakota', top: 1 },
+    { id: 'soldier', name: 'Old Soldier', price: 9000, main: '#4c5138', wing: '#4c5138', belly: '#8d979c', engine: '#4c5138', a: '#e9e7dc', b: '#17191c', title: 'K7', look: 'dakota', war: 1 },
+    { id: 'arctic', name: 'Ice Mail', price: 12000, main: '#d8481f', wing: '#d8481f', belly: '#d8481f', engine: '#17191c', a: '#f2f3ef', b: '#17191c', title: 'ICE MAIL', look: 'dakota' },
   ],
   a10: [
     { id: 'hog', name: 'Hog Grey', price: 0, main: '#767e84', wing: '#767e84', belly: '#8d959a', engine: '#767e84', camo: '#5d656b', scale: 0.12, a: '#3a4046', b: '#3a4046', title: 'HV', look: 'hog' },

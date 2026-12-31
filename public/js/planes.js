@@ -289,7 +289,7 @@ export class PlaneModel {
         d.scale.setScalar(this.parts[n].r || 1);
         d.position.copy(this.parts[n].base);
         d.quaternion.copy(this.parts[n].quat || this.parts[n].rest);
-        d.position.z -= n === 'prop_main' ? 0 : 0.05;
+        d.position.z -= n.startsWith('prop_main') ? 0 : 0.05;
         d.userData.noTrack = true;
         this.discs.push(d);
         this.group.add(d);
@@ -371,7 +371,7 @@ export class PlaneModel {
         }
       } else if (n.startsWith('spin_')) p.o.rotation.z = s.spin * 1.0;
       else if (n.startsWith('prop_')) {
-        p.o.rotation.z = s.spin * (n === 'prop_main' ? 1.35 : 3.1);
+        p.o.rotation.z = s.spin * (n === 'prop_main' ? 1.35 : n === 'prop_main2' ? -1.35 : 3.1); // (the Chinook's rotors turn opposite ways)
       }
     }
     s.spin += dt * s.rpm * 26;

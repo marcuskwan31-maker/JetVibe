@@ -97,9 +97,10 @@ export function contracts(fromId, spec) {
     const to = places[i % places.length];
     if (!to) break;
     const d = km(from, to), kinds = [];
-    if (spec.pax >= 50) kinds.push('pax', 'pax', 'vip');
+    if (spec.pax >= 28) kinds.push('pax', 'pax', 'vip');
     if (spec.cls === 'light' || spec.cls === 'stunt' || spec.heli) kinds.push('small', 'small', 'vip');
-    if (spec.cls === 'heavy' || spec.cargo >= 20) kinds.push('cargo');
+    if (spec.cls === 'heavy' || spec.cargo >= 20 || spec.id === 'dc3') kinds.push('cargo');
+    if (spec.heli && spec.cargo > 5) kinds.push('cargo', 'cargo', 'cargo');
     if (spec.cargo >= 200 || spec.big) kinds.push('big', 'big');
     if (['fighter', 'warbird', 'supersonic', 'attack', 'stunt'].includes(spec.cls)) kinds.push('fast', 'fast', 'patrol');
     if (spec.cls === 'bizjet') kinds.push('vip', 'vip', 'fast');
@@ -215,6 +216,7 @@ export const LANDINGS = [
   { id: 'valley', name: 'Valley Strip', plane: 'spitfire', at: 'KVL', time: 'day', km: 3.6, stars: 3, pay: 7500, wind: 7, about: 'Mountains left and right, a crosswind, and 1300 meters of runway.' },
   { id: 'yacht', name: 'Late for Dinner', plane: 'g650', at: 'COR', time: 'golden', km: 6, wind: 6, stars: 2, pay: 7000, about: 'A film star, a white beach and a table for two. The champagne is already open, so no bumps.' },
   { id: 'mustang', name: 'Mountain Pony', plane: 'p51', at: 'EGL', time: 'morning', km: 3.4, stars: 3, pay: 8500, about: '900 meters of runway on a mountain ridge. The long nose hides it at the very end.' },
+  { id: 'mail', name: 'The Morning Mail', plane: 'dc3', at: 'GAN', time: 'morning', km: 3.8, wind: 5, stars: 3, pay: 8500, about: 'Gannet Rock has waited a week for its letters. A cliff, 900 meters of runway, and a plane from 1936.' },
   { id: 'cinder', name: 'Cinder Strip', plane: 'f16', at: 'EMB', time: 'morning', km: 5, stars: 3, pay: 8000, about: 'The shortest strip on the map, at the foot of a volcano.' },
   { id: 'queen', name: 'Queen of the Night', plane: 'b747', at: 'HLD', time: 'night', km: 8, stars: 3, pay: 10000, about: '400 people asleep behind you. Follow the lights.' },
   { id: 'whale', name: 'Whale Landing', plane: 'beluga', at: 'SPT', time: 'morning', km: 7, stars: 3, pay: 10500, about: 'Two airliner wings on your back, and the whole harbour has come to look at the whale.' },

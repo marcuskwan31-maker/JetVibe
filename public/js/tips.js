@@ -46,6 +46,8 @@ const TIPS = [
   'The yellow Canadair CL-415 is a flying boat. Touch the sea gently and it scoops up water.',
   'Forest fires: fly low over the flames and pour the water just before you reach them.',
   'Firefighting lends you the water bomber. You find it under Challenges.',
+  'The Chinook can carry a lighthouse lamp, a cooling machine or a whole Cessna on a rope. Fly slowly near the end, or it keeps swinging.',
+  'The DC-3 first flew in 1935. Hundreds of them still fly today.',
   'The C-130 Hercules drops crates on parachutes. The wind carries them a little, so trust the ring on the ground.',
   'Cargo drops lend you the Hercules. You find them under Challenges.',
   'Your Cessna can drop parcels too. Follow the orange smoke.',

@@ -800,7 +800,93 @@ def buran():
     gear('nose', P(6.6, 0, -2.0), P(6.7, 0, -4.58), 0.48, 0.3, across=(-0.3, 0.3), leg=0.14, fold='f', door=(1.3, 0.6))
     empty('eye', P(4.0, 0, 1.35)); light('beacon', P(18, 0, 2.95)); light('tail', P(36.2, 0, 9.8))
 
-dict(p51=p51, mig29=mig29, g650=g650, buran=buran, f35=f35, h145=h145, a380=a380, beluga=beluga, a10=a10, extra=extra, f18=f18, c130=c130, cl415=cl415, b2=b2, b737=b737, b787=b787, b747=b747, an225=an225, concorde=concorde, sr71=sr71, f22=f22, f16=f16, spitfire=spitfire, c172=c172)[WHO]()
+# a rotor that lies flat. Its own "forward" points up, so it turns like a propeller
+def rotor(name, hub, r, n, chord, phase=0.0, droop=0.16):
+    M = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0))).to_4x4(); M.translation = hub; g = Merge()
+    for i in range(n):
+        a = phase + i / n * math.tau; e = Vector((math.cos(a), math.sin(a), 0)); t = Vector((-math.sin(a), math.cos(a), 0)); V = []; F = []
+        for q in range(9):
+            u = q / 8; rr = lerp(0.9, r, u); w = chord * (0.3 if q == 0 else 0.5); z = 0.05 - droop * u * u; tw = 0.07 * (1 - u)
+            V += [hub + e * rr + t * w + Vector((0, 0, z - tw)), hub + e * rr + Vector((0, 0, z + 0.04)), hub + e * rr - t * w + Vector((0, 0, z + tw)), hub + e * rr + Vector((0, 0, z - 0.04))]
+        for q in range(8):
+            for s in range(4): F.append((q * 4 + s, q * 4 + (s + 1) % 4, q * 4 + 4 + (s + 1) % 4, q * 4 + 4 + s))
+        F.append((32, 33, 34, 35)); g.add((V, F), 'prop'); g.add(rod('', hub, hub + e * 1.15 + Vector((0, 0, 0.04)), 0.11, n=10), 'strut'); g.add(rod('', hub + e * 0.55 - t * 0.16, hub + e * 0.55 + t * 0.16, 0.12, n=10), 'dark')
+    g.add(rod('', hub + Vector((0, 0, -0.75)), hub + Vector((0, 0, 0.1)), 0.2, n=16), 'strut'); g.add(rod('', hub + Vector((0, 0, 0.06)), hub + Vector((0, 0, 0.3)), 0.36, r2=0.2, n=20), 'dark')
+    o = g.make('prop_' + name, matrix=M); o['r'] = r; return o
+
+def ch47():
+    # the Chinook: a long box with a big rotor at each end, the back one high up on a tower, and the engines
+    # on both sides of it. It sits on four legs, and the floor sweeps up into a ramp
+    CG[0] = 7.9; INFO.update(length=17.5, span=18.3)
+    ZR = (-1.3, 1.36)
+    NOSE = [(0, -0.42, 0.03, 0.03, 0.03), (0.07, -0.41, 0.38, 0.3, 0.33, 2.1, 2.1), (0.3, -0.33, 0.76, 0.6, 0.66, 2.2, 2.3), (0.75, -0.18, 1.05, 0.95, 0.95, 2.4, 2.7), (1.35, -0.04, 1.2, 1.2, 1.16, 2.8, 3.2), (2.3, 0, 1.26, 1.28, 1.25, 3.2, 3.8)]
+    body('fuselage', NOSE, step=0.07, n=56, length=15.55, zr=ZR)
+    for s in (1, -1):
+        W = ((('x', 0.045, 0.0), ('x', 0.7, 0.0), ('x', 0.62, 0.66), ('x', 0.045, 0.74)), (('x', 0.77, 0.0), ('d', 1.2, 0.02), ('d', 1.3, 0.7), ('x', 0.7, 0.67)), (('d', 1.3, 0.02), ('d', 2.0, 0.02), ('d', 2.0, 0.7), ('d', 1.4, 0.7)), (('d', 0.2, -0.12), ('d', 0.78, -0.12), ('d', 0.78, -0.72), ('d', 0.24, -0.66)))
+        for k, q in enumerate(W): pane(f'window{k}_{"R" if s > 0 else "L"}', NOSE, q, s, section=ring, lift=0.09 if k == 3 else 0.03, near=0.02, m=10)
+    body('fuselage2', [(2.28, 0, 1.26, 1.28, 1.25, 3.2, 3.8), (5, 0, 1.27, 1.29, 1.26, 3.4, 4), (11.2, 0, 1.27, 1.29, 1.26, 3.4, 4), (12.6, 0.2, 1.27, 1.1, 1.2, 3.4, 3.8), (14.2, 0.62, 1.25, 0.72, 0.98, 3.2, 3.6), (15.5, 0.92, 1.16, 0.42, 0.66, 3, 3.2)], 'skin', step=0.4, n=56, length=15.55, zr=ZR)
+    # the back: the ramp and the door above it
+    obj('rampseam', *slab(P(12.3, -1.02, -1.235), P(12.36, -1.02, -1.235), P(12.36, 1.02, -1.235), P(12.3, 1.02, -1.235), 0.03), 'dark')
+    obj('backdoor', *slab(P(15.52, -0.86, 0.5), P(15.53, -0.86, 1.14), P(15.53, 0.86, 1.14), P(15.52, 0.86, 0.5), 0.03), 'dark')
+    # the front tower, the tunnel for the shaft along the back, and the back tower
+    body('hump', [(0.95, 1.0, 0.1, 0.05, 0.2), (1.4, 1.12, 0.5, 0.42, 0.3, 2.3, 2), (2.2, 1.2, 0.66, 0.82, 0.3, 2.5, 2), (3.1, 1.2, 0.62, 0.78, 0.3, 2.5, 2), (4.1, 1.2, 0.42, 0.42, 0.3, 2.6, 2), (5.2, 1.2, 0.33, 0.27, 0.3, 2.8, 2), (11.4, 1.2, 0.33, 0.27, 0.3, 2.8, 2), (12.4, 1.15, 0.3, 0.25, 0.3, 2.8, 2)], 'paint', step=0.25, n=32, length=15.55)
+    wing('fin', [(-0.35, 10.9, 0, 4.75, 0.24, 0), (0.5, 11.55, 0, 4.05, 0.27, 0), (1.5, 12.3, 0, 3.2, 0.33, 0), (2.15, 12.75, 0, 2.6, 0.38, 0), (2.4, 13.0, 0, 2.05, 0.38, 0)], vertical=True, both=False, z0=1.2)
+    obj('intake', *slab(P(11.72, -0.3, 1.72), P(12.32, -0.3, 2.62), P(12.32, 0.3, 2.62), P(11.72, 0.3, 1.72), 0.05), 'dark')
+    rotor('main', P(2.45, 0, 2.62), 9.14, 3, 0.81, 0.3); rotor('main2', P(13.95, 0, 4.05), 9.14, 3, 0.81, 0.3 + math.pi / 3)
+    for s, n in ((1, 'R'), (-1, 'L')):
+        # the long tank along the side
+        body('sponsons' + n, [(3.3, -0.86, 0.05, 0.1, 0.1), (3.7, -0.86, 0.32, 0.36, 0.38, 2.5, 2.6), (4.6, -0.86, 0.42, 0.46, 0.44, 2.7, 3), (11.6, -0.86, 0.42, 0.46, 0.44, 2.7, 3), (12.5, -0.8, 0.32, 0.36, 0.34, 2.5, 2.6), (13.1, -0.72, 0.05, 0.1, 0.1)], 'skin', step=0.4, n=30, xoff=s * 1.32, length=15.55, zr=ZR)
+        # the engine: a ball of mesh in front, the hot pipe at the back
+        X = s * 1.25; z = 1.62
+        body('eng_' + n, [(11.75, z, 0.36, 0.36, 0.36), (11.95, z, 0.43, 0.43, 0.43), (13.0, z, 0.45, 0.45, 0.46, 2.2, 2.2), (13.9, z, 0.4, 0.4, 0.42), (14.5, z, 0.33, 0.33, 0.33)], 'paint', step=0.2, n=30, xoff=X, cap=False)
+        lathe('ball_' + n, [(-0.42, 0.02), (-0.38, 0.17), (-0.22, 0.31), (0.02, 0.37)], P(11.76, X, z), 'dark', n=26)
+        lathe('pipe_' + n, [(0, 0.31), (0.42, 0.35), (0.4, 0.3), (0.02, 0.24), (0.0, 0.02)], P(14.45, X, z), ('metal', 'hot'), mats=[0, 1, 1, 1], n=26)
+        obj('mount_' + n, *slab(P(12.2, s * 0.7, 1.5), P(13.8, s * 0.7, 1.5), P(13.7, s * 1.1, 1.62), P(12.3, s * 1.1, 1.62), 0.22), 'paint')
+        gear('front' + n, P(4.45, s * 1.42, -1.1), P(4.55, s * 1.46, -1.92), 0.32, 0.2, across=(-0.17, 0.17), leg=0.085, fold='f')
+        gear('back' + n, P(11.4, s * 1.5, -1.1), P(11.6, s * 1.62, -1.92), 0.32, 0.22, across=(0,), leg=0.085, fold='f')
+        light('nav' + n, P(9.6, s * 1.76, -0.6)); empty('tip_' + n, P(9, s * 1.7, 1)); light('land' + n, P(1.4, s * 0.4, -1.2))
+        obj('step_' + n, *slab(P(1.75, s * 1.22, -0.9), P(2.15, s * 1.22, -0.9), P(2.15, s * 1.42, -0.9), P(1.75, s * 1.42, -0.9), 0.04), 'dark')
+    # the winch over the right door
+    g = Merge(); g.add(rod('', P(2.95, 1.1, 1.18), P(2.95, 1.62, 1.26), 0.06), 'strut'); g.add(rod('', P(2.8, 1.62, 1.14), P(3.1, 1.62, 1.14), 0.14, n=14), 'metal'); g.make('winch')
+    obj('hook', *rod('', P(7.9, 0, -1.24), P(7.9, 0, -1.44), 0.09), 'dark')
+    empty('eye', P(1.45, 0.45, 0.55)); light('beacon', P(8.6, 0, -1.34)); light('tail', P(15.4, 0, 2.2)); empty('winch', P(2.95, 1.62, 1.06)); empty('drop', P(15.6, 0, -0.2)); empty('sling', P(7.9, 0, -1.44))
+
+def dc3():
+    # the plane that taught the world to fly: a round nose held high, two big radial engines, wings swept back
+    # in front and straight behind, and a little wheel under the tail
+    CG[0] = 6.5; INFO.update(length=19.66, span=28.96)
+    HULL = [(0, -0.36, 0.03, 0.03, 0.03), (0.12, -0.36, 0.33, 0.29, 0.33), (0.55, -0.3, 0.67, 0.56, 0.65), (1.35, -0.15, 0.96, 0.78, 0.91), (2.0, -0.04, 1.1, 0.95, 1.07), (2.75, 0.02, 1.2, 1.3, 1.16), (3.5, 0.04, 1.22, 1.34, 1.2), (5, 0.05, 1.22, 1.32, 1.22), (10.8, 0.05, 1.22, 1.32, 1.22), (13.4, 0.22, 1.08, 1.14, 1.03), (16, 0.52, 0.76, 0.82, 0.7), (18.2, 0.84, 0.36, 0.44, 0.36), (19.3, 1.0, 0.05, 0.08, 0.08)]
+    body('fuselage', HULL, length=19.66, step=0.3, n=54)
+    for s in (1, -1):
+        for k, q in enumerate(((('x', 0.05, 0.86), ('x', 0.66, 0.78), ('x', 0.6, 1.14), ('x', 0.05, 1.2)), (('d', 2.3, 0.62), ('d', 2.82, 0.64), ('d', 2.86, 1.1), ('d', 2.62, 1.1)), (('d', 2.92, 0.64), ('d', 3.45, 0.66), ('d', 3.42, 1.08), ('d', 2.95, 1.1)))): pane(f'window{k}_{"R" if s > 0 else "L"}', HULL, q, s, section=ring, lift=0.02)
+    # the middle of the wing is straight, the outer part swept, with a round tip
+    wing('wing', [(0, 5.0, 0, 4.5, 0.16, 2), (4.1, 5.05, 0, 4.4, 0.15, 2), (4.35, 5.1, 0.02, 4.32, 0.15, 2), (13.0, 7.45, 0.82, 1.75, 0.11, 0), (14.0, 7.85, 0.91, 1.25, 0.1, 0), (14.42, 8.2, 0.95, 0.62, 0.08, 0)], ctl=[('flap1', 1.25, 4.05, 0.8), ('flap2', 4.4, 7.4, 0.8), ('aileron', 7.6, 13.2, 0.74)], z0=-0.86, camber=0.022)
+    wing('tail', [(0, 16.0, 0, 2.5, 0.11, 0), (1.0, 16.25, 0, 2.25, 0.11, 0), (3.5, 16.95, 0, 1.45, 0.09, 0), (3.95, 17.25, 0, 0.95, 0.08, 0), (4.06, 17.5, 0, 0.5, 0.06, 0)], ctl=[('elevator', 0.45, 3.85, 0.56)], z0=0.78, camber=0)
+    wing('fin', [(-0.5, 15.2, 0, 4.3, 0.08, 0), (0.35, 15.9, 0, 3.66, 0.09, 0), (1.3, 16.55, 0, 2.95, 0.09, 0), (2.3, 17.15, 0, 2.15, 0.09, 0), (2.8, 17.6, 0, 1.5, 0.08, 0), (3.0, 17.95, 0, 0.8, 0.06, 0)], ctl=[('rudder', -0.4, 2.75, 0.55)], vertical=True, both=False, z0=1.1)
+    wing('dorsal', [(0, 12.9, 0, 4.2, 0.05, 0), (0.75, 15.7, 0, 1.4, 0.08, 0)], vertical=True, both=False, z0=1.1)
+    for s, n in ((1, 'R'), (-1, 'L')):
+        X = s * 2.82; z = -0.42
+        # the engine: a round cowl with two rows of cylinders in it, cooling flaps, and a long nacelle that holds the wheel
+        lathe('cowl_' + n, [(1.32, 0.66), (1.3, 0.73), (0.8, 0.755), (0.3, 0.73), (0.06, 0.65), (0.0, 0.58), (0.06, 0.53), (0.4, 0.56), (0.7, 0.58)], P(3.45, X, z), ('paint', 'metal', 'dark'), mats=[0, 0, 0, 0, 1, 1, 2, 2], n=40)
+        obj('firewall_' + n, *rod('', P(4.0, X, z), P(4.06, X, z), 0.6, n=28), 'dark')
+        g = Merge(); c = P(3.8, X, z)
+        for row in (0, 1):
+            for q in range(7): a = (q + row * 0.5) / 7 * math.tau; e = Vector((math.cos(a), 0, math.sin(a))); o = Vector((0, -0.18 * row, 0)); g.add(rod('', c + o + e * 0.2, c + o + e * 0.52, 0.1, n=10), 'metal' if row == 0 else 'strut')
+        g.add(rod('', P(3.42, X, z), P(3.8, X, z), 0.17, r2=0.26, n=20), 'strut'); g.make('cylinders_' + n)
+        body('eng_' + n, [(4.7, z, 0.68, 0.68, 0.68), (5.4, z - 0.02, 0.66, 0.62, 0.68), (7.2, z - 0.12, 0.6, 0.48, 0.62), (8.8, z - 0.2, 0.42, 0.3, 0.4), (10.0, z - 0.24, 0.06, 0.06, 0.08)], 'paint', step=0.25, n=32, xoff=X)
+        body('scoop_' + n, [(3.98, z + 0.76, 0.17, 0.13, 0.14, 2.6, 2), (4.3, z + 0.76, 0.18, 0.14, 0.16, 2.6, 2), (5.2, z + 0.64, 0.15, 0.1, 0.16, 2.4, 2), (6.0, z + 0.52, 0.03, 0.03, 0.05)], 'paint', step=0.2, n=22, xoff=X)
+        obj('scoophole_' + n, *slab(P(3.97, X - 0.12, z + 0.7), P(3.97, X + 0.12, z + 0.7), P(3.97, X + 0.12, z + 0.84), P(3.97, X - 0.12, z + 0.84), 0.012), 'dark')
+        obj('stack_' + n, *rod('', P(4.85, X + s * 0.52, z - 0.44), P(5.75, X + s * 0.66, z - 0.62), 0.11, n=14), 'hot')
+        prop(n, P(3.2, X, z), 1.77, 3, 0.3, 0.16, 0.24, tip='accent', spinner='strut')
+        gear('main' + n, P(5.75, X, z - 0.35), P(5.65, X, -2.42), 0.58, 0.34, across=(0,), leg=0.09, fold='b')
+        g = Merge()
+        for k in (-0.34, 0.34): g.add(rod('', P(5.95, X + k, z - 0.35), P(5.66, X + k, -2.4), 0.055), 'strut'); g.add(rod('', P(6.9, X + k, z - 0.4), P(5.75, X + k, -1.7), 0.045), 'strut')
+        g.make('gear_b_fork' + n, matrix=Matrix.Translation(P(5.75, X, z - 0.35)))
+        light('nav' + n, P(8.1, s * 14.3, 0.1)); empty('tip_' + n, P(8.6, s * 14.4, 0.1)); light('land' + n, P(5.5, s * 5.6, -0.7))
+    g = Merge(); c = P(17.3, 0, -0.42); g.add(rod('', P(16.95, 0, 0.3), c, 0.055), 'strut'); g.add(rod('', P(17.5, 0, 0.3), c, 0.04), 'strut'); t, h = ringwheel(c, 0.24, 0.15); g.add(t, 'tire'); g.add(h, 'strut'); g.make('tailwheel')
+    empty('eye', P(2.75, -0.45, 0.85)); light('beacon', P(9.5, 0, 1.45)); light('tail', P(19.4, 0, 1.1)); empty('drop', P(13.2, -1.5, -0.6))
+
+dict(ch47=ch47, dc3=dc3, p51=p51, mig29=mig29, g650=g650, buran=buran, f35=f35, h145=h145, a380=a380, beluga=beluga, a10=a10, extra=extra, f18=f18, c130=c130, cl415=cl415, b2=b2, b737=b737, b787=b787, b747=b747, an225=an225, concorde=concorde, sr71=sr71, f22=f22, f16=f16, spitfire=spitfire, c172=c172)[WHO]()
 fix_normals()
 bpy.context.view_layer.update()
 zs = [(o.matrix_world @ v.co).z for o in bpy.data.objects if o.type == 'MESH' for v in o.data.vertices]

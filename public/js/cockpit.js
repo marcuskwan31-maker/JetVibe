@@ -62,7 +62,7 @@ export class Cockpit {
       this.pages[kind].update(kind, {
         heli: !!s.spec.heli, pitch: Math.asin(clamp(fw.y, -1, 1)) / D, bank: f.bank, speed: f.speed, alt: f.pos.y * 3.281, vs: f.vel.y * 196.85, agl: Math.max(0, f.height), hdg: ((f.heading / D) % 360 + 360) % 360, x: f.pos.x, z: f.pos.z,
         stall: s.spec.stall, fast: s.spec.fast, mark: f.onGround ? s.spec.rotate : s.spec.approach, engines: s.spec.engines, rpm: s.model.s.rpm, gear: f.gear > 0.5, gearPos: s.model.s.gear, flaps: s.model.s.flaps, g: f.g, t: this.t, slip: f.yaw,
-        target: t, dist: t ? Math.hypot(t.x - f.pos.x, t.z - f.pos.z) : 0, bearing: t ? Math.atan2(t.x - f.pos.x, -(t.z - f.pos.z)) : 0, piston: ['piston', 'merlin'].includes(s.spec.engine),
+        target: t, dist: t ? Math.hypot(t.x - f.pos.x, t.z - f.pos.z) : 0, bearing: t ? Math.atan2(t.x - f.pos.x, -(t.z - f.pos.z)) : 0, piston: ['piston', 'merlin', 'radial'].includes(s.spec.engine),
       }, kind === 'screens' ? this.now.tint : []);
     }
     this.now.column(s.model.s.pitch, s.model.s.roll);
