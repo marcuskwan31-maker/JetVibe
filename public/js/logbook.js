@@ -59,6 +59,7 @@ export const BADGES = [
   ['sky', 'Clear Skies', 'Bring back every weather balloon', 40000, balloons, BALLOONS.length],
   ['show', 'Crowd Pleaser', 'Win a medal in every airshow', 12000, () => SHOWS.filter((d) => save.medals['show-' + d.id] !== undefined).length, SHOWS.length],
   ['glider', 'Look, No Engine', 'Land without an engine and win a medal', 5000, () => +['stick', 'silent', 'orbit'].some((id) => save.medals['land-' + id] !== undefined), 1],
+  ['shadow', 'Like a Shadow', 'Win a medal in both Follow the Leader flights', 8000, () => ['leader', 'canyon'].filter((id) => save.medals['spec-' + id] !== undefined).length, 2],
   ['orbit', 'Back from Space', 'Land the space shuttle Buran and win a medal', 12000, () => +(save.medals['land-orbit'] !== undefined), 1],
   ['hook', 'Tailhook', 'Land on the aircraft carrier', 5000, () => save.traps || 0, 1],
   ['deck', 'Deck Boss', 'Land on the aircraft carrier 20 times', 15000, () => save.traps || 0, 20],

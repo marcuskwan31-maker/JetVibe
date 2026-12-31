@@ -16,13 +16,16 @@ servers, so the players' browsers can find each other).
 | Cessna 172 | Light aircraft | yours from the start |
 | F-16 Fighting Falcon | Fighter | yours from the start |
 | Spitfire Mk IX | Warbird | $30,000 |
+| P-51D Mustang | Warbird | $42,000 |
 | Extra 330 | Aerobatic plane | $55,000 |
 | Boeing 737-800 | Airliner | $90,000 |
 | Airbus H145 | Rescue helicopter | $120,000 |
 | Canadair CL-415 | Water bomber | $140,000 |
 | A-10 Thunderbolt II | Attack jet | $175,000 |
 | C-130J Hercules | Tactical transport | $210,000 |
+| Gulfstream G650 | Business jet | $230,000 |
 | F/A-18E Super Hornet | Fighter | $260,000 |
+| MiG-29 | Fighter | $285,000 |
 | F-22 Raptor | Fighter | $320,000 |
 | Boeing 787-9 | Airliner | $340,000 |
 | Airbus Beluga XL | Heavy transport | $460,000 |
@@ -35,6 +38,7 @@ servers, so the players' browsers can find each other).
 | SR-71 Blackbird | Supersonic | $1,400,000 |
 
 Every plane has its own handling, paint schemes and a cockpit after the real one. The airline names on them are made up.
+The space shuttle Buran is only lent to you, for a landing without engines.
 
 ## Earning money
 
@@ -42,12 +46,14 @@ Every plane has its own handling, paint schemes and a cockpit after the real one
   to keep, and the last one is the Antonov An-225.
 - **Contracts**: fly passengers, freight, express parcels or a photo run from one airport to another.
   A gentle landing earns a bonus.
-- **Ring races** and **landing challenges**, with bronze, silver and gold. In two of the landings
-  the engine has quit, so you glide down, and two are on the aircraft carrier.
+- **Ring races** and **landing challenges**, with bronze, silver and gold. In three of the landings
+  there is no engine, so you glide down (once in a space shuttle), and two are on the aircraft carrier.
 - **Special flights**: lead a lost plane home, fill up behind a tanker, photograph a giant from close by,
-  find a life raft, winch climbers off a mountain, or put a jet down on an oil platform.
+  stay right behind a display pilot in a canyon, find a life raft, winch people off a mountain or a volcano,
+  or put a jet down on an oil platform.
 - **Cargo drops**: crates on parachutes out of the C-130, and small parcels out of the Cessna.
 - **Airshows**: displays where tricks close to the crowd score points. Smoke gives 25% extra.
+- **Radio**: the tower talks to you, and in free flight people sometimes ask for a favour that pays.
 - **Weather balloons**: 40 are lost around the islands. Fly through one to bring it back; the small map
   shows the ones nearby.
 - **Target practice**: the fighters, the A-10 and the B-2 carry practice bombs. Challenges and contracts
@@ -142,6 +148,7 @@ work, because the game uses JavaScript modules.) Vercel serves the same folder o
 | `specials.js`, `career.js` | the special flights and the planes that fly along; the story |
 | `logbook.js`, `ghost.js` | badges and the challenge of the day; your best run in a race, recorded and shown again |
 | `landing.js`, `weapons.js`, `fires.js`, `drops.js`, `tips.js` | the landing guide and help; bombs and targets; forest fires, smoke and water; crates on parachutes; tips for the loading screens |
+| `radio.js`, `events.js` | the tower and other pilots on the radio; favours in free flight |
 | `replay.js`, `smoke.js`, `balloons.js` | replays and photo mode; airshow smoke; weather balloons |
 | `net.js`, `traffic.js` | flying together; parked planes and other air traffic |
 | `worlddata.js` | where every island, airport, town, road and landmark is |

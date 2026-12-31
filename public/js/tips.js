@@ -35,6 +35,8 @@ const TIPS = [
   'Every plane has its own cockpit. Press B, or pick it with the camera button.',
   'The Gulfstream flies film stars and princes. They pay very well, as long as you fly gently.',
   'Back from Space: the shuttle Buran has no engines for landing. Dive at the mark and lift the nose late.',
+  'Follow the Leader: stay close behind and copy every turn. The smoke shows you the way.',
+  'The Antonov An-225 was built to carry the space shuttle Buran on its back. Take its picture in Piggyback.',
   'The P-51 Mustang is the fastest propeller plane here. Try it at the Desert Pylons.',
   'The MiG-29 can use short and rough runways, thanks to its strong wheels.',
   'The F-16, F/A-18, F-22, MiG-29, A-10 and B-2 carry practice bombs. Look for the red and white targets on the map.',
