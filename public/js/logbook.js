@@ -43,6 +43,8 @@ export const BADGES = [
   ['glider', 'Look, No Engine', 'Land without an engine and win a medal', 5000, () => +['stick', 'silent'].some((id) => save.medals['land-' + id] !== undefined), 1],
   ['hook', 'Tailhook', 'Land on the aircraft carrier', 5000, () => save.traps || 0, 1],
   ['deck', 'Deck Boss', 'Land on the aircraft carrier 20 times', 15000, () => save.traps || 0, 20],
+  ['storm', 'Storm Pilot', 'Finish a contract or a landing challenge in a thunderstorm', 6000, () => save.storms || 0, 1],
+  ['struck', 'Lightning Rod', 'Get struck by lightning', 3000, () => save.struck || 0, 1],
   ['mach', 'Sound Barrier', 'Reach 662 knots', 3000, () => Math.floor(save.topSpeed), 662],
   ['mach2', 'Faster than a Bullet', 'Reach 1,700 knots', 15000, () => Math.floor(save.topSpeed), 1700],
   ['far', 'Long Way Round', 'Fly 1,000 km', 4000, () => Math.floor(save.km), 1000],

@@ -28,13 +28,28 @@ export const TIMES = {
 };
 const MOON = [0.022, 0.03, 0.046]; // moonlight, compared to sunlight
 
+// ---------- the weather ----------
+// 'clear' is the normal look (nothing below changes it). grey: how bright the closed sky is, compared to
+// all the light of a clear one, and its colour; sun, inCloud: how much sunlight is left (below the clouds, and
+// in them); dark: how dark the bottom of the clouds is; cover: where there are clouds (see jvLayer); fog: more mist, as in TIMES; top: between these heights
+// you come out into the sun; lamps: lights that are on; wet: wet runways; rain, gust: how much; flashes: lightning
+export const WEATHER = {
+  clear: { name: 'Clear' },
+  rain: { name: 'Rain', grey: 0.27, tint: [0.9, 0.99, 1.1], sun: 0.08, inCloud: 0.2, dark: 0.8, cover: [0.33, 0.72], fog: [6.5e-5, 1000], top: [2250, 3150], exposure: 1.25, lamps: 0.3, wet: 0.85, rain: 0.6, gust: 0.4 },
+  storm: { name: 'Storm', long: 'Thunderstorm', grey: 0.115, tint: [0.85, 0.99, 1.13], sun: 0.03, inCloud: 0.05, dark: 0.55, cover: [0.27, 0.66], fog: [1.15e-4, 1200], top: [2250, 3200], exposure: 1.2, lamps: 0.65, wet: 1, rain: 1, gust: 1, flashes: true },
+  fog: { name: 'Fog', grey: 0.5, tint: [0.98, 1.0, 1.03], sun: 0.3, inCloud: 0.7, fog: [1.6e-3, 125], top: [120, 620], exposure: 1.02, lamps: 0.6, wet: 0.35 },
+};
+
 // the light right now (everything else reads these; setTime changes them)
 export const light = {
   id: '', time: null, night: 0, exposure: 1,
   dir: new THREE.Vector3(0, 1, 0), // towards the sun (or the moon)
   color: new THREE.Color(), intensity: 1, horizon: new THREE.Color(),
   sunE: new THREE.Vector3(), ambient: new THREE.Vector3(), disc: new THREE.Vector3(),
+  weather: WEATHER.clear, over: 0, stamp: 0, fog: [0, 1], // over: how much of the grey sky counts right here; stamp: goes up when the light changes
+  calm: new THREE.Vector3(), under: new THREE.Vector3(), // (the average sky light, and the clouds', without a flash of lightning)
 };
+const base = { sunE: new THREE.Vector3(), ambient: new THREE.Vector3(), disc: new THREE.Vector3(), horizon: new THREE.Color(), intensity: 1, data: null }; // clear weather
 
 // the sky picture: around (x) and up (y, squeezed toward the horizon)
 const LUT_W = 128, LUT_H = 64;
@@ -44,8 +59,9 @@ lut.wrapT = THREE.ClampToEdgeWrapping;
 lut.magFilter = lut.minFilter = THREE.LinearFilter;
 const uNight = { value: 0 };
 
-export function setTime(id) {
+export function setTime(id, weather = 'clear') {
   const T = TIMES[id] || TIMES.day;
+  light.weather = WEATHER[weather] || WEATHER.clear;
   light.id = id;
   light.time = T;
   light.night = uNight.value = T.night || 0;
@@ -74,12 +90,46 @@ export function setTime(id) {
       wsum += w;
     }
   }
-  for (let i = 0; i < data.length; i++) lut.image.data[i] = THREE.DataUtils.toHalfFloat(data[i]);
-  lut.needsUpdate = true;
   light.ambient.set(...avg).divideScalar(wsum);
   light.horizon.setRGB(...hor);
-  cloudUniforms.uCloudSun.value.copy(light.sunE);
-  cloudUniforms.uCloudAmb.value.copy(light.ambient);
+  for (const k of ['sunE', 'ambient', 'disc', 'horizon']) base[k].copy(light[k]);
+  base.intensity = light.intensity;
+  base.data = data;
+  const W = light.weather, F = T.fog;
+  // (two kinds of mist can't both be shown: the thicker one wins)
+  light.fog = W.fog ? (W.fog[0] > F[0] ? W.fog : [F[0] + W.fog[0], Math.max(F[1], W.fog[1])]) : F;
+  cloudUniforms.uCover.value.set(...(W.cover || [0.55, 0.9]));
+  overcast(W.grey ? 1 : 0);
+}
+// how much of the weather's grey sky counts: 1 below the clouds, 0 above them in the sun
+export function overcast(k) {
+  const W = light.weather, b = base, C = cloudUniforms, D = b.data, out = lut.image.data, half = THREE.DataUtils.toHalfFloat;
+  light.over = k;
+  light.stamp++;
+  for (const n of ['sunE', 'ambient', 'disc', 'horizon']) light[n].copy(b[n]);
+  light.intensity = b.intensity;
+  light.exposure = light.time.exposure;
+  if (k > 0) {
+    const G = W.grey * (light.night ? 1.9 : 1) * ((b.sunE.y * Math.max(0, light.dir.y)) / Math.PI + b.ambient.y), c = W.tint.map((t) => t * G), s = 1 - k * (1 - W.sun);
+    light.sunE.multiplyScalar(s);
+    light.intensity *= s;
+    light.disc.multiplyScalar((1 - k) ** 3);
+    light.exposure *= 1 + (W.exposure - 1) * k;
+    for (const [i, n] of ['x', 'y', 'z'].entries()) light.ambient[n] += (c[i] - light.ambient[n]) * k;
+    for (const [i, n] of ['r', 'g', 'b'].entries()) light.horizon[n] += (c[i] - light.horizon[n]) * k;
+    for (let y = 0, i = 0; y < LUT_H; y++) {
+      const up = 0.96 + 0.3 * Math.sin(((y + 0.5) / LUT_H) ** 2 * (Math.PI / 2)); // (a closed sky is brightest overhead)
+      for (let x = 0; x < LUT_W; x++, i += 4) for (let j = 0; j < 3; j++) out[i + j] = half(D[i + j] + (c[j] * up - D[i + j]) * k);
+    }
+    C.uCloudSun.value.copy(b.sunE).multiplyScalar(1 - k * (1 - W.inCloud));
+  } else {
+    for (let i = 0; i < D.length; i++) out[i] = half(D[i]);
+    C.uCloudSun.value.copy(light.sunE);
+  }
+  lut.needsUpdate = true;
+  light.calm.copy(light.ambient);
+  C.uCloudAmb.value.copy(light.ambient).multiplyScalar(1 - k * (1 - (W.dark || 1)));
+  light.under.copy(C.uCloudAmb.value);
 }
 setTime('day');const IGN = 'fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) )'; // per-pixel jitter
 
@@ -423,7 +473,7 @@ export class Atmosphere {
     u.uInvProj.value.copy(camera.projectionMatrixInverse);
     u.uCamRot.value.copy(camera.matrixWorld);
     u.uCamPos.value.copy(camera.position);
-    [u.uFogD.value, u.uFogH.value] = light.time.fog;
+    [u.uFogD.value, u.uFogH.value] = light.fog;
     u.uFar.value = this.far;
     u.uSteps.value = this.steps;
     u.uFullSize.value.set(size.x, size.y);

@@ -56,6 +56,7 @@ export class Flight {
     this.cat = null;
     this.wire = 0;
     this.held = false;
+    this.gust = null; // bad weather (weather.js): { push (m/s), roll, pitch (how fast it rocks you) }
   }
   // standing on the ground, heading in radians
   park(x, z, heading) {
@@ -220,6 +221,7 @@ export class Flight {
     }
     const under = W.ground(p.x, p.z);
     p.addScaledVector(this.vel, dt).addScaledVector(this.wind, dt);
+    if (this.gust) p.addScaledVector(this.gust.push, dt), q.multiply(tq.setFromAxisAngle(Z, this.gust.roll * dt)).multiply(tq.setFromAxisAngle(X, this.gust.pitch * dt));
     this.fpm = this.vel.y * 196.85;
 
     // slow planes fly with their nose a bit higher than where they're going (only the look)

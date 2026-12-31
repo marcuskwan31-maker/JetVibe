@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { loadLand, heightAt, surfaceAt, pavedAt, treesAt, Ground, makeShadowMap, softHeightTexture } from './ground.js';
 import { makeRockTexture, makeEnvironment, sunShadow } from './materials.js';
 import { makeSky, Atmosphere, light, setTime } from './atmosphere.js';
+import { Weather } from './weather.js';
 import { Sea } from './sea.js';
 import { CloudSystem } from './clouds.js';
 import { Nearby } from './nearby.js';
@@ -60,6 +61,7 @@ const clouds = new CloudSystem(), sky = makeSky(), atmo = new Atmosphere(rendere
 scene.add(sky);
 const recorder = new Recorder(), sound = new Sound(), hud = new Hud($('hudc')), puffs = new Puffs(), smoke = new Smoke(), markers = new Markers(scene), stunts = new Stunts(), landing = new Landing(isTouch);
 let weapons, fires, ghost, balloons;
+const weather = new Weather(scene, isTouch);
 const shadow = new PlaneShadow(renderer, scene, isTouch ? 256 : 512);
 const tips = [0, 1].map(() => new Ribbon(scene, 70, 0xffffff, true)), trails = [0, 1].map(() => new Ribbon(scene, 90, 0xffffff, true));
 let ground, nearby, scenery, bridge, parked, traffic, others, cockpit;
@@ -141,20 +143,30 @@ function resize() {
 addEventListener('resize', () => (state === 'menu' && ui.screen ? game.screen(ui.screen) : resize()));
 
 // ---------- time of day ----------
-let timeNow = '';
-function worldTime(id) {
-  if (timeNow === id) return;
+let timeNow = '', skyNow = '', envAt = 0;
+function worldTime(id, w = 'clear') {
+  if (timeNow === id && skyNow === w) return;
+  const same = timeNow === id;
   timeNow = id;
-  setTime(id);
-  makeShadowMap(light.dir);
+  skyNow = w;
+  setTime(id, w);
+  weather.set(w);
+  if (!same) makeShadowMap(light.dir);
   sun.color.copy(light.color);
+  relight(true);
+  nightGlow.value = Math.max(light.night, light.weather.lamps || 0);
+  cabinLight.value = light.night;
+}
+// the light has changed (also when you fly up through bad weather into the sun: weather.js)
+function relight(all) {
   sun.intensity = light.intensity;
+  scene.fog.color.copy(light.horizon);
+  exposure.value = light.exposure;
+  if (!all && Math.abs(envAt - light.over) < 0.3 && !(light.over !== envAt && (light.over === 0 || light.over === 1))) return;
+  envAt = light.over;
   if (scene.environment) scene.environment.dispose();
   scene.environment = makeEnvironment(renderer, sky.material, light);
   scene.environmentIntensity = 0.9;
-  scene.fog.color.copy(light.horizon);
-  exposure.value = light.exposure;
-  nightGlow.value = cabinLight.value = light.night;
 }
 
 // ---------- the plane ----------
@@ -192,9 +204,9 @@ let mission = null, restart = null, crashT = 0, waypoint = null, hintT = 0, mapO
 const crashAt = V(), crashView = V();
 const game = {
   flight, camera, sound, puffs, stunts, spec, model, quality, fps: 0,
-  get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
+  get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get weather() { return weather; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
   top: (x, z) => scenery.solids.top(x, z),
-  toast, hint, finish, trap, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startShow, startDaily, toMenu, showPlane, previewTime, resume, again: () => restart && restart(), roomLeft,
+  toast, hint, finish, trap, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startShow, startDaily, toMenu, showPlane, previewTime, resume, jolt: (k) => (shake = k), again: () => restart && restart(), roomLeft,
   card: () => ({ name: save.settings.name || 'Pilot', plane: save.plane, paint: paintFor(save.plane).id }),
   cardChanged() {
     if (!canUse(byId[save.plane], airport(save.home))) save.home = 'HLD'; // (too big for the runway here)
@@ -361,10 +373,10 @@ function onRunway(a, to) {
   flight.park(e.x + e.dx * u, e.z + e.dz * u, e.hdg);
   called = 9;
 }
-function startFree(id = save.home, time = save.settings.time, how = 'runway') {
-  restart = () => startFree(id, time, how);
+function startFree(id = save.home, time = save.settings.time, how = 'runway', sky = save.settings.weather) {
+  restart = () => startFree(id, time, how, sky);
   return begin(async () => {
-    worldTime(time);
+    worldTime(time, sky);
     await usePlane(save.plane);
     const a = airport(id);
     save.home = id;
@@ -383,7 +395,7 @@ const startHint = () => flight.cat ? hint(isTouch ? 'Slide the throttle all the 
 function startContract(o) {
   restart = () => startContract(o);
   return begin(async () => {
-    worldTime(o.time);
+    worldTime(o.time, o.weather);
     await usePlane(save.plane);
     onRunway(airport(o.from), airport(o.to));
     mission = new Contract(o);
@@ -409,7 +421,7 @@ function startRace(def, plane = save.plane, time = save.settings.time) {
 function startLanding(def) {
   restart = () => startLanding(def);
   return begin(async () => {
-    worldTime(def.time);
+    worldTime(def.time, def.weather);
     await usePlane(def.plane);
     mission = new LandingTest(def);
     const e = mission.end(spec), d = def.km * 1000, x = e.x - e.dx * d, z = e.z - e.dz * d;
@@ -518,7 +530,7 @@ async function toMenu(screen = 'home') {
     clearTrails();
     if (!canUse(byId[save.plane], airport(save.home))) save.home = 'HLD';
     await usePlane(save.plane);
-    worldTime(save.settings.time);
+    worldTime(save.settings.time, save.settings.weather);
     onRunway(airport(save.home));
     model.group.visible = true;
     state = 'menu';
@@ -543,9 +555,9 @@ async function showPlane(id, paint) {
   place();
 }
 let timeT = 0;
-function previewTime(id) {
+function previewTime(id, w) {
   clearTimeout(timeT);
-  timeT = setTimeout(() => state === 'menu' && worldTime(id), 60);
+  timeT = setTimeout(() => state === 'menu' && worldTime(id, w), 60);
 }
 function pauseGame() {
   if (state !== 'flying' || busy) return;
@@ -559,7 +571,7 @@ function pauseGame() {
 function resume() {
   if (state !== 'paused' && state !== 'result') return;
   // (after a contract you fly on freely, so starting again isn't that contract once more)
-  if (state === 'result') restart = () => startFree(save.home, timeNow);
+  if (state === 'result') restart = () => startFree(save.home, timeNow, 'runway', skyNow);
   state = 'flying';
   lockMouse(true);
   ui.hide();
@@ -972,7 +984,7 @@ function updateCamera(dt) {
   }
   if (state === 'flying' && crashT <= 0) {
     // a little shaking: wheels on the runway, afterburner, a stall
-    const want = (flight.onGround ? Math.min(1, flight.speed / 150) * 0.35 + (flight.bump || 0) * 1.4 : 0) + (flight.stalling ? 0.9 : 0) + model.s.fire * 0.12;
+    const want = (flight.onGround ? Math.min(1, flight.speed / 150) * 0.35 + (flight.bump || 0) * 1.4 : weather.rough * 0.5) + (flight.stalling ? 0.9 : 0) + model.s.fire * 0.12;
     shake += (want - shake) * Math.min(1, dt * 6);
     if (shake > 0.01) {
       const a = 0.0016 * shake, t = performance.now() / 1000;
@@ -1206,6 +1218,8 @@ function update(dt, newFrame = true) {
   parked.update(d, camera, f.pos);
   if (state === 'flying') markers.update(d, game, mission && !mission.over ? mission : null, target(), save.settings.guide ? landing.end : null);
 
+  weather.update(d, game, playing && on && !busy, relight);
+  scene.environmentIntensity = 0.9 * (1 + (weather.lit ? weather.glow * 1.6 : 0));
   // the world follows the camera
   sky.position.copy(camera.position);
   sun.target.position.copy(f.pos);
@@ -1282,7 +1296,7 @@ const half = THREE.DataUtils.fromHalfFloat;
 function shade() {
   const t = sunShadow.uShadowH.value, n = t.image.width, i = Math.floor(((flight.pos.x + MAP_HALF) / (2 * MAP_HALF)) * n), j = Math.floor(((flight.pos.z + MAP_HALF) / (2 * MAP_HALF)) * n);
   if (i < 0 || j < 0 || i >= n || j >= n) return 1;
-  return clamp((flight.pos.y + 6 - half(t.image.data[j * n + i])) / 18 + 0.5, 0, 1);
+  return clamp((flight.pos.y + 6 - half(t.image.data[j * n + i])) / 18 + 0.5, 0, 1) * (1 - light.over * 0.93);
 }
 const on3D = () => !mission || mission.type === 'contract';
 function overlays(dt) {
@@ -1409,7 +1423,7 @@ async function load() {
   cockpit = new Cockpit(renderer);
   progress(74);
   await wait(20);
-  worldTime(save.settings.time);
+  worldTime(save.settings.time, save.settings.weather);
   await makeMap();
   applyQuality();
   progress(84);

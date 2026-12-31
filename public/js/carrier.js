@@ -343,8 +343,8 @@ export class Carrier {
     this.radars[0].rotation.y += dt * 0.9;
     this.radars[1].rotation.y += dt * 1.7;
     // the sun, seen from the ship, and how dark its shadow is
-    if (this.lit !== light.id) {
-      this.lit = light.id;
+    if (this.lit !== light.stamp) {
+      this.lit = light.stamp;
       const s = light.sunE, a = light.ambient, up = Math.max(0.05, light.dir.y), sun = (s.y * up) / Math.PI;
       this.sun.value.copy(light.dir).applyAxisAngle(UP, rad(C.hdg));
       for (const k of 'xyz') if (Math.abs(this.sun.value[k]) < 1e-3) this.sun.value[k] = 1e-3;

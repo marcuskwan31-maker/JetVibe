@@ -112,12 +112,14 @@ export function contracts(fromId, spec) {
     }
     if (kind === 'patrol') (what = 'low-level photo run'), (rule = 'Fly over the marked place on the way'), (pay *= 1.25);
     if (time === 'night') pay *= 1.2;
+    const sky = r(), bad = ['patrol', 'range', 'fire'].includes(kind), weather = sky < 0.13 ? 'rain' : !bad && sky < 0.21 ? 'storm' : !bad && sky < 0.27 ? 'fog' : 'clear'; // (you have to see what you're looking for)
+    pay *= EXTRA[weather];
     const need = kind === 'range' ? 3 + Math.floor(r() * 3) : kind === 'fire' ? 3 + Math.floor(r() * 4) : 0;
     const via = kind === 'fire' ? SITES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[Math.floor(r() * 2)] : kind === 'range' ? RANGES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[0] : kind === 'patrol' ? pick(LANDMARKS.filter((l) => km(l, from) + km(l, to) < d * 2.4 + 12)) || LANDMARKS[0] : null;
     if (kind === 'fire') (what = `a forest fire, ${need} hot spots`), (rule = 'Put out the fire on the way'), (pay += need * 900);
     else if (need) (what = need + ' practice targets'), (rule = 'Hit ' + need + ' targets on the way'), (pay += need * 420);
     if (via) pay += 60 * (km(from, via) + km(via, to) - d) * spec.pay;
-    out.push({ id: `${fromId}-${to.id}-${save.flights}-${i}`, from: fromId, to: to.id, km: d, kind, what, rule, limit, time, via, need, pay: Math.round(pay / 50) * 50 });
+    out.push({ id: `${fromId}-${to.id}-${save.flights}-${i}`, from: fromId, to: to.id, km: d, kind, what, rule, limit, time, weather, via, need, pay: Math.round(pay / 50) * 50 });
   }
   // planes with a hook also fly for the carrier
   if (spec.deck && from !== CARRIER) {
@@ -128,6 +130,7 @@ export function contracts(fromId, spec) {
   return out.sort((a, b) => a.pay - b.pay);
 }
 const DECK_LOADS = ['the crew\'s mail', 'a replacement pilot', 'spare parts for the catapult', 'fresh fruit for 3,000 people', 'the admiral\'s new hat', 'a radio engineer'];
+const EXTRA = { clear: 1, rain: 1.1, storm: 1.4, fog: 1.3 }; // bad weather pays better
 export const KINDS = { pax: 'Passengers', small: 'Charter', cargo: 'Freight', big: 'Oversize freight', vip: 'VIP', fast: 'Express', deck: 'Carrier delivery', patrol: 'Recon', range: 'Target practice', fire: 'Firefighting' };
 export const fmtTime = (s, d = 0) => (s === Infinity || s == null ? '--:--' : `${Math.floor(s / 60)}:${(s % 60).toFixed(d).padStart(d ? 3 + d : 2, '0')}`);
 
@@ -197,6 +200,8 @@ export const LANDINGS = [
   { id: 'dream', name: 'The Dream Comes Home', plane: 'an225', at: 'HLD', time: 'golden', km: 9, stars: 4, pay: 15000, about: 'Set the biggest plane ever built down gently.' },
   { id: 'stick', name: 'Dead Stick', plane: 'c172', at: 'WMR', time: 'day', km: 2.3, dead: true, stars: 3, pay: 9000, about: 'The engine has quit. No throttle, no second try: glide down to the field.' },
   { id: 'silent', name: 'Silent Giant', plane: 'b787', at: 'SPT', time: 'golden', km: 9, dead: true, stars: 5, pay: 22000, about: 'Both engines are out of fuel, and 296 people are very quiet. Make the runway.' },
+  { id: 'squall', name: 'Storm Front', plane: 'b737', at: 'HLD', time: 'golden', weather: 'storm', km: 7, wind: 5, stars: 4, pay: 14000, about: 'Rain on the windows, lightning ahead, and 160 people who would like to be on the ground.' },
+  { id: 'soup', name: 'Pea Soup', plane: 'b787', at: 'SBY', time: 'morning', weather: 'fog', km: 7, stars: 4, pay: 13000, about: 'Fog down to the ground. You only see the runway at the very end, so trust the blue frames.' },
   { id: 'deck', name: 'First Trap', plane: 'f16', at: 'SHIP', time: 'day', km: 4.5, stars: 4, pay: 14000, about: 'A runway of 240 meters with water all around it. Fly the blue frames all the way down and let a cable catch you.' },
   { id: 'pitch', name: 'Black Water', plane: 'f22', at: 'SHIP', time: 'night', km: 6, wind: 4, stars: 5, pay: 24000, about: 'The same small deck, at night. Pilots say nothing in flying is harder.' },
   { id: 'black', name: 'Blackbird Recovery', plane: 'sr71', at: 'RVN', time: 'night', km: 12, stars: 5, pay: 20000, about: 'Very little fuel, very little wing, and 185 knots over the fence.' },
@@ -281,6 +286,7 @@ export class Contract {
     if (this.kind === 'vip') add(this.comfort > 85 ? 'Delighted guests' : this.comfort > 55 ? 'Content guests' : 'Airsick guests', this.pay * (this.comfort > 85 ? 0.2 : this.comfort > 55 ? 0 : -0.3));
     save.home = this.to;
     save.contracts++;
+    if (this.weather === 'storm') save.storms = (save.storms || 0) + 1;
     save.flights++;
     g.finish({ ok: true, title: 'Contract complete', sub: this.title, rows, total, score, scoreName: this.grade.name, time: this.t, again: false });
   }
@@ -406,6 +412,7 @@ export class LandingTest {
     let total = 0;
     if (k >= 0) {
       const first = Math.round((this.def.pay * Math.max(0, W[k] - (W[had] || 0))) / 50) * 50, rep = Math.round((this.def.pay * W[k] * 0.12) / 50) * 50;
+      if (this.def.weather === 'storm') save.storms = (save.storms || 0) + 1;
       if (first) rows.push([`${names[k]} medal`, first]);
       rows.push(['Landing fee', rep]);
       total = first + rep;

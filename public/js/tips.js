@@ -32,6 +32,10 @@ const TIPS = [
   'Click an airport on the map and the game guides you there.',
   'There is an aircraft carrier in the south. Planes with a hook can land on it, and a catapult throws you off again.',
   'On the carrier: do not lift the nose at the end. Fly straight into the cables.',
+  'You pick the weather under Fly. Climb above the storm clouds and the sun is shining there.',
+  'Lightning hits real airliners about once a year. It does them no harm, and yours neither.',
+  'Contracts in rain, storms and fog pay more.',
+  'Fog? Trust the blue frames. The runway shows up at the very end.',
   'There are 16 airports. Eagle Ridge and Gannet Rock have the shortest runways.',
   ...(touch ? [] : ['Space drops a practice bomb at the target ranges.', 'Press V to free the mouse, and V again to lock it.', 'Press C to change the camera. There is a cockpit, a wing seat and a fly-by view.', 'Press R to record a video of your flight.', 'Press H to hide the instruments for a nice screenshot.', 'Too close or too far away? Scroll to move the camera.']),
 ];

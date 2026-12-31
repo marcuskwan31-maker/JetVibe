@@ -46,6 +46,7 @@ export const cloudUniforms = {
   uLightSteps: { value: 4 },
   uCloudSun: { value: new THREE.Vector3() }, // set by atmosphere.js
   uCloudAmb: { value: new THREE.Vector3() },
+  uCover: { value: new THREE.Vector2(0.55, 0.9) }, // where the layer has clouds: from this noise value on, and thickest at that one
   uCloudCam: { value: new THREE.Vector3() }, // (the mirror camera, for the sky dome's clouds in the water)
 };
 
@@ -62,6 +63,7 @@ export const CLOUD_GLSL = /* glsl */ `
   uniform int uLightSteps;
   uniform vec3 uCloudSun;
   uniform vec3 uCloudAmb;
+  uniform vec2 uCover;
   const float JV_BOT = ${LAYER_BOT.toFixed(1)};
   const float JV_TOP = ${LAYER_TOP.toFixed(1)};
   float jvRemap( float v, float a, float b, float c, float d ) { return c + ( v - a ) / ( b - a ) * ( d - c ); }
@@ -101,7 +103,7 @@ export const CLOUD_GLSL = /* glsl */ `
     if ( h <= 0.0 || h >= 1.0 ) return 0.0;
     vec3 q = p + uWind;
     // where there are clouds at all (big patches with gaps between)
-    float cov = clamp( jvRemap( texture( uCloudNoise, vec3( q.x / 15360.0, 0.37, q.z / 15360.0 ) ).r, 0.55, 0.9, 0.0, 1.0 ), 0.0, 1.0 );
+    float cov = clamp( jvRemap( texture( uCloudNoise, vec3( q.x / 15360.0, 0.37, q.z / 15360.0 ) ).r, uCover.x, uCover.y, 0.0, 1.0 ), 0.0, 1.0 );
     if ( cov <= 0.0 ) return 0.0;
     vec4 n = texture( uCloudNoise, q / 3840.0 );
     float fbm = n.g * 0.625 + n.b * 0.25 + n.a * 0.125;

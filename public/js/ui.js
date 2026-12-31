@@ -2,7 +2,7 @@
 // and results. The game itself is in main.js (game.*).
 import { FLEET, byId, CLASSES, paintsFor, money } from './fleet.js';
 import { AIRPORTS, PLACES, LANDMARKS } from './worlddata.js';
-import { TIMES } from './atmosphere.js';
+import { TIMES, WEATHER } from './atmosphere.js';
 import { save, store, spend, earn, rank, onMoney, resetSave } from './save.js';
 import { contracts, KINDS, RACES, LANDINGS, STRIKES, FIRES, SHOWS, airport, canUse, buildRace, raceTimes, fmtTime } from './missions.js';
 import { BigMap } from './map.js';
@@ -20,6 +20,8 @@ const BACK = '<button class="back" data-go="home" aria-label="Back"><svg viewBox
 const MEDALS = ['gold', 'silver', 'bronze'];
 const medal = (k) => `<i class="medal ${MEDALS[k] || 'none'}"></i>`;
 
+const sky = (w) => (w && w !== 'clear' ? `<span class="warn">${WEATHER[w].long || WEATHER[w].name}</span>` : '');
+
 export class UI {
   constructor(game) {
     this.game = game;
@@ -27,7 +29,7 @@ export class UI {
     this.screen = '';
     this.pick = 0;
     this.tab = 'races';
-    this.sel = { from: save.home, time: save.settings.time, start: 'runway' };
+    this.sel = { from: save.home, time: save.settings.time, weather: WEATHER[save.settings.weather] ? save.settings.weather : 'clear', start: 'runway' };
     this.el.addEventListener('click', (e) => this.click(e));
     this.el.addEventListener('input', (e) => this.input(e));
     this.el.addEventListener('dblclick', (e) => e.target.closest('.row') && this.el.querySelector('[data-do=go]')?.click());
@@ -103,6 +105,7 @@ export class UI {
       if (Math.hypot(a.x - x, a.z - z) < 4000) (s.from = a.id), this.redraw();
     }, { home: save.home, sel: s.from, locked: (a) => !canUse(spec, a) });
     return this.sheet('Fly', `<span class="cap" style="margin-top:0">Time of day</span>${this.times(s.time)}
+      <span class="cap">Weather</span><div class="seg" style="width:max-content">${Object.entries(WEATHER).map(([id, w]) => `<button data-weather="${id}" class="${s.weather === id ? 'on' : ''}">${w.name}</button>`).join('')}</div>
       <span class="cap">Start</span><div class="seg" style="width:max-content"><button data-start="runway" class="${s.start === 'runway' ? 'on' : ''}">On the runway</button><button data-start="air" class="${s.start === 'air' ? 'on' : ''}">In the air</button></div>
       <span class="cap">From</span>${rows}`, `<button class="btn main big" data-do="go">Fly the ${esc(spec.nick)}</button>`, '<div class="side"><canvas></canvas></div>');
   }
@@ -121,7 +124,7 @@ export class UI {
     const spec = byId[save.plane], home = airport(save.home), here = canUse(spec, home);
     const list = (this.offers = here ? contracts(save.home, spec) : []);
     this.pick = Math.min(this.pick, Math.max(0, list.length - 1));
-    const body = `<p class="lead">Leaving from ${esc(home.name)} in the ${esc(spec.name)}. Land gently for a bonus.</p>` + (here ? list.map((o, i) => `<button class="row ${i === this.pick ? 'sel' : ''}" data-pick="${i}"><div class="t"><span>${esc(airport(o.to).name)}</span><em>${money(o.pay)}</em></div><div class="s">${KINDS[o.kind]}: ${esc(o.what)}</div><div class="m"><span>${o.km.toFixed(0)} km</span><span>${TIMES[o.time].name}</span>${o.via ? `<span class="warn">${o.need ? 'At' : 'Over'} ${esc(o.via.name)}</span>` : ''}${o.rule && !o.via ? `<span class="warn">${o.rule}</span>` : ''}</div></button>`).join('') : `<p>The runway here is too short for this plane. Fly something smaller, or start from another airport.</p>`);
+    const body = `<p class="lead">Leaving from ${esc(home.name)} in the ${esc(spec.name)}. Land gently for a bonus.</p>` + (here ? list.map((o, i) => `<button class="row ${i === this.pick ? 'sel' : ''}" data-pick="${i}"><div class="t"><span>${esc(airport(o.to).name)}</span><em>${money(o.pay)}</em></div><div class="s">${KINDS[o.kind]}: ${esc(o.what)}</div><div class="m"><span>${o.km.toFixed(0)} km</span><span>${TIMES[o.time].name}</span>${sky(o.weather)}${o.via ? `<span class="warn">${o.need ? 'At' : 'Over'} ${esc(o.via.name)}</span>` : ''}${o.rule && !o.via ? `<span class="warn">${o.rule}</span>` : ''}</div></button>`).join('') : `<p>The runway here is too short for this plane. Fly something smaller, or start from another airport.</p>`);
     this.after = () => this.map((x, z) => {
       const i = list.findIndex((o) => Math.hypot(airport(o.to).x - x, airport(o.to).z - z) < 3500);
       if (i >= 0) (this.pick = i), this.redraw();
@@ -136,7 +139,7 @@ export class UI {
     const d = L[this.pick];
     const rows = L.map((q, i) => {
       const id = (races ? 'race-' : shoot ? 'strike-' : burn ? 'fire-' : show ? 'show-' : 'land-') + q.id, k = save.medals[id], best = save.best[races ? `${id}-${spec.id}` : id];
-      return `<button class="row ${i === this.pick ? 'sel' : ''}" data-pick="${i}"><div class="t"><span>${medal(k)}${esc(q.name)}</span><em>${money(q.pay)}</em></div><div class="s">${esc(q.about)}</div><div class="m"><span>${esc(races ? q.place : byId[q.plane].name)}</span>${races ? '' : `<span>${shoot ? RANGES.find((r) => r.id === q.range).name : burn ? SITES.find((s) => s.id === q.site).name : airport(q.at).name}</span><span>${TIMES[q.time].name}</span>`}${best ? `<span>Best ${races || shoot || burn ? fmtTime(best, 1) : best.toLocaleString('en-US') + ' points'}</span>` : ''}</div></button>`;
+      return `<button class="row ${i === this.pick ? 'sel' : ''}" data-pick="${i}"><div class="t"><span>${medal(k)}${esc(q.name)}</span><em>${money(q.pay)}</em></div><div class="s">${esc(q.about)}</div><div class="m"><span>${esc(races ? q.place : byId[q.plane].name)}</span>${races ? '' : `<span>${shoot ? RANGES.find((r) => r.id === q.range).name : burn ? SITES.find((s) => s.id === q.site).name : airport(q.at).name}</span><span>${TIMES[q.time].name}</span>${sky(q.weather)}`}${best ? `<span>Best ${races || shoot || burn ? fmtTime(best, 1) : best.toLocaleString('en-US') + ' points'}</span>` : ''}</div></button>`;
     }).join('');
     let extra = '';
     if (races) {
@@ -266,7 +269,8 @@ export class UI {
       return this.show(d.go);
     }
     if (d.from) return (s.from = d.from), this.redraw();
-    if (d.time) return (s.time = save.settings.time = d.time), store(), this.redraw(), g.previewTime(d.time);
+    if (d.time) return (s.time = save.settings.time = d.time), store(), this.redraw(), g.previewTime(s.time, s.weather);
+    if (d.weather) return (s.weather = save.settings.weather = d.weather), store(), this.redraw(), g.previewTime(s.time, s.weather);
     if (d.start) return (s.start = d.start), this.redraw();
     if (d.pick) return (this.pick = +d.pick), this.redraw();
     if (d.tab) return (this.tab = d.tab), (this.pick = 0), this.show('challenges');
@@ -298,7 +302,7 @@ export class UI {
       },
       go: () => {
         if (this.screen === 'today') return g.startDaily();
-        if (this.screen === 'free') return g.startFree(s.from, s.time, s.start);
+        if (this.screen === 'free') return g.startFree(s.from, s.time, s.start, s.weather);
         if (this.screen === 'contracts') return g.startContract(this.offers[this.pick]);
         if (this.screen === 'challenges') return this.tab === 'races' ? g.startRace(RACES[this.pick]) : this.tab === 'strikes' ? g.startStrike(STRIKES[this.pick]) : this.tab === 'fires' ? g.startFire(FIRES[this.pick]) : this.tab === 'shows' ? g.startShow(SHOWS[this.pick]) : g.startLanding(LANDINGS[this.pick]);
       },

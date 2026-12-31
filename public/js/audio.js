@@ -54,6 +54,7 @@ export class Sound {
     this.roar = this.band(this.brown, 'lowpass', 300, 0.4);
     this.wind = this.band(this.noise, 'lowpass', 500, 0.3);
     this.wheels = this.band(this.brown, 'bandpass', 90, 0.8);
+    this.drops = [this.band(this.noise, 'bandpass', 3400, 0.4), this.band(this.noise, 'bandpass', 900, 0.5)];
     this.whine = [1, 1.498].map((k) => {
       const o = ctx.createOscillator(), g = ctx.createGain();
       g.gain.value = 0;
@@ -199,6 +200,20 @@ export class Sound {
     if (!this.ctx) return;
     this.burst(this.noise, 1.9, 0.7, 2400, 260);
     this.burst(this.brown, 1.2, 1.2, 300, 60);
+  }
+  // rain (0 to 1), and thunder from so many meters away: it takes 3 seconds for every kilometer
+  rain(k) {
+    if (!this.ctx || this.silent || (!k && !this.raining)) return;
+    this.raining = k > 0.001;
+    const t = this.ctx.currentTime;
+    this.drops.forEach((d, i) => d.g.gain.setTargetAtTime(k * [0.045, 0.06][i], t, 0.3));
+  }
+  thunder(d) {
+    if (!this.ctx) return;
+    const at = d / 343, near = 1.7 / (1 + d / 2400), r = Math.random;
+    if (d < 3600) this.burst(this.noise, 0.7, 0.4 * near, 3200, 300, 'lowpass', at);
+    this.burst(this.brown, 2.6, 1.5 * near, 700 / (1 + d / 4000), 45, 'lowpass', at);
+    for (let i = 0; i < 5; i++) this.burst(this.brown, 1.8 + r() * 1.7, near * (0.95 - i * 0.14), 320 / (1 + d / 5000), 38, 'lowpass', at + 0.35 + i * (0.4 + r() * 0.5));
   }
   // the carrier: the catapult's rush of steam, and the cable
   launch() {

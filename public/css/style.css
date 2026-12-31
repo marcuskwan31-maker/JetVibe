@@ -120,7 +120,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .home nav { margin: clamp(18px, 5vh, 52px) 0 auto; display: grid; justify-items: start; gap: 2px; }
 .home nav button { font: 500 31px/1.35 var(--head); color: #d3dde4; padding: 0 12px 0 0; display: flex; align-items: baseline; gap: 12px; transition: color 0.12s, transform 0.12s; }
 .home nav button span { font: 400 14.5px var(--body); color: var(--soft); }
-.home nav [data-do=install] { flex-wrap: wrap; row-gap: 0; text-align: left; }
+.home nav [data-do=install], .home nav [data-go=today] { flex-wrap: wrap; row-gap: 0; text-align: left; }
 .home nav button:hover { color: #fff; transform: translateX(5px); }
 .home nav button.fly { font-size: 47px; font-weight: 700; color: var(--amber); line-height: 1.25; }
 .wallet { position: absolute; right: var(--safe-r); top: var(--safe-t); text-align: right; font-family: var(--head); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }

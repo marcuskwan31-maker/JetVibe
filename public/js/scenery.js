@@ -7,6 +7,7 @@ import { heightAt, land } from './ground.js';
 import { addSunShadow } from './materials.js';
 import { rng, hash } from './worldnoise.js';
 import { Carrier } from './carrier.js';
+import { wet } from './weather.js';
 
 export const nightGlow = { value: 0 }; // 1 at night: windows and lamps shine
 export const eye = { value: new THREE.Vector3() }, eyeNear = { value: 3 };
@@ -299,12 +300,13 @@ export class Scenery {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     return (this.tarmacMat = addSunShadow(mat, {
       key: '-tarmac',
-      uniforms: { uDigits: { value: runwayDigits() }, uEye2: eye, uEyeNear: eyeNear },
+      uniforms: { uDigits: { value: runwayDigits() }, uWet: wet, uEye2: eye, uEyeNear: eyeNear },
       vertPars: 'attribute vec2 aUv;\nattribute vec4 aInfo;\nvarying vec2 vTm;\nvarying vec4 vTi;\nuniform vec3 uEye2;\nuniform float uEyeNear;\n',
       begin: 'vTm = aUv; vTi = aInfo;\n' + LIFT,
       fragPars: /* glsl */ `
         varying vec2 vTm; varying vec4 vTi;
         uniform sampler2D uDigits;
+        uniform float uWet;
         float jvTh( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
         float jvTn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
           return mix( mix( jvTh( i ), jvTh( i + vec2( 1, 0 ) ), f.x ), mix( jvTh( i + vec2( 0, 1 ) ), jvTh( i + vec2( 1, 1 ) ), f.x ), f.y ); }
@@ -356,8 +358,10 @@ export class Scenery {
           float seam = max( jvLine( s.x - 3.75, 0.06, jvAu ), jvLine( s.y - 3.75, 0.06, jvAv ) );
           jvAsph = vec3( 0.3, 0.295, 0.28 ) * ( 0.82 + jvNo * 0.3 ) * ( 0.94 + 0.1 * jvTh( floor( jvQ / 7.5 ) ) ) * ( 1.0 - seam * 0.35 );
         } else jvAsph *= 0.85;
-        diffuseColor.rgb = jvAsph;
+        diffuseColor.rgb = jvAsph * ( 1.0 - 0.4 * uWet );
       `,
+      // rain: dark and shiny, with puddles
+      rough: 'roughnessFactor = mix( roughnessFactor, mix( 0.62, 0.16, smoothstep( 0.6, 0.82, jvTn( jvQ * vec2( 0.09, 0.2 ) ) * 0.75 + jvTn( jvQ * 0.45 ) * 0.25 ) ), uWet );',
     }));
   }
 
