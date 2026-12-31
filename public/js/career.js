@@ -1,4 +1,4 @@
-// The career: a story in six parts, told by the people you fly for. Every chapter is one flight with a
+// The career: a story in seven parts, told by the people you fly for. Every chapter is one flight with a
 // plane that's lent to you. Win any medal to go on; at the end of each part you get to keep a plane.
 import { byId } from './fleet.js';
 import { RACES, LANDINGS } from './missions.js';
@@ -14,6 +14,7 @@ export const PARTS = [
   { name: 'Show Season', gift: 'spitfire' },
   { name: 'Legends', gift: 'an225' },
   { name: 'Wind and Canvas', gift: 'stearman' },
+  { name: 'Salt Water', gift: 'beaver' },
 ];
 const WHO = { mara: 'Mara Lindqvist, flying teacher', osei: 'Captain Osei, Halden Air', falk: 'Dr. Falk, island rescue', reyes: 'Commander Reyes, HVS Valiant', bo: 'Bo Tanner, airshow announcer' };
 
@@ -53,6 +54,12 @@ export const CHAPTERS = [
   { part: 5, name: 'Like a Hundred Years Ago', who: 'bo', kind: 'show', def: { plane: 'stearman', at: 'KVL', time: 'golden', secs: 85, par: [2600, 1400, 600] }, pay: 18000, text: 'No jets this time. One biplane, one brass band, and half the valley sitting on hay bales. My grandfather did this show in 1931. He forgot his trousers in the other plane. You only have to loop and roll.' },
   { part: 5, name: 'Across the Water', who: 'falk', kind: 'special', def: { ...special('cross'), par: [440, 560, 800] }, pay: 22000, text: 'There is a sick child at the airfield on the mesa, and medicine here. Every engine on the coast is full of volcano ash. Then Mara looked at me and said: a glider has no engine. So. Climb first, and only then go.' },
   { part: 5, name: 'Midnight at Seabright', who: 'mara', kind: 'landing', def: { plane: 'stearman', at: 'SBY', time: 'night', km: 3.6, stars: 2 }, pay: 30000, text: 'Everybody is down at the bay tonight, the whole lot of them: Osei, Falk, the commander, even Bo. They do not know that you are coming. Fly in low over the water, right through the fireworks, and put my old biplane down on the city runway. She is yours now. Happy landings, my friend.' },
+  // ---------- salt water ----------
+  { part: 6, name: 'No Runway Needed', who: 'falk', kind: 'special', def: { ...special('fjord'), par: [200, 280, 440] }, pay: 15000, text: 'There is a village at the end of Raven Fjord with twelve houses and not one flat field. For seventy years the only way in has been the Beaver. Come down on the water, keep the nose a little up, and let her float to the dock by herself.' },
+  { part: 6, name: 'Two Bags of Letters', who: 'mara', kind: 'special', def: { ...special('mail'), par: [350, 470, 720] }, pay: 17000, text: 'You remember your first mail flight? You threw it out of the window. This time people want to say hello, so please stop. Tern Bay first, then the harbour in Seabright. To take off again, turn away from the beach and give her everything.' },
+  { part: 6, name: 'The Silver Spitfire', who: 'bo', kind: 'special', def: { ...special('silent'), par: [240, 330, 500] }, pay: 18000, text: 'A friend of mine bought an old silver Spitfire. Wonderful plane, terrible radio. Now it is dark up north, nobody can reach him, and he has no idea where he is. You know how this goes. Find him, and bring him home.' },
+  { part: 6, name: 'Wider than the Runway', who: 'reyes', kind: 'landing', def: { ...land('crab') }, pay: 26000, text: 'Eight engines, wings as wide as my flight deck is long, and tonight the wind comes straight from the side. The crew is sixty years younger than the plane. Point the nose into the wind, keep the wings level, and do not let it drift.' },
+  { part: 6, name: 'House Call', who: 'falk', kind: 'special', def: { ...special('doctor'), par: [500, 650, 900] }, pay: 34000, text: 'It is raining, it is dark, and somebody at Palm Bay cannot wait until morning. I am the doctor, so pick me up at South Beach. There are lights on the buoys. The Beaver is yours after this. I have signed the papers already, so please do not sink her.' },
 ].map((c, i) => ({ ...c, id: 'c' + i, i, about: WHO[c.who], plane: c.plane || c.def.plane, def: { stars: 2, about: '', ...c.def, id: 'career-' + i, name: c.name, pay: 0 } }));
 
 export const chapter = () => save.career || 0; // how many are done

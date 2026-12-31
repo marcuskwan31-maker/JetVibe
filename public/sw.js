@@ -22,7 +22,7 @@ const FILES = {
   'js/audio.js': '6e8c8ded6a',
   'js/balloons.js': '1365cc0812',
   'js/bridge.js': '90b69b3d00',
-  'js/career.js': '64f23f723e',
+  'js/career.js': 'd28edaca84',
   'js/carrier.js': '23009445c1',
   'js/clouds.js': '75997e1c23',
   'js/cockpit.js': 'c1153da8cb',

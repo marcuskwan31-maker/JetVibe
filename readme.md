@@ -50,8 +50,8 @@ The space shuttle Buran is only lent to you, for a landing without engines.
 
 ## Earning money
 
-- **Career**: a story in six parts, told by the people you fly for. Each part ends with a plane you get
-  to keep. The biggest one is the Antonov An-225, and after it comes a quiet last part in small old planes.
+- **Career**: a story in seven parts, told by the people you fly for. Each part ends with a plane you get
+  to keep. The biggest one is the Antonov An-225, and after it come two quieter parts in small old planes.
 - **Contracts**: fly passengers, freight, express parcels or a photo run from one airport to another.
   A gentle landing earns a bonus.
 - **Ring races** and **landing challenges**, with bronze, silver and gold. In three of the landings
