@@ -200,6 +200,12 @@ export class Sound {
     this.burst(this.noise, 1.9, 0.7, 2400, 260);
     this.burst(this.brown, 1.2, 1.2, 300, 60);
   }
+  // a weather balloon
+  pop() {
+    if (!this.ctx) return;
+    this.burst(this.noise, 0.09, 0.9, 5200, 700);
+    this.burst(this.noise, 0.7, 0.16, 2600, 700, 'bandpass', 0.05);
+  }
   // water on a fire, and the hull touching the sea
   hiss() {
     if (!this.ctx) return;

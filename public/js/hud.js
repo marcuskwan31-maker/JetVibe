@@ -69,7 +69,7 @@ export class Hud {
     if (s.stunts && s.stunts.pot * s.stunts.mult > 40 && !(s.advice && small)) {
       const t = s.stunts, n = Math.round((t.pot * t.mult) / 5) * 5, a = clamp(3.2 - t.quiet, 0, 1), y = H * (small ? 0.72 : 0.74);
       g.globalAlpha = a;
-      this.text(`$${n.toLocaleString('en-US')}`, W / 2, y, 30 * k, AMBER, 'center', 700);
+      this.text(`${t.show ? '' : '$'}${n.toLocaleString('en-US')}`, W / 2, y, 30 * k, AMBER, 'center', 700);
       this.text(`${t.last}   ×${t.mult.toFixed(1)}`, W / 2, y + 23 * k, 16 * k, PAPER, 'center', 500);
       g.fillStyle = INK + '0.4)';
       g.fillRect(W / 2 - 50, y + 36 * k, 100, 3);

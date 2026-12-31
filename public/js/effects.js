@@ -5,6 +5,37 @@ import { light } from './atmosphere.js';
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
 
+// ---------- drawn after the clouds ----------
+// See-through things don't count for the air pass, so clouds behind them would be painted over them.
+// What's close to the camera (layer 1) is drawn after the clouds instead: flames, propeller discs and
+// your own trails. Things that are far away stay in the normal picture (layer 0), or they'd show
+// through clouds in front of them.
+const late = { tLate: { value: null }, uLate: { value: 0 } };
+export const NEAR = 1500;
+function patch(s) {
+  Object.assign(s.uniforms, late);
+  s.fragmentShader = 'uniform highp sampler2D tLate; uniform float uLate;\n' + s.fragmentShader.replace(/void main\(\)\s*\{/, '$&\nif ( uLate > 0.5 && gl_FragCoord.z > texelFetch( tLate, ivec2( gl_FragCoord.xy ), 0 ).r ) discard;\n');
+}
+export function afterClouds(material) {
+  material.onBeforeCompile = patch;
+  return material;
+}
+export function renderLate(renderer, scene, camera, target, depth) {
+  const mask = camera.layers.mask, auto = renderer.autoClear, move = scene.matrixWorldAutoUpdate;
+  camera.layers.set(1);
+  late.tLate.value = depth;
+  late.uLate.value = 1;
+  renderer.autoClear = scene.matrixWorldAutoUpdate = false;
+  renderer.setRenderTarget(target);
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  renderer.autoClear = auto;
+  scene.matrixWorldAutoUpdate = move;
+  late.tLate.value = null;
+  late.uLate.value = 0;
+  camera.layers.mask = mask;
+}
+
 // ---------- the plane's shadow ----------
 // The plane is drawn as a black shape seen from the sun; that picture is laid over the ground
 // where the sun would throw it. (Cheaper than a shadow map for the whole world, and as sharp.)
@@ -90,7 +121,8 @@ export class PlaneShadow {
 
 // ---------- ribbons in the air (wing tip vortices, contrails) ----------
 export class Ribbon {
-  constructor(scene, n, color = 0xffffff) {
+  // own: your own plane's (close to the camera)
+  constructor(scene, n, color = 0xffffff, own = false) {
     this.n = n;
     const g = (this.geo = new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage));
@@ -105,6 +137,7 @@ export class Ribbon {
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
+    if (own) afterClouds(this.mesh.material), this.mesh.layers.set(1);
     this.pts = [];
     this.off = new THREE.Vector3();
     scene.add(this.mesh);
@@ -227,7 +260,8 @@ export function blotches(cells = 32, size = 256) {
 // ---------- puffs: smoke, dust, spray, fire ----------
 const MAX = 1400;
 export class Puffs {
-  constructor() {
+  // clear: fades away right in front of the camera, so you can fly through it
+  constructor(clear = false) {
     const g = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(2, 2);
     g.index = quad.index;
     g.setAttribute('position', quad.attributes.position);
@@ -249,6 +283,7 @@ export class Puffs {
           // what's in front of it hides it, softly
           float z = texelFetch( tDepth, ivec2( gl_FragCoord.xy ), 0 ).r * 2.0 - 1.0;
           float open = clamp( ( uProj.y / ( z + uProj.x ) - vZ.x ) / ( 0.2 + vZ.y * 0.2 ), 0.0, 1.0 );
+          ${clear ? 'open *= smoothstep( 2.0, 16.0, vZ.x );' : ''}
           if ( open <= 0.0 ) discard;
           float air = exp( - vZ.x / 15000.0 );
           float q = n( vU * 2.4 + vC * 17.0 ) * 0.6 + n( vU * 5.0 - vC * 9.0 ) * 0.4;

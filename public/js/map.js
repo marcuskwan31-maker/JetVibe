@@ -152,6 +152,10 @@ export class MiniMap {
       plane(g, 6 * dpr, o.color || '#9fd4ff');
       g.restore();
     }
+    for (const b of s.balloons || []) {
+      const [x, y] = toScreen(b.home.x, b.home.z);
+      if (x > 4 && y > 4 && x < W - 4 && y < W - 4) balloon(g, x, y, 3.6 * dpr);
+    }
     if (s.target) {
       let [x, y] = toScreen(s.target.x, s.target.z);
       const m = 10 * dpr, out = x < m || y < m || x > W - m || y > W - m;
@@ -181,6 +185,17 @@ export class MiniMap {
     plane(g, 8.5 * dpr, '#fff');
     g.restore();
   }
+}
+
+// a lost weather balloon
+function balloon(g, x, y, r) {
+  g.beginPath();
+  g.arc(x, y, r, 0, 7);
+  g.fillStyle = '#ff7a3c';
+  g.fill();
+  g.lineWidth = r * 0.42;
+  g.strokeStyle = '#fff';
+  g.stroke();
 }
 
 // ---------- the big map ----------
@@ -294,6 +309,7 @@ export class BigMap {
       }
       for (const r of RANGES) range(g, X(r.x), Y(r.z), 6 * dpr), label(r.name, X(r.x), Y(r.z) + 14 * dpr, 12, '#ffd2c4');
     }
+    for (const b of s.balloons || []) balloon(g, X(b.home.x), Y(b.home.z), 4.2 * dpr);
     const route = (a, b, color, w, dash) => {
       // a gentle arc looks better than a straight line
       const x0 = X(a.x), y0 = Y(a.z), x1 = X(b.x), y1 = Y(b.z), mx = (x0 + x1) / 2 + (y1 - y0) * 0.12, my = (y0 + y1) / 2 - (x1 - x0) * 0.12;

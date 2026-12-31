@@ -32,7 +32,11 @@ Every plane has its own handling and paint schemes. The airline names on them ar
 
 - **Contracts**: fly passengers, freight, express parcels or a photo run from one airport to another.
   A gentle landing earns a bonus.
-- **Ring races** and **landing challenges**: eight of each, with bronze, silver and gold.
+- **Ring races** (8) and **landing challenges** (10), with bronze, silver and gold. In two of the landings
+  the engine has quit, so you glide down.
+- **Airshows**: four displays where tricks close to the crowd score points. Smoke gives 25% extra.
+- **Weather balloons**: 40 are lost around the islands. Fly through one to bring it back; the small map
+  shows the ones nearby.
 - **Target practice**: the F-16, F-22 and B-2 carry practice bombs. Three challenges, plus
   contracts, at three ranges far away from the towns (red and white targets on the map). They only
   work on the practice targets, never near towns and airports.
@@ -41,7 +45,7 @@ Every plane has its own handling and paint schemes. The airline names on them ar
   always a forest burning somewhere.
 - **Daily challenge**: a new one every day, the same for everyone. Any medal wins the prize, and each day in
   a row makes it bigger.
-- **Badges**: 26 of them in the logbook, each with prize money.
+- **Badges**: 30 of them in the logbook, each with prize money.
 - **Stunts**: low passes, rolls, loops, near misses, flying under the red bridge. The same trick over
   and over pays less each time.
 - **Discoveries**: find the landmarks, and land at every airport.
@@ -57,12 +61,13 @@ settings). Progress is saved in your browser.
 | Roll left / right (steer on the ground) | `A` / `D` or arrows | left stick |
 | Rudder | `Q` / `E` | |
 | Throttle | `Shift` / `Ctrl`, or the buttons | slide the bar, or the buttons |
-| Brakes | close the throttle on the ground | same |
+| Stop on the ground | throttle to 0 | same |
 | Next camera / cockpit | `C` / `B` | camera button |
 | Free the mouse, or lock it again | `V` | |
 | Guide me to the nearest runway | `F` | landing button |
 | Drop a bomb / switch size | `Space` / `T` | the round button / the weapon's name |
 | Pour water (CL-415) | hold `Space` | hold the round button |
+| Airshow smoke (pick the colour in the hangar) | `N` | smoke button |
 | Look around, zoom | move the mouse, scroll | drag |
 | Map and waypoints | `Tab` | map button |
 | Landing gear by hand (normally automatic) | `L` | |

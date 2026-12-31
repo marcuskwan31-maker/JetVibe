@@ -15,9 +15,11 @@ import { AIRPORTS, MAP_HALF, rad } from './worlddata.js';
 import { byId, paintsFor, money } from './fleet.js';
 import { loadPlane, PlaneModel, cabinLight } from './planes.js';
 import { Flight, KTS } from './flight.js';
-import { PlaneShadow, Ribbon, Puffs } from './effects.js';
-import { save, store, earn } from './save.js';
-import { Contract, Race, LandingTest, Strike, FireFight, Stunts, Markers, discover, firstVisit, gradeLanding, ends, bestEnd, airport, canUse } from './missions.js';
+import { PlaneShadow, Ribbon, Puffs, renderLate } from './effects.js';
+import { Smoke, SMOKES, smokeKind } from './smoke.js';
+import { Balloons } from './balloons.js';
+import { save, store, earn, rank } from './save.js';
+import { Contract, Race, LandingTest, Strike, FireFight, Airshow, Stunts, Markers, discover, firstVisit, gradeLanding, ends, bestEnd, airport, canUse } from './missions.js';
 import { Hud } from './hud.js';
 import { makeMap, MiniMap, BigMap } from './map.js';
 import { Sound } from './audio.js';
@@ -56,10 +58,10 @@ sun.shadow.radius = 3;
 scene.add(sun, sun.target);
 const clouds = new CloudSystem(), sky = makeSky(), atmo = new Atmosphere(renderer), film = new Film(renderer), sea = new Sea(scene, renderer);
 scene.add(sky);
-const recorder = new Recorder(), sound = new Sound(), hud = new Hud($('hudc')), puffs = new Puffs(), markers = new Markers(scene), stunts = new Stunts(), landing = new Landing(isTouch);
-let weapons, fires, ghost;
+const recorder = new Recorder(), sound = new Sound(), hud = new Hud($('hudc')), puffs = new Puffs(), smoke = new Smoke(), markers = new Markers(scene), stunts = new Stunts(), landing = new Landing(isTouch);
+let weapons, fires, ghost, balloons;
 const shadow = new PlaneShadow(renderer, scene, isTouch ? 256 : 512);
-const tips = [new Ribbon(scene, 70), new Ribbon(scene, 70)], trails = [new Ribbon(scene, 90), new Ribbon(scene, 90)];
+const tips = [0, 1].map(() => new Ribbon(scene, 70, 0xffffff, true)), trails = [0, 1].map(() => new Ribbon(scene, 90, 0xffffff, true));
 let ground, nearby, scenery, bridge, parked, traffic, others, cockpit;
 
 // ---------- graphics quality ----------
@@ -136,7 +138,7 @@ function resize() {
   camera.updateProjectionMatrix();
   if (bigMap && !$('mapview').hidden) drawBigMap();
 }
-addEventListener('resize', resize);
+addEventListener('resize', () => (state === 'menu' && ui.screen ? game.screen(ui.screen) : resize()));
 
 // ---------- time of day ----------
 let timeNow = '';
@@ -186,13 +188,13 @@ async function usePlane(id, paint = paintFor(id)) {
 
 // ---------- game state ----------
 let state = 'loading'; // loading, menu, flying, paused, result
-let mission = null, restart = null, crashT = 0, waypoint = null, hintT = 0, mapOpen = false, hidden = false, sinceStart = 0, lastLift = 0, busy = false;
+let mission = null, restart = null, crashT = 0, waypoint = null, hintT = 0, mapOpen = false, hidden = false, sinceStart = 0, lastLift = 0, busy = false, smokeOn = false;
 const crashAt = V(), crashView = V();
 const game = {
-  flight, camera, sound, spec, model, quality, fps: 0,
-  get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get ghost() { return ghost; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
+  flight, camera, sound, puffs, stunts, spec, model, quality, fps: 0,
+  get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
   top: (x, z) => scenery.solids.top(x, z),
-  toast, hint, finish, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startDaily, toMenu, showPlane, previewTime, resume, again: () => restart && restart(), roomLeft,
+  toast, hint, finish, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startShow, startDaily, toMenu, showPlane, previewTime, resume, again: () => restart && restart(), roomLeft,
   card: () => ({ name: save.settings.name || 'Pilot', plane: save.plane, paint: paintFor(save.plane).id }),
   cardChanged() {
     if (!canUse(byId[save.plane], airport(save.home))) save.home = 'HLD'; // (too big for the runway here)
@@ -244,7 +246,7 @@ const net = (game.net = new Net({
   },
 }));
 const ui = new UI(game);
-window.JetVibe = Object.assign(game, { net, ui, renderer, scene, atmo, clouds, film, sea, light, save, worldTime, others: () => others, nearby: () => nearby, stunts, markers, landing, landHere, mouse: () => mouse, setView, H: surfaceAt, smooth, sun, shadow, film, atmo, tick(dt) { update(dt); draw(0); film.present(dt, camera, atmo.rt.depthTexture); overlays(dt); }, parts: { update: (dt) => update(dt), draw: () => draw(0), overlays: (dt) => overlays(dt), sea, clouds, traffic: () => traffic, parked: () => parked }, setLook: (y, p) => ((look.yaw = y), (look.pitch = p), (look.t = -9)), keys: () => keys, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt); } });
+window.JetVibe = Object.assign(game, { net, ui, renderer, scene, atmo, clouds, film, sea, light, save, worldTime, trail: smoke, others: () => others, nearby: () => nearby, stunts, markers, landing, landHere, mouse: () => mouse, setView, H: surfaceAt, smooth, sun, shadow, film, atmo, tick(dt) { update(dt); draw(0); film.present(dt, camera, atmo.rt.depthTexture); overlays(dt); }, parts: { update: (dt) => update(dt), draw: () => draw(0), overlays: (dt) => overlays(dt), sea, clouds, traffic: () => traffic, parked: () => parked }, setLook: (y, p) => ((look.yaw = y), (look.pitch = p), (look.t = -9)), keys: () => keys, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt); } });
 
 function roomLeft() {
   others.clear();
@@ -274,6 +276,27 @@ async function settle(ms = 3500) {
   }
   $('fade-bar').style.width = '100%';
 }
+let ending = null; // { t: seconds left, show() }: the results come a moment after the end
+function closeMap() {
+  if (!mapOpen) return;
+  mapOpen = false;
+  $('mapview').hidden = true;
+}
+function results(secs, r) {
+  if (ending) return;
+  ending = {
+    t: secs,
+    show() {
+      ending = mission = null;
+      closeMap(); // (with friends the game goes on behind the map)
+      state = 'result';
+      lockMouse(false);
+      sound.pause('menu');
+      ui.show('result', r);
+      $('hud').hidden = $('hudc').hidden = true;
+    },
+  };
+}
 async function begin(setup) {
   if (busy) return;
   busy = true;
@@ -283,7 +306,10 @@ async function begin(setup) {
   try {
     crashT = 0;
     waypoint = null;
-    mission = null;
+    mission = ending = null;
+    closeMap();
+    setSmoke(false);
+    smoke.clear();
     flight.wind.set(0, 0, 0);
     stunts.reset();
     landing.reset();
@@ -384,11 +410,13 @@ function startLanding(def) {
     await usePlane(def.plane);
     mission = new LandingTest(def);
     const e = mission.end(spec), d = def.km * 1000, x = e.x - e.dx * d, z = e.z - e.dz * d;
-    const y = Math.max(e.y + (d + 320) * 0.0524 + 5, surfaceAt(x, z) + 120);
+    const y = def.dead ? e.y + (d + 200) * 0.094 + 18 : Math.max(e.y + (d + 320) * 0.0524 + 5, surfaceAt(x, z) + 120);
     flight.air(x, y, z, e.hdg, spec.approach * 1.35, clamp((spec.approach * 1.02 - spec.slow) / (spec.fast - spec.slow), 0, 1), -0.03);
+    if (def.dead) (flight.dead = true), (flight.throttle = 0), (mission.e = e);
     flight.airTime = 30;
     if (def.wind) flight.wind.set(-e.dz, 0, e.dx).multiplyScalar(def.wind);
-    hint(`Follow the blue frames down. ${spec.approach} kts is a good speed`, 6);
+    if (def.dead) hint(`No engine. Keep the nose a little down for ${Math.round((spec.approach * 1.2) / 5) * 5} kts`, 7, 'You only have one try, so save your height');
+    else hint(`Follow the blue frames down. ${spec.approach} kts is a good speed`, 6);
   });
 }
 function startStrike(def) {
@@ -413,16 +441,37 @@ function startFire(def) {
     hint(def.tank ? (isTouch ? 'Fly low over the fire and hold the round button' : 'Fly low over the fire and hold Space to drop water') : 'Fly down to the sea and touch the water gently to fill the tank', 7, 'Lower is better: from high up most of the water blows away');
   });
 }
+function startShow(def) {
+  restart = () => startShow(def);
+  return begin(async () => {
+    worldTime(def.time);
+    await usePlane(def.plane);
+    mission = new Airshow(def, stunts);
+    const e = takeoffEnd(mission.a), d = 2400, x = e.x - e.dx * d, z = e.z - e.dz * d;
+    let y = 0;
+    for (let k = 0; k <= 1; k += 0.05) y = Math.max(y, surfaceAt(x + e.dx * d * k, z + e.dz * d * k));
+    flight.air(x, Math.max(y, mission.a.elev) + 230, z, e.hdg, lerp(spec.slow, spec.fast, 0.5), 0.6);
+    hint(isTouch ? 'Tap the smoke button and show them what you can do' : 'Press N for smoke, then show them what you can do', 7, 'Low passes, rolls, loops, knife edge: mix them for more points');
+  });
+}
 // the challenge of the day (logbook.js)
 async function startDaily(d = daily()) {
   if (busy) return;
   newDay();
-  await { race: () => startRace(d.def, d.plane, d.time), landing: () => startLanding(d.def), strike: () => startStrike(d.def), fire: () => startFire(d.def) }[d.kind]();
+  await { race: () => startRace(d.def, d.plane, d.time), landing: () => startLanding(d.def), strike: () => startStrike(d.def), fire: () => startFire(d.def), show: () => startShow(d.def) }[d.kind]();
   if (mission) mission.daily = d;
   restart = () => startDaily(d);
 }
+// a higher pilot rank
+function promotion(r) {
+  if (r) return; // (told together with the money, below)
+  const k = rank();
+  if (save.rank !== undefined && k.i > save.rank) toast(`Promoted: ${k.name}`, k.next ? `Next: ${k.next}` : 'There is nothing higher', 'find');
+  if (save.rank !== k.i) (save.rank = k.i), store();
+}
 // new badges: on the bill at the end of a mission (r), or as a message while you fly
 function badges(r) {
+  promotion(r);
   const list = newBadges(), sum = list.reduce((s, b) => s + b.pay, 0);
   if (!list.length) return;
   if (r) return r.rows.push(...(list.length > 3 ? [[`${list.length} new badges`, sum]] : list.map((b) => ['Badge: ' + b.name, b.pay]))), void (r.total += sum);
@@ -439,19 +488,14 @@ function finish(r) {
     if (n) r.rows.push(['Daily challenge', n]), (r.total += n);
   }
   if (r.rows) badges(r);
+  const before = save.rank ?? rank().i;
   if (r.total) earn(r.total);
+  if (rank().i > before) r.rank = rank().name;
+  save.rank = rank().i;
   store(true);
   r.ok ? sound.win() : sound.lose();
   if (net.active && r.medal >= 0) net.sendEvent({ k: 'won', a: `${r.title}, ${mission.title}` });
-  setTimeout(() => {
-    if (state !== 'flying') return;
-    mission = null;
-    state = 'result';
-    lockMouse(false);
-    sound.pause('menu');
-    ui.show('result', r);
-    $('hud').hidden = $('hudc').hidden = true;
-  }, r.medal >= 0 || r.again ? 900 : 1300);
+  results(r.medal >= 0 || r.again ? 0.9 : 1.3, r);
 }
 async function toMenu(screen = 'home') {
   if (busy) return;
@@ -460,8 +504,11 @@ async function toMenu(screen = 'home') {
   const first = state === 'loading';
   if (!first) await fade(true);
   try {
-    mission = null;
+    mission = ending = null;
     crashT = 0;
+    closeMap();
+    setSmoke(false);
+    smoke.clear();
     fires.reset();
     ghost.clear();
     markers.hide();
@@ -508,6 +555,8 @@ function pauseGame() {
 }
 function resume() {
   if (state !== 'paused' && state !== 'result') return;
+  // (after a contract you fly on freely, so starting again isn't that contract once more)
+  if (state === 'result') restart = () => startFree(save.home, timeNow);
   state = 'flying';
   lockMouse(true);
   ui.hide();
@@ -574,6 +623,7 @@ addEventListener('keydown', (e) => {
   if (k === 'KeyB') setView(view === 2 ? 0 : 2);
   if (k === 'KeyV') freeMouse();
   if (k === 'KeyF') landHere();
+  if (k === 'KeyN') toggleSmoke();
   if (k === 'KeyT') nextWeapon();
   if (k === 'Space') fire();
   if (k === 'KeyH') (hidden = !hidden), ($('hud').style.opacity = hidden ? 0 : 1);
@@ -584,7 +634,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
-document.addEventListener('visibilitychange', () => document.hidden && state === 'flying' && !net.active && !recorder.active && !busy && pauseGame());
+document.addEventListener('visibilitychange', () => document.hidden && state === 'flying' && !mapOpen && !net.active && !recorder.active && !busy && pauseGame());
 // (Ctrl is the throttle and W the nose: Ctrl + W must not close the game in the middle of a flight)
 addEventListener('beforeunload', (e) => state === 'flying' && !flight.onGround && e.preventDefault());
 const down = (...c) => c.some((k) => keys.has(k));
@@ -700,10 +750,22 @@ function toggleSound() {
 $('btn-sound').onclick = toggleSound;
 $('btn-pause').onclick = pauseGame;
 $('btn-land').onclick = () => landHere();
+$('btn-smoke').onclick = () => toggleSmoke();
 $('btn-cam').onclick = () => setView((view + 1) % VIEWS.length);
 $('btn-map').onclick = $('mini').onclick = () => openMap(true);
 $('map-close').onclick = () => openMap(false);
 $('map-clear').onclick = () => ((waypoint = null), drawBigMap());
+
+// ---------- airshow smoke ----------
+function setSmoke(on) {
+  smokeOn = on;
+  $('btn-smoke').classList.toggle('on', on);
+}
+function toggleSmoke() {
+  if (state !== 'flying' || crashT > 0) return;
+  setSmoke(!smokeOn);
+  hint(smokeOn ? `${SMOKES[smokeKind(save.smoke)].name} smoke on` : 'Smoke off', 2.4);
+}
 
 // ---------- map ----------
 const miniMap = new MiniMap($('mini-map'));
@@ -726,12 +788,13 @@ function openMap(on) {
   $('map-tip').textContent = mission ? 'Your route is marked in orange. Scroll to zoom, drag to move.' : 'Click anywhere to set a waypoint, or an airport to be guided in. Scroll to zoom, drag to move.';
   drawBigMap();
 }
-const friends = () => [...others.list().map((o) => ({ x: o.pos.x, z: o.pos.z, hdg: hdgOf(o.quat), color: o.color, name: o.name })), ...(traffic ? traffic.list.map((t) => ({ x: t.m.group.position.x, z: t.m.group.position.z, hdg: t.hdg || 0, color: 'rgba(226,234,240,0.75)' })) : [])];
+const lost = (r) => (!balloons || (mission && mission.type !== 'contract') ? [] : balloons.left().filter((b) => Math.hypot(b.home.x - flight.pos.x, b.home.z - flight.pos.z) < r));
+const friends = () => [...others.list().filter((o) => performance.now() - o.last < 6000).map((o) => ({ x: o.pos.x, z: o.pos.z, hdg: hdgOf(o.quat), color: o.color, name: o.name })), ...(traffic ? traffic.list.map((t) => ({ x: t.m.group.position.x, z: t.m.group.position.z, hdg: t.hdg || 0, color: 'rgba(226,234,240,0.75)' })) : [])];
 const hdgOf = (q) => ((t1.set(0, 0, -1).applyQuaternion(q)), Math.atan2(t1.x, -t1.z));
 function drawBigMap() {
   $('map-clear').hidden = !waypoint || !!mission;
   const t = target();
-  bigMap.draw({ pos: flight.pos, hdg: flight.heading, waypoint: t || null, others: friends(), gates: mission && mission.gates, sel: t && t.airport && t.airport.id });
+  bigMap.draw({ pos: flight.pos, hdg: flight.heading, waypoint: t || null, others: friends(), gates: mission && mission.gates, sel: t && t.airport && t.airport.id, balloons: lost(balloons && balloons.left().length <= 10 ? 1e6 : 7000) });
 }
 // (over the range the targets have their own marks)
 const atRange = () => weapons.near9?.length > 0 && !target()?.airport && RANGES.some((r) => target() && target().label === r.name && Math.hypot(r.x - flight.pos.x, r.z - flight.pos.z) < 7000);
@@ -767,7 +830,8 @@ const trigger = { held: false };
 let offered = false;
 function landHere() {
   if (state !== 'flying' || crashT > 0) return;
-  if (mission) return hint(mission.type === 'race' ? 'Finish the race first' : mission.type === 'fire' ? 'Put out the fire first' : target()?.airport ? `The guide is taking you to ${airport(target().label).name}` : `First: ${target()?.label || 'fill the tank'}`, 3);
+  if (flight.dead) return hint('No engine: glide to the orange mark', 3);
+  if (mission) return hint(mission.type === 'race' ? 'Finish the race first' : mission.type === 'show' ? 'Finish the show first' : mission.type === 'fire' ? 'Put out the fire first' : target()?.airport ? `The guide is taking you to ${airport(target().label).name}` : `First: ${target()?.label || 'fill the tank'}`, 3);
   if (waypoint && waypoint.airport) return (waypoint = null), landing.reset(), hint('Landing guide off');
   const n = landing.nearest(flight, spec);
   if (!n || (flight.onGround && flight.speed < 30)) return hint('Take off first, then press F to be guided back down', 3);
@@ -777,7 +841,7 @@ function landHere() {
 // what the landing helper and the blue frames go for this moment
 function guideLanding(dt) {
   const m = mission && !mission.over ? mission : null, t = target();
-  if (m && (m.type === 'race' || m.type === 'fire')) return landing.reset();
+  if (m && (m.type === 'race' || m.type === 'fire' || m.type === 'show' || (flight.dead && !flight.onGround))) return landing.reset();
   landing.update(dt, flight, spec, t && t.airport ? t.airport : null, m && m.type === 'landing' ? (m.e ||= m.end(spec)) : null);
   if (m || waypoint || offered || flight.onGround || flight.airTime < 30 || flight.height > 900 || flight.speed > spec.approach * 1.7 || landing.end || hintT > 0) return;
   const n = landing.nearest(flight, spec);
@@ -928,17 +992,8 @@ function crash(why) {
   net.sendEvent({ k: 'boom', n: water ? 1 : 0 });
   toast(WHY[why] || 'Crashed', mission ? '' : 'A new plane is on its way', 'bad');
   if (mission) {
-    const title = mission.title;
     mission.over = true;
-    setTimeout(() => {
-      if (state !== 'flying') return;
-      mission = null;
-      state = 'result';
-      lockMouse(false);
-      sound.pause('menu');
-      ui.show('result', { title: 'Crashed', sub: `${title}: ${(WHY[why] || '').toLowerCase()}`, crash: true });
-      $('hud').hidden = $('hudc').hidden = true;
-    }, 1900);
+    results(1.9, { title: 'Crashed', sub: `${mission.title}: ${(WHY[why] || '').toLowerCase()}`, crash: true, daily: !!mission.daily });
   }
 }
 function respawn() {
@@ -997,6 +1052,7 @@ function place() {
 }
 function fly1(dt) {
   sinceStart += dt;
+  if (ending && (ending.t -= dt) <= 0) return ending.show();
   if (crashT > 0) {
     crashT -= dt;
     if (crashT <= 0 && !mission && state === 'flying') respawn();
@@ -1009,7 +1065,7 @@ function fly1(dt) {
   flight.easy = save.settings.assist;
   if (spec.hull) flight.toRunway = !(mission && mission.type === 'fire') && (!!landing.end || AIRPORTS.some((a) => Math.hypot(a.x - flight.pos.x, a.z - flight.pos.z) < a.len * 0.5 + 1200));
   fires.pour = !!spec.tank && !mapOpen && (trigger.held || keys.has('Space'));
-  if (save.settings.assist) input = landing.help(dt, flight, spec, input, mission && mission.type === 'landing' && mission.def.stars > 2 ? 0.6 : 1);
+  if (save.settings.assist) input = landing.help(dt, flight, spec, input, flight.dead ? 0 : mission && mission.type === 'landing' && mission.def.stars > 2 ? 0.6 : 1);
   flight.step(dt, input);
   if (spec.arms && weapons.now && ARMS[weapons.now.kind].hold && (trigger.held || (keys.has('Space') && !mapOpen))) weapons.fire(game);
   // the edge of the map: turn back gently
@@ -1054,7 +1110,7 @@ function fly1(dt) {
   if (mission && !mission.over) mission.update(dt, game);
   if (!mission) fires.patrol(dt, game);
   if ((badgeT -= dt) < 0) (badgeT = 1.5), (!mission || !mission.over) && badges();
-  if (!mission || mission.type === 'contract') stunts.update(dt, game);
+  if (!mission || mission.type === 'contract' || (mission.type === 'show' && mission.inside && !mission.over)) stunts.update(dt, game);
   if (!mission || mission.type === 'contract') discover(game);
 
   // warnings
@@ -1094,13 +1150,19 @@ function update(dt, newFrame = true) {
   const d = frozen ? 0 : dt;
   place();
   const f = flight, on = crashT <= 0;
-  model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, night: light.night, dist: camera.position.distanceTo(f.pos), bay: weapons.open > 0 ? 1 : 0 });
+  model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, night: light.night, engine: f.dead ? 0 : 1, dist: camera.position.distanceTo(f.pos), bay: weapons.open > 0 ? 1 : 0 });
   if (state === 'flying') ghost.update(d, on && mission && mission.type === 'race' && !mission.over ? mission : null, f, model.group.quaternion);
   if (state !== 'menu' || d) updateCamera(frozen ? 0 : dt);
   const inside = view === 2 && state !== 'menu' && on;
   weapons.update(d, game, playing && on);
   fires.update(d, game, playing && on);
   puffs.update(d, camera);
+  if (state === 'flying') {
+    smoke.trail('me', model, smokeOn && on ? smokeKind(save.smoke) + 1 : 0, d);
+    for (const o of others.list()) smoke.trail(o.id, o.model, o.s.m, d, o.d);
+  }
+  smoke.puffs.update(d, camera);
+  balloons.update(d, game, state === 'flying' && (!mission || mission.type === 'contract'));
   if (d && on && state === 'flying') updateTrails(d);
   others.update(dt, camera);
   traffic.update(d, camera);
@@ -1126,9 +1188,9 @@ function update(dt, newFrame = true) {
   if (net.active && (sendT -= dt) < 0 && state !== 'menu') {
     sendT = 0.083;
     const p = f.pos, r = (x, k = 100) => Math.round(x * k) / k, q = model.group.quaternion;
-    net.sendState({ x: r(p.x), y: r(p.y), z: r(p.z), q: [r(q.x, 1e4), r(q.y, 1e4), r(q.z, 1e4), r(q.w, 1e4)], v: r(frozen ? 0 : f.speed), th: r(f.throttle), g: f.gear, f: f.flaps, c: on ? 0 : 1, r: r(f.roll), p: r(f.pitch), T: Math.round(performance.now()) });
+    net.sendState({ x: r(p.x), y: r(p.y), z: r(p.z), q: [r(q.x, 1e4), r(q.y, 1e4), r(q.z, 1e4), r(q.w, 1e4)], v: r(frozen ? 0 : f.speed), th: r(f.throttle), g: f.gear, f: f.flaps, c: on ? 0 : 1, m: smokeOn ? smokeKind(save.smoke) + 1 : 0, r: r(f.roll), p: r(f.pitch), T: Math.round(performance.now()) });
   }
-  if (hintT > 0 && (hintT -= dt) <= 0) hintNext ? hint(hintNext, 6) : ($('hint').textContent = '');
+  if (hintT > 0 && playing && !busy && (hintT -= dt) <= 0) hintNext ? hint(hintNext, 6) : ($('hint').textContent = '');
 }
 
 // ---------- the page parts of the HUD, ten times a second ----------
@@ -1138,7 +1200,7 @@ function panel() {
   put('thr', Math.round(flight.throttle * 100), (v) => ($('thr-level').style.height = v + '%', $('thr-num').textContent = v));
   put('fire', model.s.fire > 0.4, (v) => $('thr-level').classList.toggle('fire', v));
   const g = model.s.gear, gear = spec.fixedGear ? '' : g > 0.98 ? '<span class="on">Gear down</span>' : g > 0.02 ? '<span class="busy">Gear moving</span>' : '<span>Gear up</span>';
-  put('gear', gear + (flight.onGround && flight.throttle < 0.04 ? '<span class="on">Brakes</span>' : '') + (flight.flaps ? `<span class="on">Flaps ${flight.flaps < 0.4 ? 1 : flight.flaps < 0.8 ? 2 : 'full'}</span>` : ''), (v) => ($('gear').innerHTML = v));
+  put('gear', gear + (flight.onGround && flight.braking && flight.speed > 3 ? '<span class="on">Stopping</span>' : '') + (flight.flaps ? `<span class="on">Flaps ${flight.flaps < 0.4 ? 1 : flight.flaps < 0.8 ? 2 : 'full'}</span>` : ''), (v) => ($('gear').innerHTML = v));
   const m = mission && !mission.over ? mission : null;
   const html = m ? `<h3>${esc(m.title)}</h3><dl>${m.lines(game).map(([a, b, c]) => `<dt>${esc(a)}</dt><dd class="${c || ''}">${esc(b)}</dd>`).join('')}</dl>` : '';
   const w = weapons.now;
@@ -1172,7 +1234,9 @@ function draw(seed) {
   scene.fog.near = 1e8;
   scene.fog.far = 2e8;
   atmo.render(scene, camera, t, seed);
+  renderLate(renderer, scene, camera, t, atmo.rt.depthTexture);
   fires.render(renderer, camera, t, atmo.rt.depthTexture);
+  smoke.puffs.render(renderer, camera, t, atmo.rt.depthTexture);
   puffs.render(renderer, camera, t, atmo.rt.depthTexture);
 }
 // (no shadow from the plane where a mountain already shades it)
@@ -1182,6 +1246,7 @@ function shade() {
   if (i < 0 || j < 0 || i >= n || j >= n) return 1;
   return clamp((flight.pos.y + 6 - half(t.image.data[j * n + i])) / 18 + 0.5, 0, 1);
 }
+const on3D = () => !mission || mission.type === 'contract';
 function overlays(dt) {
   if (view === 2 && state !== 'menu' && crashT <= 0) cockpit.render(dt, { flight, spec, model, camera, target: target(), light, look });
   if (state !== 'flying' || $('hudc').hidden) return;
@@ -1189,12 +1254,12 @@ function overlays(dt) {
     flight, spec, camera, target: (save.settings.guide && landing.mark) || (atRange() ? null : target()), advice: save.settings.guide ? landing.advice : null, view: hidden || crashT > 0 || mapOpen ? 'clean' : ['chase', 'chase', 'cockpit', 'chase', 'free'][view], agl: flight.height, stunts, warning,
     arms: fires.has ? { aim: fires.aim && Math.hypot(fires.aim.p.x - (target()?.x ?? 1e9), fires.aim.p.z - (target()?.z ?? 0)) < 2500 ? fires.aim : null, near: fires.near, below: 'Water lands below' } : weapons.now && { aim: weapons.aim, near: weapons.near9 || [], kind: weapons.now.kind },
     glassCockpit: spec.cockpit === 'airliner',
-    names: [...(ghost.shown && mission && !mission.over ? [{ pos: ghost.pos, name: 'Your best', color: '#8fe3ee', info: '' }] : []), ...others.list().filter((o) => o.model && o.model.group.visible).map((o) => ({ pos: o.pos, name: o.name, color: o.color, info: o.d > 950 ? `${(o.d / 1000).toFixed(1)} km` : `${Math.round(o.d)} m` }))],
+    names: [...(balloons.near && balloons.near.d > 160 && on3D() ? [{ pos: balloons.near.pos, name: 'Weather balloon', color: '#ffb27a', info: balloons.near.d > 950 ? `${(balloons.near.d / 1000).toFixed(1)} km` : `${Math.round(balloons.near.d / 10) * 10} m` }] : []), ...(ghost.shown && mission && !mission.over ? [{ pos: ghost.pos, name: 'Your best', color: '#8fe3ee', info: '' }] : []), ...others.list().filter((o) => o.model && o.model.group.visible).map((o) => ({ pos: o.pos, name: o.name, color: o.color, info: o.d > 950 ? `${(o.d / 1000).toFixed(1)} km` : `${Math.round(o.d)} m` }))],
   });
   if ((tick -= dt) > 0) return;
   tick = 0.1;
   panel();
-  if (!mapOpen) miniMap.draw({ pos: flight.pos, hdg: flight.heading, target: target(), gates: mission && !mission.over && mission.gates, gate: mission && mission.i, others: friends(), range: clamp(flight.speed * 11, 2400, 9000) });
+  if (!mapOpen) miniMap.draw({ pos: flight.pos, hdg: flight.heading, target: target(), gates: mission && !mission.over && mission.gates, gate: mission && mission.i, others: friends(), balloons: lost(12000), range: clamp(flight.speed * 11, 2400, 9000) });
   else drawBigMap();
 }
 
@@ -1265,7 +1330,7 @@ function warmFilm() {
     s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
     return [s, cam, target];
   };
-  return warm([puffs.own, cam, linear], full(atmo.cloudMat, atmo.crt), ...[sky.material, atmo.mat, f.camVelMat, f.blurMat, f.downMat, f.upMat].map((m) => full(m)), full(f.finishMat, f.small), ...(f.small ? [full(f.enlargeMat, null)] : []));
+  return warm([puffs.own, cam, linear], [smoke.puffs.own, cam, linear], full(atmo.cloudMat, atmo.crt), ...[sky.material, atmo.mat, f.camVelMat, f.blurMat, f.downMat, f.upMat].map((m) => full(m)), full(f.finishMat, f.small), ...(f.small ? [full(f.enlargeMat, null)] : []));
 }
 function warmWorld() {
   const jobs = warm([scene, camera, atmo.rt], [film.velScene, camera, film.vel]);
@@ -1297,6 +1362,7 @@ async function load() {
   weapons = new Weapons(scene, { sound, puffs, film });
   fires = new Fires(scene, { sound, puffs });
   ghost = new Ghost(scene);
+  balloons = new Balloons(scene);
   sea.setGround(softHeightTexture());
   parked = new Parked(scene, scenery);
   parked.max = isTouch ? 3 : 6;

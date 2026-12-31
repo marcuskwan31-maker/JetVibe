@@ -335,6 +335,7 @@ export class Sea {
 
     // the mirror camera: the same camera, flipped under the water surface (y = 0)
     const rc = this.reflCam;
+    rc.layers.enable(1); // (flames and trails too, see effects.js)
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
     rc.position.set(cam.x, -cam.y, cam.z);

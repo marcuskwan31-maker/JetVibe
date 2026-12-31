@@ -50,6 +50,7 @@ export class Flight {
     this.skim = false; // a flying boat with its belly on the water
     this.skimT = 9; // seconds since it last was
     this.flaps = 0;
+    this.dead = false; // the engine has quit: you can only glide
   }
   // standing on the ground, heading in radians
   park(x, z, heading) {
@@ -89,7 +90,7 @@ export class Flight {
     this.pitch += (input.pitch - this.pitch) * ease;
     this.roll += (input.roll - this.roll) * ease;
     this.yaw += (input.yaw - this.yaw) * ease;
-    this.throttle = clamp(this.throttle + input.throttle * dt * 0.6, 0, 1);
+    this.throttle = this.dead ? 0 : clamp(this.throttle + input.throttle * dt * 0.6, 0, 1);
     if (this.onGround) this.stepGround(dt, input);
     else this.stepAir(dt, input);
   }
@@ -164,7 +165,10 @@ export class Flight {
     const drag = 1 - 0.05 * this.gear - 0.04 * this.flaps;
     const target = (s.slow + this.throttle * (s.fast - s.slow)) * drag;
     const da = clamp((target - this.speed) * 0.35, -s.push * 0.8 - 7, s.push);
-    this.speed += da * dt - f.y * Math.min(110, s.push * 1.7 + 4) * dt;
+    const pull = Math.min(110, s.push * 1.7 + 4);
+    // (gliding: at a good speed you sink about 1 meter for every 11 forward, faster or slower is worse)
+    if (this.dead) this.speed -= pull * (0.06 + 0.02 * (this.speed / (s.approach * 1.2)) ** 2 + 0.012 * this.gear) * dt + f.y * pull * dt;
+    else this.speed += da * dt - f.y * pull * dt;
     this.speed = clamp(this.speed, s.stall * 0.55, s.fast * 1.35);
 
     this.vel.copy(f).multiplyScalar(this.speed * KTS);
@@ -217,6 +221,7 @@ export class Flight {
     if (this.manualGear !== null) this.gear = this.manualGear;
     else if (s.fixedGear) this.gear = 1;
     else if (s.hull && !this.toRunway) this.gear = 0; // (coming down for the fire or the sea, not to land)
+    else if (this.dead && low < 160) this.gear = 1; // (no second try, so out they come)
     else if (this.speed > s.approach * 1.6 || (low > 25 && vy > 1.5 && this.airTime > 1.5 && this.throttle > 0.45)) this.gear = 0;
     else if (low < 330 && this.speed < s.approach * 1.4 && this.airTime > 8 && this.throttle < 0.6) this.gear = 1;
     this.flaps = this.speed < s.approach * 1.2 ? 1 : this.speed < s.approach * 1.45 ? 0.5 : 0;

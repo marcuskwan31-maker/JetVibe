@@ -131,7 +131,7 @@ export class Net {
   }
   // (a message from another browser: check everything)
   state(s) {
-    return { x: num(s.x, -9e4, 9e4), y: num(s.y, -100, 4e4), z: num(s.z, -9e4, 9e4), q: [0, 1, 2, 3].map((i) => num(s.q && s.q[i], -1, 1)), v: num(s.v, 0, 4000), th: num(s.th, 0, 1), g: num(s.g, 0, 1), f: num(s.f, 0, 1), c: s.c ? 1 : 0, r: num(s.r, -1, 1), p: num(s.p, -1, 1), T: num(s.T, 0, 1e13) };
+    return { x: num(s.x, -9e4, 9e4), y: num(s.y, -100, 4e4), z: num(s.z, -9e4, 9e4), q: [0, 1, 2, 3].map((i) => num(s.q && s.q[i], -1, 1)), v: num(s.v, 0, 4000), th: num(s.th, 0, 1), g: num(s.g, 0, 1), f: num(s.f, 0, 1), c: s.c ? 1 : 0, m: num(s.m, 0, 99) | 0, r: num(s.r, -1, 1), p: num(s.p, -1, 1), T: num(s.T, 0, 1e13) };
   }
   event(e) {
     return { k: short(e && e.k, 12), a: short(e && e.a, 60), n: num(e && e.n, -1e9, 1e9) };
@@ -194,6 +194,7 @@ export class Net {
     this.players = (Array.isArray(list) ? list : []).slice(0, MAX_PLAYERS).map((p) => ({ ...this.card(p), id: short(p.id, 80), color: num(p.color, 0, 99) | 0 }));
     for (const p of old) if (!this.players.some((q) => q.id === p.id)) this.on.left(p);
     this.on.room(this.players);
+    if (old.length) for (const p of this.players) if (!old.some((q) => q.id === p.id)) this.on.event(p.id, { k: 'join' });
   }
   close(why) {
     const was = this.active;

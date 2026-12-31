@@ -2,6 +2,7 @@
 // their parts (wheels, flaps, rudders, fans, propellers, engine flames, lights).
 // Nose = -z, up = +y, right wing = +x, meters, (0, 0, 0) = where it balances.
 import * as THREE from 'three';
+import { afterClouds, NEAR } from './effects.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { addSunShadow } from './materials.js';
@@ -179,7 +180,7 @@ const glassFor = (id) => {
 
 // ---------- engine flames ----------
 function flameMaterial() {
-  return new THREE.ShaderMaterial({
+  return afterClouds(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     uniforms: { uT: { value: 0 }, uPow: { value: 0 }, uTint: { value: new THREE.Color(1, 0.45, 0.16) } },
     vertexShader: 'varying vec3 vL; varying vec3 vN; varying vec3 vV; void main(){ vL = position; vN = normalize( normalMatrix * normal ); vec4 mv = modelViewMatrix * vec4( position, 1.0 ); vV = normalize( - mv.xyz ); gl_Position = projectionMatrix * mv; }',
@@ -194,16 +195,16 @@ function flameMaterial() {
         vec3 c = mix( uTint, vec3( 0.55, 0.65, 1.0 ), smoothstep( 0.35, 0.0, z ) * 0.75 ) * ( 0.6 + diamonds * ( 1.0 - z ) );
         gl_FragColor = vec4( c * a * 5.0, 1.0 );
       }`,
-  });
+  }));
 }
 const flameGeo = new THREE.CylinderGeometry(1, 0.22, 1, 20, 8, true).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
 
 // ---------- the blurry disc of a spinning propeller ----------
-const discMat = new THREE.ShaderMaterial({
+const discMat = afterClouds(new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uA: { value: 0 }, uT: { value: 0 } },
   vertexShader: 'varying vec2 vU; void main(){ vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
   fragmentShader: 'varying vec2 vU; uniform float uA, uT; void main(){ float r = length( vU ), a = atan( vU.y, vU.x ); if ( r > 1.0 ) discard; float s = 0.6 + 0.4 * sin( a * 3.0 + uT * 7.0 ); gl_FragColor = vec4( vec3( 0.05 + 0.1 * smoothstep( 0.93, 0.97, r ) ), uA * ( 0.13 + 0.13 * s ) * smoothstep( 0.1, 0.25, r ) * ( r > 0.94 ? 1.6 : 1.0 ) ); }',
-});
+}));
 
 // ---------- lights ----------
 const dot = (() => {
@@ -349,6 +350,9 @@ export class PlaneModel {
       }
     }
     s.spin += dt * s.rpm * 26;
+    const layer = (c.dist || 0) < NEAR ? 1 : 0;
+    for (const f of this.flames) f.layers.set(layer);
+    for (const d of this.discs) d.layers.set(layer);
     if (this.discs.length) {
       for (const d of this.discs) d.visible = s.rpm > 0.2;
       discMat.uniforms.uA.value = Math.min(1, s.rpm * 1.6);

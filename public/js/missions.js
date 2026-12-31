@@ -178,6 +178,8 @@ export const LANDINGS = [
   { id: 'queen', name: 'Queen of the Night', plane: 'b747', at: 'HLD', time: 'night', km: 8, stars: 3, pay: 10000, about: '400 people asleep behind you. Follow the lights.' },
   { id: 'arctic', name: 'Arctic Front', plane: 'b787', at: 'FRO', time: 'morning', km: 7, stars: 4, pay: 13000, wind: 13, about: 'Mist, ice and a strong wind from the side.' },
   { id: 'dream', name: 'The Dream Comes Home', plane: 'an225', at: 'HLD', time: 'golden', km: 9, stars: 4, pay: 15000, about: 'Set the biggest plane ever built down gently.' },
+  { id: 'stick', name: 'Dead Stick', plane: 'c172', at: 'WMR', time: 'day', km: 2.3, dead: true, stars: 3, pay: 9000, about: 'The engine has quit. No throttle, no second try: glide down to the field.' },
+  { id: 'silent', name: 'Silent Giant', plane: 'b787', at: 'SPT', time: 'golden', km: 9, dead: true, stars: 5, pay: 22000, about: 'Both engines are out of fuel, and 296 people are very quiet. Make the runway.' },
   { id: 'black', name: 'Blackbird Recovery', plane: 'sr71', at: 'RVN', time: 'night', km: 12, stars: 5, pay: 20000, about: 'Very little fuel, very little wing, and 185 knots over the fence.' },
 ];
 
@@ -208,7 +210,7 @@ export class Contract {
     else if (!this.overflown && this.need) l.push(['Targets hit', this.hits + ' / ' + this.need], ['At', this.via.name]);
     else if (!this.overflown) l.push(['Overfly', `${this.via.name}, below 600 m`]);
     else if (this.stage === 'fly') l.push(['Fly to', this.dest.name]);
-    else l.push(['Landed', 'Brake to a stop']);
+    else l.push(['Landed', 'Throttle to 0, let it stop']);
     if (this.limit) l.push(['Time left', fmtTime(Math.max(0, this.limit - this.t)), this.limit - this.t < 30 ? 'warn' : '']);
     if (this.kind === 'vip') l.push(['Comfort', `${Math.round(this.comfort)}%`, this.comfort < 60 ? 'warn' : '']);
     return l;
@@ -358,9 +360,17 @@ export class LandingTest {
   }
   lines(g) {
     const f = g.flight;
-    return [['Land at', `${this.a.name}`], ...(this.stage === 'landed' ? [['Landed', 'Brake to a stop']] : [['Speed', `aim for ${g.spec.approach} kts`, f.speed > g.spec.approach * 1.35 ? 'warn' : '']]), ...(this.def.wind ? [['Crosswind', `${Math.round(this.def.wind * 1.94)} kts`]] : [])];
+    return [['Land at', `${this.a.name}`], ...(this.stage === 'landed' ? [['Landed', 'Throttle to 0, let it stop']] : this.def.dead ? this.glide(g) : [['Speed', `aim for ${g.spec.approach} kts`, f.speed > g.spec.approach * 1.35 ? 'warn' : '']]), ...(this.def.wind ? [['Crosswind', `${Math.round(this.def.wind * 1.94)} kts`]] : [])];
+  }
+  // without an engine: will you make it?
+  glide(g) {
+    const f = g.flight, t = this.target, d = Math.hypot(t.x - f.pos.x, t.z - f.pos.z), k = (d + 250) / Math.max(1, f.pos.y - f.wheels - t.y), good = Math.round((g.spec.approach * 1.2) / 5) * 5, v = f.speed / good;
+    const how = d < 900 || k < 1 ? ['Glide', 'Line up, then flare'] : k > 12.2 ? ['Glide', 'Too low, fly straight there', 'warn'] : k < 8 ? ['Glide', 'High: make a few turns', 'warn'] : ['Glide', 'You can make it'];
+    return [how, ['Speed', v < 0.85 ? `nose down, ${good} kts` : v > 1.3 ? `nose up a bit, ${good} kts` : `good, about ${good} kts`, v < 0.85 || v > 1.3 ? 'warn' : '']];
   }
   get target() {
+    const e = this.def.dead && this.e;
+    if (e) return { x: e.x + e.dx * 200, z: e.z + e.dz * 200, y: e.y, label: 'Touch down here' };
     return { x: this.a.x, z: this.a.z, y: this.a.elev, label: this.a.id, airport: this.a };
   }
   update(dt, g) {
@@ -488,6 +498,65 @@ export class FireFight {
   }
 }
 
+// ---------- airshows ----------  (the plane is lent to you)
+// at: the airport with the crowd; secs: how long the show is; par: gold, silver, bronze in points
+export const SHOWS = [
+  { id: 'field', name: 'Westmoor Air Day', plane: 'spitfire', at: 'WMR', time: 'day', secs: 75, stars: 1, pay: 6000, par: [3500, 2000, 900], about: 'A grass field, a warm afternoon and a Merlin engine. Roll, loop and fly low past the crowd.' },
+  { id: 'bay', name: 'Seabright Sunset Show', plane: 'f16', at: 'SBY', time: 'golden', secs: 80, stars: 2, pay: 9000, par: [4000, 2400, 1100], about: 'The whole city is watching from the waterfront, with the towers right next to the runway.' },
+  { id: 'heavy', name: 'Big Bird Display', plane: 'b747', at: 'HLD', time: 'morning', secs: 110, stars: 3, pay: 12000, par: [2500, 1400, 600], about: 'Nobody expects a jumbo jet to do this. Low, slow and very loud.' },
+  { id: 'demo', name: 'Raptor Demo', plane: 'f22', at: 'RVN', time: 'day', secs: 90, stars: 4, pay: 16000, par: [5500, 3300, 1500], about: 'The best display jet there is, in front of people who fly them for a living.' },
+];
+export const SHOW_R = 3600, SHOW_H = 1200, SHOW_SMOKE = 1.25; // how close to stay, how low, what smoke is worth
+export class Airshow {
+  constructor(def, stunts) {
+    this.def = def;
+    this.type = 'show';
+    this.title = def.name;
+    this.a = airport(def.at);
+    this.t = def.secs;
+    this.points = 0;
+    this.started = this.inside = false;
+    stunts.show = this;
+  }
+  lines(g) {
+    const k = this.def.par.findIndex((p) => this.points >= p), next = this.def.par[k < 0 ? 2 : Math.max(0, k - 1)], name = ['gold', 'silver', 'bronze'][k < 0 ? 2 : Math.max(0, k - 1)];
+    return [['Time left', fmtTime(Math.ceil(this.t)), this.t < 15 ? 'warn' : ''], ['Points', this.points.toLocaleString('en-US')], [k === 0 ? 'Gold, keep going' : name[0].toUpperCase() + name.slice(1), next.toLocaleString('en-US'), name],
+      this.started && !this.inside ? ['Crowd', g.flight.pos.y - this.a.elev > SHOW_H ? 'too high to see you' : 'come back closer', 'warn'] : ['Smoke', g.smoke ? 'on, +25%' : 'off', g.smoke ? 'ahead' : 'warn']];
+  }
+  get target() {
+    return { x: this.a.x, y: this.a.elev + 20, z: this.a.z, label: 'Crowd' };
+  }
+  update(dt, g) {
+    const p = g.flight.pos, was = this.inside;
+    this.inside = Math.hypot(p.x - this.a.x, p.z - this.a.z) < SHOW_R && p.y - this.a.elev < SHOW_H;
+    if (this.inside) this.started = true;
+    if (was && !this.inside) g.stunts.pay(g); // (what you did in front of them still counts)
+    if (!this.started) return;
+    if ((this.t -= dt) > 0) return;
+    this.t = 0;
+    g.stunts.pay(g);
+    const n = this.points, k = this.def.par.findIndex((x) => n >= x), id = 'show-' + this.def.id, had = save.medals[id] ?? 9, W = [1, 0.6, 0.35], names = ['Gold', 'Silver', 'Bronze'], rows = [];
+    const record = n > (save.best[id] || 0);
+    if (record) save.best[id] = n;
+    let total = 0;
+    if (k >= 0) {
+      const first = Math.round((this.def.pay * Math.max(0, W[k] - (W[had] || 0))) / 50) * 50, rep = Math.round((this.def.pay * W[k] * 0.14) / 50) * 50;
+      if (first) rows.push([names[k] + ' medal', first]);
+      rows.push(['Display fee', rep]);
+      total = first + rep;
+      if (k < had) save.medals[id] = k;
+    } else rows.push(['No medal this time', 0]);
+    save.flights++;
+    g.finish({ ok: k >= 0, title: k >= 0 ? names[k] + ' medal' : 'The show is over', sub: this.def.name, rows, total, medal: k, record, detail: [['Points', n.toLocaleString('en-US')], ['Gold', this.def.par[0].toLocaleString('en-US')], ['Best trick', this.best ? `${this.best.name}, ${this.best.n.toLocaleString('en-US')}` : '']], again: true });
+  }
+  event() {}
+  // a row of tricks is done
+  score(n, names) {
+    this.points += n;
+    if (!this.best || n > this.best.n) this.best = { n, name: names[0] || 'Low pass' };
+  }
+}
+
 // ---------- stunts ----------
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
 // Everything daring adds to a pot with a multiplier; it's paid out when things calm down.
@@ -505,6 +574,10 @@ export class Stunts {
     this.was = false;
     this.lowT = 0;
     this.stale = {};
+    this.knife = this.close = this.under = this.fastT = this.side = 0;
+    this.lowOn = false;
+    this.bd = undefined;
+    this.show = null; // (in an airshow the tricks earn points instead of money)
   }
   add(name, value, g, once = true) {
     // the same trick over and over pays less and less (until you do something else for a while)
@@ -577,9 +650,19 @@ export class Stunts {
     this.quiet += dt;
     if (this.pot && this.quiet > 3.2) this.bank(g);
   }
+  // (now, even if it isn't quiet yet)
+  pay(g) {
+    if (this.pot) this.bank(g);
+  }
   bank(g) {
     const n = Math.round(Math.min(this.pot * this.mult, 3500) / 5) * 5;
-    if (n >= 60) {
+    if (this.show) {
+      const p = Math.round((this.pot * this.mult * (g.smoke ? SHOW_SMOKE : 1)) / 10) * 10, list = Object.entries(this.names);
+      if (p >= 50) {
+        this.show.score(p, list.length ? [list.map(([k]) => k).slice(0, 2).join(' + ')] : []);
+        g.toast(`+${p.toLocaleString('en-US')} points`, list.map(([k, c]) => (c > 1 ? `${k} ×${c}` : k)).join('  ·  ') || this.last, 'pay');
+      }
+    } else if (n >= 60) {
       earn(n);
       g.toast(`+${money(n)}`, Object.entries(this.names).map(([k, c]) => (c > 1 ? `${k} ×${c}` : k)).join('  ·  ') || this.last, 'pay');
       g.sound.cash();
