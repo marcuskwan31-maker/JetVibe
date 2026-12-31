@@ -1,7 +1,7 @@
 // Everything you click: the home screen, contracts, challenges, hangar, rooms, settings, pause
 // and results. The game itself is in main.js (game.*).
 import { FLEET, byId, CLASSES, paintsFor, money } from './fleet.js';
-import { AIRPORTS, LANDMARKS } from './worlddata.js';
+import { AIRPORTS, PLACES, LANDMARKS } from './worlddata.js';
 import { TIMES } from './atmosphere.js';
 import { save, store, spend, earn, rank, onMoney, resetSave } from './save.js';
 import { contracts, KINDS, RACES, LANDINGS, STRIKES, FIRES, SHOWS, airport, canUse, buildRace, raceTimes, fmtTime } from './missions.js';
@@ -84,7 +84,7 @@ export class UI {
         <button data-go="settings">Settings</button>
         <button data-do="install" ${canInstall() ? '' : 'hidden'}>${installName} <span>Play without internet</span></button>
       </nav>
-      <div class="plate"><div><h2>${esc(p.name)}</h2><p>${CLASSES[p.cls].name}, parked at ${esc(airport(save.home).name)}</p></div>
+      <div class="plate"><div><h2>${esc(p.name)}</h2><p>${CLASSES[p.cls].name}, parked ${airport(save.home).ship ? 'on' : 'at'} ${esc(airport(save.home).name)}</p></div>
       <div class="keys"><kbd>W</kbd> <kbd>S</kbd> nose &nbsp; <kbd>A</kbd> <kbd>D</kbd> roll &nbsp; <kbd>Q</kbd> <kbd>E</kbd> rudder<br><kbd>Shift</kbd> <kbd>Ctrl</kbd> throttle &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>F</kbd> land &nbsp; <kbd>V</kbd> free the mouse &nbsp; <kbd>Tab</kbd> map</div></div>
       <div class="wallet"><b data-cash>${money(save.money)}</b><div>${r.name}</div><div class="bar"><i style="width:${Math.round(r.part * 100)}%"></i></div>${r.next ? `<div style="opacity:.75">${money(r.need)} to ${r.next}</div>` : ''}</div></div>`;
   }
@@ -94,12 +94,12 @@ export class UI {
     const s = this.sel, spec = byId[save.plane];
     if (this.homeWas !== save.home) s.from = this.homeWas = save.home; // (you've landed somewhere else)
     if (!canUse(spec, airport(s.from))) s.from = 'HLD';
-    const rows = AIRPORTS.map((a) => {
+    const rows = PLACES.map((a) => {
       const ok = canUse(spec, a);
-      return `<button class="row ${s.from === a.id ? 'sel' : ''} ${ok ? '' : 'locked'}" data-from="${a.id}" ${ok ? '' : 'disabled'}><div class="t"><span>${a.name}</span></div><div class="m"><span>Runway ${a.len.toLocaleString('en-US')} m</span>${ok ? '' : `<span class="warn">Too short for the ${esc(spec.nick)}</span>`}</div></button>`;
+      return `<button class="row ${s.from === a.id ? 'sel' : ''} ${ok ? '' : 'locked'}" data-from="${a.id}" ${ok ? '' : 'disabled'}><div class="t"><span>${a.name}</span></div><div class="m"><span>${a.ship ? 'Aircraft carrier' : `Runway ${a.len.toLocaleString('en-US')} m`}</span>${ok ? '' : `<span class="warn">${a.ship ? `The ${esc(spec.nick)} has no hook` : `Too short for the ${esc(spec.nick)}`}</span>`}</div></button>`;
     }).join('');
     this.after = () => this.map((x, z) => {
-      const a = AIRPORTS.filter((q) => canUse(spec, q)).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z))[0];
+      const a = PLACES.filter((q) => canUse(spec, q)).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z))[0];
       if (Math.hypot(a.x - x, a.z - z) < 4000) (s.from = a.id), this.redraw();
     }, { home: save.home, sel: s.from, locked: (a) => !canUse(spec, a) });
     return this.sheet('Fly', `<span class="cap" style="margin-top:0">Time of day</span>${this.times(s.time)}
@@ -191,7 +191,7 @@ export class UI {
       <div class="paint-name"><span>${sm.name} smoke</span>${haveSm(sm) ? '<span>N turns it on</span>' : save.money >= sm.price ? `<button class="buy" data-do="smoke">Buy for ${money(sm.price)}</button>` : `<span>${money(sm.price)}</span>`}</div>`;
     const info = `<aside class="info"><h2>${esc(p.name)}</h2><p>${esc(p.about)}</p>
       ${stat('Top speed', Math.pow(p.fast / 1850, 0.55), `${p.fast} kts`)}${stat('Agility', p.turn[1] / 3.1, `${Math.round((p.turn[1] / 3.1) * 100)}%`)}${stat('Runway', p.runway / 1900, `${p.runway.toLocaleString('en-US')} m`)}${stat('Contract pay', Math.pow(p.pay / 12, 0.7), `×${p.pay}`)}
-      ${p.arms ? `<p class="armed">Carries ${Object.entries(p.arms).map(([k, n]) => `<b>${n}</b> ${ARMS[k].name.toLowerCase()}`).join(', ')} for target practice</p>` : ''}${p.tank ? `<p class="armed">Scoops up <b>${p.tank} t</b> of water for forest fires</p>` : ''}
+      ${p.arms ? `<p class="armed">Carries ${Object.entries(p.arms).map(([k, n]) => `<b>${n}</b> ${ARMS[k].name.toLowerCase()}`).join(', ')} for target practice</p>` : ''}${p.deck ? '<p class="armed">Can land on the <b>aircraft carrier</b></p>' : ''}${p.tank ? `<p class="armed">Scoops up <b>${p.tank} t</b> of water for forest fires</p>` : ''}
       <dl class="facts"><dt>First flown in service</dt><dd>${p.year}</dd>${Object.entries(p.facts).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
       <div class="paints">${paints.map((q) => `<button class="paint ${q === now ? 'on' : ''} ${have(q) ? '' : 'locked'}" data-paint="${q.id}" title="${esc(q.name)}" style="background:linear-gradient(115deg, ${q.main} 0 46%, ${q.camo || q.a} 46% 74%, ${q.b} 74%)"></button>`).join('')}</div>
       <div class="paint-name"><span>${esc(now.name)}</span><span>${have(now) ? 'Yours' : money(now.price)}</span></div>${smoke}${act}</aside>`;

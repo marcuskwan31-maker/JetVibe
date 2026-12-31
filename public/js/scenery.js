@@ -6,6 +6,7 @@ import * as W from './worlddata.js';
 import { heightAt, land } from './ground.js';
 import { addSunShadow } from './materials.js';
 import { rng, hash } from './worldnoise.js';
+import { Carrier } from './carrier.js';
 
 export const nightGlow = { value: 0 }; // 1 at night: windows and lamps shine
 export const eye = { value: new THREE.Vector3() }, eyeNear = { value: 3 };
@@ -157,6 +158,7 @@ export class Scenery {
     for (const a of W.AIRPORTS) this.airport(a);
     for (const t of W.TOWNS) this.town(t);
     this.landmarks();
+    this.carrier = new Carrier(this, nightGlow, matchMedia('(pointer: coarse)').matches);
     this.makeLamps();
   }
 

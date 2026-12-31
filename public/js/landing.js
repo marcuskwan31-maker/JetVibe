@@ -1,7 +1,7 @@
 // The landing helper: picks a runway, says one thing at a time to do ("Turn left", "Too high"),
 // and gives a hand while you come in: it eases you towards the middle of the way down, keeps the
 // speed up, and softens the last meters. Whatever you press yourself always counts more.
-import { AIRPORTS } from './worlddata.js';
+import { PLACES } from './worlddata.js';
 import { bestEnd, canUse } from './missions.js';
 import { surfaceAt } from './ground.js';
 import { KTS } from './flight.js';
@@ -9,7 +9,7 @@ import { save } from './save.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const SLOPE = 0.0524; // 3 degrees down...
-export const aim = (e) => clamp(e.len * 0.16, 100, 320); // ...to a spot this far (m) along the runway
+export const aim = (e) => (e.a.ship ? 80 : clamp(e.len * 0.16, 100, 320)); // ...to a spot this far (m) along the runway
 
 export class Landing {
   constructor(touch) {
@@ -41,7 +41,7 @@ export class Landing {
   // the closest airport this plane can land at, with a clear way in
   nearest(f, spec) {
     let best = null, bd = 1e9;
-    for (const a of AIRPORTS) {
+    for (const a of PLACES) {
       if (!canUse(spec, a)) continue;
       const d = Math.hypot(a.x - f.pos.x, a.z - f.pos.z);
       if (d < bd) (bd = d), (best = a);
@@ -56,6 +56,10 @@ export class Landing {
       this.final = false;
       if (!this.end) return void (this.advice = this.mark = null);
       this.mark = null;
+      if (this.end.a.ship) {
+        if (f.held || f.cat) return this.reset();
+        return f.wire || this.where(f.pos, this.end).out > -118 ? this.set('brake', f.wire ? 'Caught' : 'Down', f.wire ? 'The cable stops you' : 'Keep it straight', { good: true }, dt) : this.set('bolt', 'Missed the cables', `${this.touch ? 'Slide the throttle up' : 'Hold Shift'} and fly on for another try`, {}, dt);
+      }
       if (f.speed < 28 || f.throttle > 0.5) return this.reset();
       this.set('brake', f.throttle > 0.04 ? `${this.touch ? 'Slide the throttle down' : 'Hold Ctrl'} to brake` : 'Braking', 'Keep it straight', { good: f.throttle <= 0.04 }, dt);
       return;
@@ -129,12 +133,13 @@ export class Landing {
     const t = this.touch, inv = save.settings.invert, deg = Math.round(Math.abs(this.turn) * 57.3), side = this.turn > 0 ? 'right' : 'left';
     const up = t ? `Push the stick ${inv ? 'down' : 'up'}` : `Hold ${inv ? 'S' : 'W'}`, down = t ? `Push the stick ${inv ? 'up' : 'down'}` : `Hold ${inv ? 'W' : 'S'}`;
     const roll = t ? `Push the stick ${side}` : `Hold ${side === 'left' ? 'A' : 'D'}`, less = t ? 'Slide the throttle down' : 'Hold Ctrl', more = t ? 'Slide the throttle up' : 'Hold Shift';
-    const name = `${e.a.name}, runway ${e.name}`, km = `${(Math.max(0, out) / 1000).toFixed(1)} km to go`, h = f.height, fast = f.speed / spec.approach;
+    const name = e.a.ship ? e.a.name : `${e.a.name}, runway ${e.name}`, km = `${(Math.max(0, out) / 1000).toFixed(1)} km to go`, h = f.height, fast = f.speed / spec.approach;
     const near = this.final && out < G * 1.7, g = { out }, most = save.settings.assist ? 1.55 : 1.3; // (with landing help, the last bit of slowing down happens by itself)
     if (near) (g.x = clamp(this.turn / 0.3, -1, 1)), (g.y = clamp(this.up / (25 + Math.max(0, out) * 0.05), -1, 1)); // the little picture: where the way down is
     const say = (id, main, sub, good) => this.set(id, main, sub, { ...g, good }, dt);
     if (this.hill) return say('up', 'Climb over the hills', up);
-    if (this.final && out < 600 && h < clamp(f.speed * 0.055, 3.5, 9)) return say('flare', fast > 1.4 ? 'Too fast, let it slow down' : 'Nose up a little', `${up} softly, and let the plane settle`);
+    if (this.final && e.a.ship && out < 260 && h < 40) return say('hold', 'Keep it coming', 'Straight into the cables. No need to lift the nose', true);
+    if (this.final && !e.a.ship && out < 600 && h < clamp(f.speed * 0.055, 3.5, 9)) return say('flare', fast > 1.4 ? 'Too fast, let it slow down' : 'Nose up a little', `${up} softly, and let the plane settle`);
     if (fast > most && (near || this.far < G * 2.6)) return say('slow', 'Slow down', `${less} until you're at ${Math.round((spec.approach * (this.final ? 1.05 : 1.35)) / 5) * 5} kts`);
     if (near && fast < 0.9) return say('fast', 'A bit more speed', `${more}. ${spec.approach} kts is good`);
     const eT = Math.abs(this.turn) / (this.last.startsWith('turn') ? 0.07 : near ? 0.12 : 0.2), eH = near ? Math.abs(this.up) / (16 + Math.max(0, out) * 0.02) : 0;
@@ -158,7 +163,7 @@ export class Landing {
     if (input.throttle > 0 && this.final) this.away = 5; // more throttle: you'd rather fly on
     const v = f.speed * KTS, slow = clamp((1.85 - f.speed / spec.approach) / 0.3, 0, 1), G = this.gate(spec), final = this.final;
     if (this.away > 0 || !slow || (final ? this.out > G * 2.2 : this.far > G * 2.6 || f.airTime < 25)) return input;
-    const K = k * slow, low = f.height, out = { ...input }, over = final && this.out < 900 && low < 70, auth = clamp((f.speed - spec.slow * 0.6) / (spec.approach * 2.13), 0.35, 1.15);
+    const K = k * slow, low = f.height, out = { ...input }, ship = this.end.a.ship, over = final && !ship && this.out < 900 && low < 70, auth = clamp((f.speed - spec.slow * 0.6) / (spec.approach * 2.13), 0.35, 1.15);
     // the wheels come out in time
     if (final && f.manualGear === null && low < 330 && f.speed < spec.approach * 1.58) f.gear = 1;
     // steer: bank gently towards where to go
@@ -169,13 +174,13 @@ export class Landing {
     out.yaw = clamp(input.yaw + clamp(this.turn * 3, -1, 1) * 0.6 * K, -1, 1);
     // up and down: along the slope, then a soft round-out just above the runway
     const soft = 1.5 + low * 0.3, slope = final ? v * SLOPE - clamp(this.up * 0.14, -v * 0.07, v * 0.1) : -clamp(this.up * 0.12, -v * 0.1, v * 0.13);
-    const sink = this.hill ? -v * 0.2 : over || (final && low < 16) ? Math.min(soft, Math.max(1.5, slope)) : slope;
+    const sink = this.hill ? -v * 0.2 : over || (final && low < 16 && !ship) ? Math.min(soft, Math.max(1.5, slope)) : slope;
     const want = Math.asin(clamp(-sink / Math.max(20, v), -0.2, 0.22)), now = Math.asin(clamp(f.forward().y, -1, 1)), hold = over ? 1 : 1 - Math.min(1, Math.abs(input.pitch) * 1.3);
     let push = clamp(((want - now) * 2.6) / (auth * spec.turn[0]), over ? -0.7 : -0.35, low < 40 || this.hill ? 1 : 0.6) * K * hold;
-    if ((low < 30 && -f.vel.y > soft * 1.15) || this.hill) push = Math.max(push, clamp(((want - now) * 3) / (auth * spec.turn[0]), 0, 1) * k); // (about to hit something: always)
+    if ((low < 30 && !(ship && final) && -f.vel.y > soft * 1.15) || this.hill) push = Math.max(push, clamp(((want - now) * 3) / (auth * spec.turn[0]), 0, 1) * k); // (about to hit something: always)
     out.pitch = clamp(u.pitch + push, -1, 1);
     // the speed: slowing down is up to you, then it's held
-    if (final && low < 7 && this.out < 300) f.throttle = Math.max(0, f.throttle - dt * 0.8), (out.throttle = 0);
+    if (final && !ship && low < 7 && this.out < 300) f.throttle = Math.max(0, f.throttle - dt * 0.8), (out.throttle = 0);
     else if (f.speed < spec.approach * 1.6 && input.throttle <= 0) {
       const goal = spec.approach * (final && this.out < G * 1.2 ? 1.07 : 1.35), thr = clamp((goal / (1 - 0.05 * f.gear - 0.04 * f.flaps) - spec.slow) / (spec.fast - spec.slow) + (goal - f.speed) * 0.012, 0, 1);
       f.throttle += (thr - f.throttle) * (1 - Math.exp(-2.5 * dt)) * k;

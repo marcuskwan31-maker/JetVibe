@@ -4,7 +4,7 @@
 // The ring on the ground shows where a bomb will land.
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { AIRPORTS, TOWNS } from './worlddata.js';
+import { PLACES, TOWNS } from './worlddata.js';
 import { surfaceAt, heightAt } from './ground.js';
 import { addSunShadow } from './materials.js';
 import { light } from './atmosphere.js';
@@ -40,7 +40,7 @@ const SIZE = { stack: 9, tower: 9, truck: 6, dish: 8, barge: 14, hulk: 30 }; // 
 
 // ---------- simple shapes, coloured per point ----------
 const col = new THREE.Color();
-function part(g, color, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
+export function part(g, color, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
   g = g.index ? g.toNonIndexed() : g;
   g.deleteAttribute('uv');
   g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)));
@@ -50,7 +50,7 @@ function part(g, color, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   return g;
 }
-const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), pipe = (r0, r1, h, n = 12) => new THREE.CylinderGeometry(r0, r1, h, n);
+export const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), pipe = (r0, r1, h, n = 12) => new THREE.CylinderGeometry(r0, r1, h, n);
 const RED = '#a8261a', WHITE = '#e6e8e6', ORANGE = '#d65a12', GREY = '#5d646a', DARK = '#23272b';
 // a red and white board you can see from far away
 const board = (x, y, z, s = 5) => [part(box(s, s, 0.25), WHITE, x, y, z), part(pipe(s * 0.42, s * 0.42, 0.3, 24), RED, x, y, z, 0, Math.PI / 2), part(pipe(s * 0.24, s * 0.24, 0.36, 24), WHITE, x, y, z, 0, Math.PI / 2), part(pipe(s * 0.1, s * 0.1, 0.42, 16), RED, x, y, z, 0, Math.PI / 2)];
@@ -208,7 +208,7 @@ export class Weapons {
     for (const p of [target, from]) {
       if (!p) continue;
       for (const t of TOWNS) if (Math.hypot(p.x - t.x, p.z - t.z) < t.r + (p === target ? 700 : 300)) return t.name;
-      for (const a of AIRPORTS) if (Math.hypot(p.x - a.x, p.z - a.z) < a.len * 0.5 + 300) return a.name;
+      for (const a of PLACES) if (Math.hypot(p.x - a.x, p.z - a.z) < a.len * 0.5 + 300) return a.name;
     }
     return '';
   }

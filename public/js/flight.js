@@ -8,7 +8,7 @@ const tq = new THREE.Quaternion(), fwd = new THREE.Vector3(), right = new THREE.
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 export class Flight {
-  // world: { ground(x, z) -> height, water(x, z), paved(x, z) }
+  // world: { ground(x, z) -> height, water(x, z), paved(x, z), ship(x, z): on the carrier's deck? }
   constructor(world) {
     this.world = world;
     this.pos = new THREE.Vector3();
@@ -51,6 +51,11 @@ export class Flight {
     this.skimT = 9; // seconds since it last was
     this.flaps = 0;
     this.dead = false; // the engine has quit: you can only glide
+    // on the carrier: standing on the catapult ({ left: meters to go, a: how hard it pushes, go }), how hard
+    // the cable pulls (m/s2), and held in place by the deck crew
+    this.cat = null;
+    this.wire = 0;
+    this.held = false;
   }
   // standing on the ground, heading in radians
   park(x, z, heading) {
@@ -103,10 +108,26 @@ export class Flight {
     let a = s.thrust * this.throttle * (1 - Math.min(1, v / top)) - (v > 0.05 ? 0.25 : 0);
     if (!paved) a -= (s.grass ? 0.5 : 2.2) * Math.min(1, v / 5);
     if (this.braking) a -= s.thrust > 8 ? 7 : 5.2;
+    const deck = W.ship(p.x, p.z), cat = this.cat;
+    if (cat) {
+      // the catapult lets go at full throttle
+      if (!cat.go && this.throttle > 0.9) (cat.go = true), this.events.push({ type: 'catapult' });
+      if (!cat.go) v = 0;
+      a = cat.go ? cat.a : 0;
+      this.braking = false;
+    } else if (this.wire) (a = -this.wire), (this.braking = true);
+    else if (this.held) v = a = 0;
     v = Math.max(0, v + a * dt);
+    if (deck && !cat && !this.held && v < 0.5) {
+      // stopped: the crew takes over
+      this.held = true;
+      v = this.wire = this.throttle = 0;
+      this.events.push({ type: 'trapped' });
+    }
+    if (cat && (cat.left -= v * dt) <= 0) (this.cat = null), (this.gp = Math.max(this.gp, 0.1));
     this.speed = v / KTS;
     // steer with the nose wheel: tight when slow, gentle when fast
-    const steer = clamp(input.yaw + input.roll, -1, 1);
+    const steer = cat || this.wire || this.held ? 0 : clamp(input.yaw + input.roll, -1, 1);
     this.steer = (this.steer || 0) + (steer - (this.steer || 0)) * (1 - Math.exp(-4 * dt));
     this.hdg += this.steer * 0.55 * Math.min(1, v / 5) / (1 + v / 16) * dt;
     // nose up to take off; tail-draggers lift their tail first
@@ -120,8 +141,18 @@ export class Flight {
     this.vel.set(dx * v, 0, dz * v);
     p.x += dx * v * dt;
     p.z += dz * v * dt;
+    // over the edge of the deck: flying, if you're fast enough
+    if (deck && !W.ship(p.x, p.z)) {
+      this.cat = null;
+      this.wire = 0;
+      this.onGround = false;
+      this.airTime = 0;
+      this.gp = Math.max(this.gp, v > rot ? 0.08 : 0);
+      this.place();
+      return this.events.push({ type: 'liftoff' });
+    }
     const g = W.ground(p.x, p.z), h = THREE.MathUtils.lerp(this.wheels, this.stand.height, this.stand.pitch ? clamp(this.gp / this.stand.pitch, 0, 1) : 0);
-    const ahead = W.ground(p.x + dx * 12, p.z + dz * 12), slope = (ahead - g) / 12;
+    const ahead = W.ground(p.x + dx * 12, p.z + dz * 12), slope = deck ? 0 : (ahead - g) / 12;
     p.y += (g + h - p.y) * (1 - Math.exp(-14 * dt));
     this.place();
     if (slope) this.quat.multiply(tq.setFromAxisAngle(X, Math.atan(slope)));
@@ -133,6 +164,7 @@ export class Flight {
     if (W.water(p.x, p.z)) return this.events.push({ type: 'crash', why: 'water' });
     if (Math.abs(slope) > 0.3 && v > 12) return this.events.push({ type: 'crash', why: 'ground' });
     // off we go
+    if (this.cat || this.wire || this.held) return;
     if ((v > rot && this.gp > 0.055 && this.pitch > 0.15) || (v > rot * 1.3 && this.throttle > 0.35)) {
       this.onGround = false;
       this.airTime = 0;
@@ -182,7 +214,7 @@ export class Flight {
     }
     // a cushion of air near the ground helps to flare
     const landing = this.gear > 0.5 && this.speed < s.approach * 1.35;
-    if (landing && low < 16 && this.vel.y < -1.2 && input.pitch > -0.3 && f.y < -0.01) {
+    if (landing && low < 16 && !W.ship(p.x, p.z) && this.vel.y < -1.2 && input.pitch > -0.3 && f.y < -0.01) {
       const axis = t2.crossVectors(f, Y).normalize();
       q.premultiply(tq.setFromAxisAngle(axis, (this.easy ? 0.08 : 0.05) * (1 - low / 16) * dt * (this.speed / 60)));
     }
@@ -230,7 +262,7 @@ export class Flight {
     if (low <= 0 && !sea) {
       const sink = Math.max(0, (W.ground(p.x, p.z) - under) / dt - vy), bankNow = Math.abs(this.bank), nose = Math.asin(clamp(f.y, -1, 1));
       if (W.water(p.x, p.z)) return this.events.push({ type: 'crash', why: 'water' });
-      const ground = W.ground(p.x, p.z), steep = Math.abs(W.ground(p.x + f.x * 20, p.z + f.z * 20) - ground) / 20;
+      const ground = W.ground(p.x, p.z), steep = W.ship(p.x, p.z) ? 0 : Math.abs(W.ground(p.x + f.x * 20, p.z + f.z * 20) - ground) / 20;
       const L = this.easy ? [12, 0.5, -0.3, 2] : [9.5, 0.32, -0.24, 1.75]; // how hard, how tilted, how steep, how fast is still fine
       const why = this.skimT < 2 ? 'shore' : steep > 0.3 || sink > 16 ? 'ground' : this.gear < 0.9 ? 'gear' : sink > L[0] ? 'hard' : bankNow > L[1] || nose < L[2] ? 'angle' : this.speed > s.approach * L[3] ? 'fast' : steep > 0.16 ? 'ground' : null;
       if (why) return this.events.push({ type: 'crash', why });

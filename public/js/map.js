@@ -1,6 +1,6 @@
 // The map: made from the terrain itself (colours, hills, water), used for the small map while
 // flying, the big map, and the route picture on the contract board.
-import { AIRPORTS, TOWNS, ROADS, LANDMARKS, ISLANDS, MAP_HALF, MAP_SIZE, MAP_N, smoothLine, lineMeters, rad, hdgDir } from './worlddata.js';
+import { PLACES, TOWNS, ROADS, LANDMARKS, ISLANDS, MAP_HALF, MAP_SIZE, MAP_N, smoothLine, lineMeters, rad, hdgDir } from './worlddata.js';
 import { land } from './ground.js';
 import { save } from './save.js';
 import { RANGES } from './weapons.js';
@@ -90,7 +90,7 @@ export class MiniMap {
     g.drawImage(picture, -MAP_HALF, -MAP_HALF, MAP_SIZE, MAP_SIZE);
     // runways
     g.lineCap = 'butt';
-    for (const a of AIRPORTS) for (const r of a.runways || []) {
+    for (const a of PLACES) for (const r of a.runways || []) {
       const [dx, dz] = hdgDir(r.hdg);
       for (const [w, col] of [[7, 'rgba(6,12,18,0.8)'], [4, '#eef2f4']]) {
         g.strokeStyle = col;
@@ -128,7 +128,7 @@ export class MiniMap {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.font = `600 ${11.5 * dpr}px ${FONT}`;
-    for (const a of AIRPORTS) {
+    for (const a of PLACES) {
       const [x, y] = toScreen(a.x, a.z);
       if (x < 8 || y < 8 || x > W - 8 || y > W - 8) continue;
       g.lineWidth = 3 * dpr;
@@ -322,10 +322,10 @@ export class BigMap {
       g.stroke();
       g.setLineDash([]);
     };
-    (s.offers || []).forEach((o, i) => i !== s.pick && route(AIRPORTS.find((a) => a.id === o.from), AIRPORTS.find((a) => a.id === o.to), 'rgba(255,255,255,0.35)', 1.6));
+    (s.offers || []).forEach((o, i) => i !== s.pick && route(PLACES.find((a) => a.id === o.from), PLACES.find((a) => a.id === o.to), 'rgba(255,255,255,0.35)', 1.6));
     const o = s.offers && s.offers[s.pick];
     if (o) {
-      const a = AIRPORTS.find((q) => q.id === o.from), b = AIRPORTS.find((q) => q.id === o.to);
+      const a = PLACES.find((q) => q.id === o.from), b = PLACES.find((q) => q.id === o.to);
       if (o.via) route(a, o.via, '#ffa53c', 3), route(o.via, b, '#ffa53c', 3), label(o.via.name, X(o.via.x), Y(o.via.z) - 12 * dpr, 13, '#ffd9a8', 600);
       else route(a, b, '#ffa53c', 3);
     }
@@ -337,7 +337,7 @@ export class BigMap {
       g.stroke();
       s.gates.forEach((q, i) => ((g.fillStyle = i ? '#ffa53c' : '#fff'), g.beginPath(), g.arc(X(q.x), Y(q.z), (i ? 2.6 : 5) * dpr, 0, 7), g.fill()));
     }
-    for (const a of AIRPORTS) {
+    for (const a of PLACES) {
       const x = X(a.x), y = Y(a.z), hot = (o && (o.to === a.id || o.from === a.id)) || s.home === a.id || s.sel === a.id, [dx, dz] = hdgDir(a.hdg), L = Math.max(9 * dpr, (a.len / 2) * k);
       g.lineCap = 'round';
       for (const [w, c] of [[6.5, 'rgba(8,16,24,0.75)'], [3.4, s.locked && s.locked(a) ? '#8d99a3' : hot ? '#ffa53c' : '#fff']]) {

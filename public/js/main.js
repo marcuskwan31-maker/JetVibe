@@ -11,7 +11,7 @@ import { Scenery, nightGlow } from './scenery.js';
 import { Bridge } from './bridge.js';
 import { Film, exposure } from './film.js';
 import { Recorder } from './recorder.js';
-import { AIRPORTS, MAP_HALF, rad } from './worlddata.js';
+import { AIRPORTS, PLACES, onShip, MAP_HALF, rad } from './worlddata.js';
 import { byId, paintsFor, money } from './fleet.js';
 import { loadPlane, PlaneModel, cabinLight } from './planes.js';
 import { Flight, KTS } from './flight.js';
@@ -158,7 +158,7 @@ function worldTime(id) {
 }
 
 // ---------- the plane ----------
-const flight = new Flight({ ground: (x, z) => surfaceAt(x, z) + (pavedAt(x, z) ? 0.07 : 0), water: (x, z) => heightAt(x, z) <= 0.05, paved: pavedAt });
+const flight = new Flight({ ground: (x, z) => surfaceAt(x, z) + (pavedAt(x, z) ? 0.07 : 0), water: (x, z) => heightAt(x, z) <= 0.05 && !onShip(x, z), paved: (x, z) => pavedAt(x, z) || onShip(x, z), ship: onShip });
 let model = null, spec = byId.f16, planeKey = '';
 const paintFor = (id) => paintsFor(id).find((p) => p.id === save.paint[id]) || paintsFor(id)[0];
 async function usePlane(id, paint = paintFor(id)) {
@@ -194,7 +194,7 @@ const game = {
   flight, camera, sound, puffs, stunts, spec, model, quality, fps: 0,
   get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
   top: (x, z) => scenery.solids.top(x, z),
-  toast, hint, finish, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startShow, startDaily, toMenu, showPlane, previewTime, resume, again: () => restart && restart(), roomLeft,
+  toast, hint, finish, trap, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startShow, startDaily, toMenu, showPlane, previewTime, resume, again: () => restart && restart(), roomLeft,
   card: () => ({ name: save.settings.name || 'Pilot', plane: save.plane, paint: paintFor(save.plane).id }),
   cardChanged() {
     if (!canUse(byId[save.plane], airport(save.home))) save.home = 'HLD'; // (too big for the runway here)
@@ -310,6 +310,7 @@ async function begin(setup) {
     closeMap();
     setSmoke(false);
     smoke.clear();
+    puffs.list.length = scenery.carrier.steam = 0;
     flight.wind.set(0, 0, 0);
     stunts.reset();
     landing.reset();
@@ -354,6 +355,8 @@ function takeoffEnd(a, to = null) {
   return list.sort((p, q) => cost(p) - cost(q))[0];
 }
 function onRunway(a, to) {
+  if (a.ship) return scenery.carrier.load(flight), void (called = 9);
+  scenery.carrier.free();
   const e = takeoffEnd(a, to), u = model.kit.length * 0.55 + 40;
   flight.park(e.x + e.dx * u, e.z + e.dz * u, e.hdg);
   called = 9;
@@ -376,7 +379,7 @@ function startFree(id = save.home, time = save.settings.time, how = 'runway') {
     }
   });
 }
-const startHint = () => hint(isTouch ? 'Slide the throttle up, then push the stick up to lift off' : `Hold Shift for full throttle, then W at ${spec.rotate} kts to lift off`, 9, isTouch ? '' : 'V frees the mouse. F shows you the way to a runway');
+const startHint = () => flight.cat ? hint(isTouch ? 'Slide the throttle all the way up and the catapult fires' : 'Hold Shift. At full throttle the catapult fires', 9, isTouch ? '' : 'V frees the mouse. F shows you the way to a runway') : hint(isTouch ? 'Slide the throttle up, then push the stick up to lift off' : `Hold Shift for full throttle, then W at ${spec.rotate} kts to lift off`, 9, isTouch ? '' : 'V frees the mouse. F shows you the way to a runway');
 function startContract(o) {
   restart = () => startContract(o);
   return begin(async () => {
@@ -564,6 +567,33 @@ function resume() {
   keys.clear();
   sound.pause(false);
   clock.getDelta();
+}
+
+// ---------- on the carrier ----------
+// the hook has caught cable k (0 to 3)
+function trap(k) {
+  save.traps = (save.traps || 0) + 1;
+  sound.trap();
+  shake = 5;
+  trapped = 0;
+}
+let trapped = 0; // 0: just stopped, 1: the throttle is back, so more throttle means you want to leave
+async function deckCrew() {
+  if (busy) return;
+  busy = true;
+  await fade(true);
+  scenery.carrier.load(flight);
+  puffs.list.length = scenery.carrier.steam = 0;
+  trapped = 0;
+  clearTrails();
+  place();
+  snapCamera();
+  await wait(350);
+  clock.getDelta();
+  busy = false;
+  keys.clear();
+  startHint();
+  await fade(false);
 }
 
 // ---------- messages ----------
@@ -779,7 +809,7 @@ function openMap(on) {
   if (!on) return clock.getDelta();
   bigMap ||= new BigMap($('big-map'), (x, z) => {
     if (mission) return;
-    const a = AIRPORTS.find((q) => Math.hypot(q.x - x, q.z - z) < 1800), r = !a && RANGES.find((q) => Math.hypot(q.x - x, q.z - z) < 1500);
+    const a = PLACES.find((q) => Math.hypot(q.x - x, q.z - z) < 1800), r = !a && RANGES.find((q) => Math.hypot(q.x - x, q.z - z) < 1500);
     if (r) return (waypoint = { x: r.x, z: r.z, y: surfaceAt(r.x, r.z) + 60, label: r.name }), drawBigMap();
     waypoint = a ? { x: a.x, z: a.z, y: a.elev, label: a.id, airport: a } : { x, z, y: surfaceAt(x, z) + 40, label: 'Waypoint' };
     drawBigMap();
@@ -972,9 +1002,10 @@ function updateTrails(dt) {
 }
 
 // ---------- a crash ----------
-const WHY = { water: 'Into the water', gear: 'The wheels were still up', hard: 'Came down too hard', angle: 'Hit the ground at a bad angle', fast: 'Touched down far too fast', ground: 'Hit the ground', object: 'Hit an obstacle', shore: 'Ran onto the shore', plane: 'Hit another plane', trees: 'Into the trees' };
+const WHY = { ship: 'Hit the ship', water: 'Into the water', gear: 'The wheels were still up', hard: 'Came down too hard', angle: 'Hit the ground at a bad angle', fast: 'Touched down far too fast', ground: 'Hit the ground', object: 'Hit an obstacle', shore: 'Ran onto the shore', plane: 'Hit another plane', trees: 'Into the trees' };
 function crash(why) {
   if (crashT > 0) return;
+  if (why === 'ground' && onShip(flight.pos.x, flight.pos.z)) why = 'ship';
   const water = why === 'water';
   crashAt.copy(flight.pos);
   crashAt.y = Math.max(crashAt.y, surfaceAt(crashAt.x, crashAt.z) + 1);
@@ -1026,7 +1057,7 @@ function collisions(dt) {
   // the wing tips, the nose and the tail
   for (const [x, z] of [[sp * 0.47, L * 0.08], [-sp * 0.47, L * 0.08], [0, -L * 0.45], [0, L * 0.45]]) {
     probe.set(x, 0, z).applyQuaternion(f.quat).add(p);
-    if (f.height > 0 && probe.y < surfaceAt(probe.x, probe.z) - (f.height < 6 ? 2.5 : 0.3)) return heightAt(probe.x, probe.z) <= 0 ? 'water' : 'ground';
+    if (f.height > 0 && probe.y < surfaceAt(probe.x, probe.z) - (f.height < 6 ? 2.5 : 0.3)) return onShip(probe.x, probe.z) ? 'ship' : heightAt(probe.x, probe.z) <= 0 ? 'water' : 'ground';
     if (sp > 20 && scenery.solids.hits(probe, 1, 1)) return 'object';
   }
   return null;
@@ -1083,6 +1114,8 @@ function fly1(dt) {
       lastLift = sinceStart;
       called = 9;
     }
+    if (e.type === 'catapult') sound.launch(), (shake = 3);
+    if (e.type === 'trapped') hint(isTouch ? 'Slide the throttle up and the crew takes you to the catapult' : 'Hold Shift and the crew takes you to the catapult', 12);
     if (e.type === 'skim') sound.touchSea(), (shake = 1.6);
     if (e.type === 'touchdown') {
       const hard = clamp(e.fpm / 1400, 0, 1);
@@ -1104,6 +1137,10 @@ function fly1(dt) {
       lastLift = sinceStart;
     }
     if (mission && !mission.over) mission.event(e, game);
+  }
+  if (flight.held) {
+    if (flight.throttle < 0.2) trapped = 1;
+    else if (trapped && flight.throttle > 0.45 && !(mission && mission.over)) return void deckCrew();
   }
   const hit = collisions(dt);
   if (hit) return crash(hit);
@@ -1176,6 +1213,7 @@ function update(dt, newFrame = true) {
   sun.target.updateMatrixWorld();
   ground.update(camera);
   scenery.update(d, performance.now() / 1000, camera, innerHeight);
+  scenery.carrier.update(d, game, playing && on);
   nearby.update(dt, camera, f.vel, state === 'menu' || busy ? 3 : 1);
   sea.update(d, camera, on && playing ? f.pos : null, f.vel, heightAt);
   clouds.update(d, on && playing ? f.pos : null, camera.position);
@@ -1223,7 +1261,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 // draw the water's mirror, then the scene and the air over it into the film finish's picture
 // (seed: a different jitter for each picture of a recorded frame)
 function draw(seed) {
-  shadow.update(model, heightAt, crashT > 0 ? 0 : shade(), camera.near);
+  shadow.update(model, surfaceAt, crashT > 0 ? 0 : shade(), camera.near);
   const t = film.begin();
   scene.fog.near = 20000;
   scene.fog.far = 60000;

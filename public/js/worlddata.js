@@ -50,6 +50,35 @@ export const AIRPORTS = [
   { id: 'TRN', name: 'Tern Island', x: km(20.6), z: km(2.35), hdg: 120, len: 1100, wid: 28, side: -1, size: 1, elev: 8, tight: true },
 ];
 
+// ---------- the aircraft carrier ----------
+// Its deck as [right, forward] in meters from the middle of the ship. The landing deck starts at
+// `start` and is turned to the left, so a plane that misses the cables can fly on past the bow.
+export const DECK = [[-23, -166], [24, -166], [28, -150], [37, -130], [38, -104], [38, 62], [34, 82], [25, 102], [20, 130], [17, 166], [-14, 166], [-17, 130], [-21, 100], [-41, 82], [-42, 36], [-40, -10], [-35, -44], [-26, -120]];
+export const CARRIER = { id: 'SHIP', name: 'HVS Valiant', number: '90', ship: true, x: km(8), z: km(20.5), hdg: 12, elev: 19.6, len: 240, wid: 26, side: 1, size: 0, start: [8, -163], turn: 8.5 };
+CARRIER.at = (u, v) => {
+  // a spot on the ship: u forward, v to the right
+  const h = (CARRIER.hdg * Math.PI) / 180, dx = Math.sin(h), dz = -Math.cos(h);
+  return [CARRIER.x + dx * u - dz * v, CARRIER.z + dz * u + dx * v];
+};
+{
+  const deg = CARRIER.hdg - CARRIER.turn, h = (deg * Math.PI) / 180, [x0, z0] = CARRIER.at(CARRIER.start[1], CARRIER.start[0]), L = CARRIER.len;
+  CARRIER.runways = [{ cx: x0 + (Math.sin(h) * L) / 2, cz: z0 - (Math.cos(h) * L) / 2, x0, z0, hdg: deg, len: L, wid: CARRIER.wid, name1: 'deck', name2: 'deck' }];
+}
+// is this spot on the flight deck?
+export function onShip(x, z) {
+  x -= CARRIER.x;
+  z -= CARRIER.z;
+  if (x * x + z * z > 30000) return false;
+  const h = (CARRIER.hdg * Math.PI) / 180, c = Math.cos(h), s = Math.sin(h), u = x * s - z * c, v = x * c + z * s;
+  let is = false;
+  for (let i = 0, j = DECK.length - 1; i < DECK.length; j = i++) {
+    const [vi, ui] = DECK[i], [vj, uj] = DECK[j];
+    if (ui > u !== uj > u && v < ((vj - vi) * (u - ui)) / (uj - ui) + vi) is = !is;
+  }
+  return is;
+}
+export const PLACES = [...AIRPORTS, CARRIER]; // everywhere you can land
+
 // ---------- towns ----------  r: radius (m); kind: what gets built
 export const TOWNS = [
   { name: 'Seabright', x: km(11.6), z: km(-1.2), r: 1900, kind: 'city' },

@@ -11,6 +11,7 @@
 //   pay          what it earns per km and unit of work, compared to a small plane
 //   high         looks down on it more from behind (a flying wing is only a line from the back)
 //   hull, tank   a flying boat: how deep its belly is (m) and how much water it scoops up (t), see fires.js
+//   deck         strong enough for the aircraft carrier: a hook at the back, and a catapult at the front (carrier.js)
 //   arms         practice bombs and how many it carries (weapons.js), only for the target ranges
 export const CLASSES = {
   light: { name: 'Light aircraft', short: 'Light' },
@@ -28,19 +29,19 @@ export const FLEET = [
     id: 'c172', name: 'Cessna 172', nick: 'Skyhawk', maker: 'Cessna', year: 1956, cls: 'light', price: 0, cockpit: 'light', engine: 'piston', engines: 1,
     about: 'The most-built plane in history. Slow, honest and happy on any strip you can find.',
     facts: { 'Length': '8.3 m', 'Wingspan': '11.0 m', 'Real top speed': '163 kts', 'Seats': '4' },
-    slow: 48, fast: 132, stall: 46, rotate: 54, approach: 62, turn: [0.85, 1.45, 0.4], ease: 6, push: 7, thrust: 3.4, runway: 400, fixedGear: true, grass: true, pax: 3, cargo: 0.3, pay: 1.5,
+    slow: 48, fast: 132, stall: 46, rotate: 54, approach: 62, turn: [0.85, 1.45, 0.4], ease: 6, push: 7, thrust: 3.4, runway: 400, fixedGear: true, grass: true, deck: true, pax: 3, cargo: 0.3, pay: 1.5,
   },
   {
     id: 'f16', name: 'F-16 Fighting Falcon', nick: 'Viper', maker: 'General Dynamics', year: 1978, cls: 'fighter', price: 0, cockpit: 'fighter', engine: 'burner', engines: 1,
     about: 'One engine, a bubble canopy and nine g on tap. The classic all-rounder, and yours from the first day.',
     facts: { 'Length': '15.1 m', 'Wingspan': '10.0 m', 'Real top speed': 'Mach 2.0', 'Crew': '1' },
-    slow: 128, fast: 680, stall: 108, rotate: 132, approach: 150, turn: [1.25, 2.8, 0.45], ease: 8, push: 60, thrust: 10.5, runway: 700, pax: 0, cargo: 1, pay: 1.35, arms: { bomb: 4 },
+    slow: 128, fast: 680, stall: 108, rotate: 132, approach: 150, turn: [1.25, 2.8, 0.45], ease: 8, push: 60, thrust: 10.5, runway: 700, deck: true, pax: 0, cargo: 1, pay: 1.35, arms: { bomb: 4 },
   },
   {
     id: 'spitfire', name: 'Spitfire Mk IX', nick: 'Merlin 66', maker: 'Supermarine', year: 1942, cls: 'warbird', price: 30000, cockpit: 'light', engine: 'merlin', engines: 1,
     about: 'Elliptical wings and a V12 that everybody on the ground looks up for. Dances through low valleys.',
     facts: { 'Length': '9.1 m', 'Wingspan': '11.2 m', 'Real top speed': '354 kts', 'Crew': '1' },
-    slow: 78, fast: 352, stall: 72, rotate: 82, approach: 95, turn: [1.45, 2.7, 0.5], ease: 8, push: 26, thrust: 6, runway: 450, grass: true, tail: 0.235, pax: 0, cargo: 0.3, pay: 2.1,
+    slow: 78, fast: 352, stall: 72, rotate: 82, approach: 95, turn: [1.45, 2.7, 0.5], ease: 8, push: 26, thrust: 6, runway: 450, grass: true, deck: true, tail: 0.235, pax: 0, cargo: 0.3, pay: 2.1,
   },
   {
     id: 'b737', name: 'Boeing 737-800', nick: 'Next Generation', maker: 'Boeing', year: 1998, cls: 'airliner', price: 90000, cockpit: 'airliner', engine: 'fan', engines: 2,
@@ -58,7 +59,7 @@ export const FLEET = [
     id: 'f22', name: 'F-22 Raptor', nick: 'Raptor', maker: 'Lockheed Martin', year: 2005, cls: 'fighter', price: 320000, cockpit: 'fighter', engine: 'burner', engines: 2,
     about: 'Thrust vectoring, supercruise and a shape radar can hardly see. Nothing here turns harder.',
     facts: { 'Length': '18.9 m', 'Wingspan': '13.6 m', 'Real top speed': 'Mach 2.25', 'Crew': '1' },
-    slow: 122, fast: 800, stall: 95, rotate: 128, approach: 145, turn: [1.6, 3.1, 0.55], ease: 9, push: 75, thrust: 13, runway: 650, pax: 0, cargo: 1.5, pay: 1.6, arms: { bomb: 2 },
+    slow: 122, fast: 800, stall: 95, rotate: 128, approach: 145, turn: [1.6, 3.1, 0.55], ease: 9, push: 75, thrust: 13, runway: 650, deck: true, pax: 0, cargo: 1.5, pay: 1.6, arms: { bomb: 2 },
   },
   {
     id: 'b787', name: 'Boeing 787-9', nick: 'Dreamliner', maker: 'Boeing', year: 2014, cls: 'airliner', price: 340000, cockpit: 'airliner', engine: 'fan', engines: 2,

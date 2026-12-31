@@ -200,6 +200,20 @@ export class Sound {
     this.burst(this.noise, 1.9, 0.7, 2400, 260);
     this.burst(this.brown, 1.2, 1.2, 300, 60);
   }
+  // the carrier: the catapult's rush of steam, and the cable
+  launch() {
+    if (!this.ctx) return;
+    this.burst(this.noise, 2.3, 0.55, 900, 5200, 'bandpass');
+    this.burst(this.brown, 2.2, 1.3, 90, 260);
+    this.burst(this.brown, 0.5, 2, 300, 50, 'lowpass', 2.05);
+    this.burst(this.noise, 2.6, 0.16, 4200, 900, 'bandpass', 2.1);
+  }
+  trap() {
+    if (!this.ctx) return;
+    this.burst(this.brown, 0.4, 1.8, 420, 60);
+    this.burst(this.noise, 1.9, 0.22, 2600, 420, 'bandpass', 0.05);
+    this.burst(this.brown, 1.6, 0.7, 240, 60, 'lowpass', 0.1);
+  }
   // a weather balloon
   pop() {
     if (!this.ctx) return;

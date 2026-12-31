@@ -1,7 +1,7 @@
 // Things to do: contracts between airports, ring races, landing challenges, and the stunts and
 // discoveries that pay while you just fly around.
 import * as THREE from 'three';
-import { AIRPORTS, FJORDS, CANYON, BRIDGE, LANDMARKS, hdgDir, rad, smoothLine, lineMeters } from './worlddata.js';
+import { AIRPORTS, PLACES, CARRIER, FJORDS, CANYON, BRIDGE, LANDMARKS, hdgDir, rad, smoothLine, lineMeters } from './worlddata.js';
 import { FLEET, byId, money } from './fleet.js';
 import { save, store, earn } from './save.js';
 import { surfaceAt, heightAt } from './ground.js';
@@ -10,7 +10,7 @@ import { SLOPE, aim } from './landing.js';
 import { RANGES } from './weapons.js';
 import { SITES } from './fires.js';
 
-export const airport = (id) => AIRPORTS.find((a) => a.id === id);
+export const airport = (id) => PLACES.find((a) => a.id === id);
 const km = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) / 1000;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -19,7 +19,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // both ends of every runway: { a: airport, r: runway, name, hdg (radians), x, z (where it starts), len }
 export function ends(a) {
   const list = [];
-  for (const r of a.runways || []) for (const k of [0, 1]) {
+  for (const r of a.runways || []) for (const k of a.ship ? [0] : [0, 1]) {
     const deg = r.hdg + k * 180, [dx, dz] = hdgDir(deg);
     list.push({ a, r, name: k ? r.name2 : r.name1, hdg: rad(deg), x: r.cx - (dx * r.len) / 2, z: r.cz - (dz * r.len) / 2, dx, dz, len: r.len, wid: r.wid, y: a.elev });
   }
@@ -36,24 +36,34 @@ export function bestEnd(a, x, z, need = 0) {
   }
   return best || ends(a)[0];
 }
-export const canUse = (spec, a) => a.len >= spec.runway;
+export const canUse = (spec, a) => (a.ship ? !!spec.deck : a.len >= spec.runway);
 
 // how good was that landing? e: the touchdown event from flight.js
 export function gradeLanding(e, near = null) {
   let hit = null;
-  for (const a of near ? [near] : AIRPORTS) for (const end of ends(a)) {
+  for (const a of near ? [near] : PLACES) for (const end of ends(a)) {
     if (Math.cos(wrap(end.hdg - e.hdg)) < 0) continue;
     const along = (e.x - end.x) * end.dx + (e.z - end.z) * end.dz, across = (e.x - end.x) * -end.dz + (e.z - end.z) * end.dx;
     if (along > -80 && along < end.len + 40 && Math.abs(across) < end.wid / 2 + 12) hit = { end, along, across };
   }
   const soft = clamp(1 - (e.fpm - 90) / 1000, 0, 1);
   if (!hit) return { score: Math.round(soft * 45), soft, name: 'Off the runway', fpm: Math.round(e.fpm), off: null, airport: null };
+  if (hit.end.a.ship) return gradeTrap(e, hit, soft);
   const center = clamp(1 - (Math.abs(hit.across) - 2) / (hit.end.wid / 2), 0, 1);
   const zone = hit.along < 60 ? clamp(hit.along / 60, 0, 1) : clamp(1 - (hit.along - 550) / (hit.end.len * 0.5), 0, 1);
   const straight = clamp(1 - Math.abs(wrap(hit.end.hdg - e.hdg)) / 0.35, 0, 1);
   const score = Math.round((soft * 0.5 + center * 0.2 + zone * 0.2 + straight * 0.1) * 100);
   const name = score >= 93 ? 'Perfect touchdown' : score >= 82 ? 'Smooth landing' : score >= 66 ? 'Good landing' : score >= 45 ? 'Firm landing' : 'Rough landing';
   return { score, soft, center, zone, name, fpm: Math.round(e.fpm), off: Math.abs(hit.across), along: hit.along, airport: hit.end.a, runway: hit.end.name };
+}
+
+// on the carrier: which cable will the hook take? The third is the best, softness hardly counts
+const CABLES = [62, 74, 86, 98];
+function gradeTrap(e, hit, soft) {
+  const wire = CABLES.findIndex((d) => hit.along - 4 < d) + 1, center = clamp(1 - (Math.abs(hit.across) - 1) / 10, 0, 1), straight = clamp(1 - Math.abs(wrap(hit.end.hdg - e.hdg)) / 0.3, 0, 1);
+  const score = wire ? Math.round(([0, 0.76, 0.92, 1, 0.88][wire] * 0.55 + center * 0.3 + straight * 0.15) * 100) : 20;
+  const name = !wire ? 'Missed the cables' : score >= 93 ? 'Perfect trap' : score >= 82 ? 'Clean trap' : score >= 66 ? 'Good trap' : 'Rough trap';
+  return { score, soft, center, wire, name, fpm: Math.round(e.fpm), off: Math.abs(hit.across), along: hit.along, airport: hit.end.a, runway: hit.end.name };
 }
 
 // ---------- contracts ----------
@@ -109,9 +119,16 @@ export function contracts(fromId, spec) {
     if (via) pay += 60 * (km(from, via) + km(via, to) - d) * spec.pay;
     out.push({ id: `${fromId}-${to.id}-${save.flights}-${i}`, from: fromId, to: to.id, km: d, kind, what, rule, limit, time, via, need, pay: Math.round(pay / 50) * 50 });
   }
+  // planes with a hook also fly for the carrier
+  if (spec.deck && from !== CARRIER) {
+    const d = km(from, CARRIER), time = pick(['day', 'golden', 'morning', 'night']);
+    out.pop();
+    out.push({ id: `${fromId}-SHIP-${save.flights}`, from: fromId, to: 'SHIP', km: d, kind: 'deck', what: pick(DECK_LOADS), rule: '', limit: 0, time, via: null, need: 0, pay: Math.round(((120 * d * spec.pay + 950 * Math.pow(spec.pay, 0.75)) * 1.2 + 2500) * (time === 'night' ? 1.3 : 1) / 50) * 50 });
+  }
   return out.sort((a, b) => a.pay - b.pay);
 }
-export const KINDS = { pax: 'Passengers', small: 'Charter', cargo: 'Freight', big: 'Oversize freight', vip: 'VIP', fast: 'Express', patrol: 'Recon', range: 'Target practice', fire: 'Firefighting' };
+const DECK_LOADS = ['the crew\'s mail', 'a replacement pilot', 'spare parts for the catapult', 'fresh fruit for 3,000 people', 'the admiral\'s new hat', 'a radio engineer'];
+export const KINDS = { pax: 'Passengers', small: 'Charter', cargo: 'Freight', big: 'Oversize freight', vip: 'VIP', fast: 'Express', deck: 'Carrier delivery', patrol: 'Recon', range: 'Target practice', fire: 'Firefighting' };
 export const fmtTime = (s, d = 0) => (s === Infinity || s == null ? '--:--' : `${Math.floor(s / 60)}:${(s % 60).toFixed(d).padStart(d ? 3 + d : 2, '0')}`);
 
 // ---------- races ----------
@@ -180,6 +197,8 @@ export const LANDINGS = [
   { id: 'dream', name: 'The Dream Comes Home', plane: 'an225', at: 'HLD', time: 'golden', km: 9, stars: 4, pay: 15000, about: 'Set the biggest plane ever built down gently.' },
   { id: 'stick', name: 'Dead Stick', plane: 'c172', at: 'WMR', time: 'day', km: 2.3, dead: true, stars: 3, pay: 9000, about: 'The engine has quit. No throttle, no second try: glide down to the field.' },
   { id: 'silent', name: 'Silent Giant', plane: 'b787', at: 'SPT', time: 'golden', km: 9, dead: true, stars: 5, pay: 22000, about: 'Both engines are out of fuel, and 296 people are very quiet. Make the runway.' },
+  { id: 'deck', name: 'First Trap', plane: 'f16', at: 'SHIP', time: 'day', km: 4.5, stars: 4, pay: 14000, about: 'A runway of 240 meters with water all around it. Fly the blue frames all the way down and let a cable catch you.' },
+  { id: 'pitch', name: 'Black Water', plane: 'f22', at: 'SHIP', time: 'night', km: 6, wind: 4, stars: 5, pay: 24000, about: 'The same small deck, at night. Pilots say nothing in flying is harder.' },
   { id: 'black', name: 'Blackbird Recovery', plane: 'sr71', at: 'RVN', time: 'night', km: 12, stars: 5, pay: 20000, about: 'Very little fuel, very little wing, and 185 knots over the fence.' },
 ];
 
@@ -210,7 +229,7 @@ export class Contract {
     else if (!this.overflown && this.need) l.push(['Targets hit', this.hits + ' / ' + this.need], ['At', this.via.name]);
     else if (!this.overflown) l.push(['Overfly', `${this.via.name}, below 600 m`]);
     else if (this.stage === 'fly') l.push(['Fly to', this.dest.name]);
-    else l.push(['Landed', 'Throttle to 0, let it stop']);
+    else l.push(['Landed', this.dest.ship ? 'Let the cable stop you' : 'Throttle to 0, let it stop']);
     if (this.limit) l.push(['Time left', fmtTime(Math.max(0, this.limit - this.t)), this.limit - this.t < 30 ? 'warn' : '']);
     if (this.kind === 'vip') l.push(['Comfort', `${Math.round(this.comfort)}%`, this.comfort < 60 ? 'warn' : '']);
     return l;
@@ -360,7 +379,7 @@ export class LandingTest {
   }
   lines(g) {
     const f = g.flight;
-    return [['Land at', `${this.a.name}`], ...(this.stage === 'landed' ? [['Landed', 'Throttle to 0, let it stop']] : this.def.dead ? this.glide(g) : [['Speed', `aim for ${g.spec.approach} kts`, f.speed > g.spec.approach * 1.35 ? 'warn' : '']]), ...(this.def.wind ? [['Crosswind', `${Math.round(this.def.wind * 1.94)} kts`]] : [])];
+    return [['Land at', `${this.a.name}`], ...(this.stage === 'landed' ? [['Landed', this.a.ship ? 'Let the cable stop you' : 'Throttle to 0, let it stop']] : this.def.dead ? this.glide(g) : [['Speed', `aim for ${g.spec.approach} kts`, f.speed > g.spec.approach * 1.35 ? 'warn' : '']]), ...(this.def.wind ? [['Crosswind', `${Math.round(this.def.wind * 1.94)} kts`]] : [])];
   }
   // without an engine: will you make it?
   glide(g) {
@@ -396,7 +415,7 @@ export class LandingTest {
     if (record) save.best[id] = s;
     save.flights++;
     const G = this.grade;
-    g.finish({ ok: k >= 0, title: G.name, sub: this.def.name, rows, total, medal: k, score: s, record, detail: [['Touchdown', `${G.fpm} ft/min`], ['Off the centerline', G.off == null ? 'missed the runway' : `${G.off.toFixed(1)} m`], ['Past the threshold', G.along == null ? '' : `${Math.round(G.along)} m`]], again: true });
+    g.finish({ ok: k >= 0, title: G.name, sub: this.def.name, rows, total, medal: k, score: s, record, detail: [G.wire !== undefined ? ['Cable', `${G.wire} of 4`] : ['Touchdown', `${G.fpm} ft/min`], ['Off the centerline', G.off == null ? 'missed the runway' : `${G.off.toFixed(1)} m`], ['Past the threshold', G.along == null || G.wire !== undefined ? '' : `${Math.round(G.along)} m`]], again: true });
   }
 }
 

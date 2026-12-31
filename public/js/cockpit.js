@@ -4,7 +4,7 @@
 // -z is forward, meters.
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { AIRPORTS } from './worlddata.js';
+import { PLACES } from './worlddata.js';
 
 const FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), D = Math.PI / 180;
@@ -300,7 +300,7 @@ class Glass {
         const dx = (x - s.x) * k, dz = (z - s.z) * k;
         return [dx * Math.cos(h) - dz * Math.sin(h), dx * Math.sin(h) + dz * Math.cos(h)];
       };
-      for (const a of AIRPORTS) {
+      for (const a of PLACES) {
         const [x, y] = at(a.x, a.z);
         if (Math.hypot(x, y) > R - 30) continue;
         const an = a.hdg * D + h, L = Math.max(10, (a.len * k) / 2);

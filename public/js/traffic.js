@@ -1,6 +1,6 @@
 // Other planes: parked at the gates, flying around by themselves, and the other players.
 import * as THREE from 'three';
-import { AIRPORTS, rad } from './worlddata.js';
+import { AIRPORTS, PLACES, rad } from './worlddata.js';
 import { FLEET, byId, paintsFor } from './fleet.js';
 import { loadPlane, PlaneModel } from './planes.js';
 import { surfaceAt } from './ground.js';
@@ -40,8 +40,8 @@ export class Parked {
     let n = 0;
     for (let i = 0; i < gates.length && n < this.max; i++) {
       const [x, z, hdg, size] = gates[i];
-      if (hash(i, a.id.charCodeAt(1)) < 0.2 || Math.hypot(x - busy.x, z - busy.z) < 60) continue;
-      const pool = a.military ? ['f16', 'f22', 'f16', 'b2', 'sr71'] : GATE[size], id = pool[Math.floor(hash(i * 7, a.id.charCodeAt(0)) * pool.length)];
+      if (hash(i, a.id.charCodeAt(1)) < 0.2 || Math.hypot(x - busy.x, z - busy.z) < (a.ship ? 24 : 60)) continue;
+      const pool = a.ship ? ['f16', 'f16', 'f22'] : a.military ? ['f16', 'f22', 'f16', 'b2', 'sr71'] : GATE[size], id = pool[Math.floor(hash(i * 7, a.id.charCodeAt(0)) * pool.length)];
       n++;
       const kit = await loadPlane(id);
       if (this.at !== a) return;
@@ -59,7 +59,7 @@ export class Parked {
     if ((this.t -= dt) < 0) {
       this.t = 1.5;
       let best = null, bd = 5200;
-      for (const a of AIRPORTS) {
+      for (const a of PLACES) {
         const d = Math.hypot(a.x - pos.x, a.z - pos.z);
         if (d < bd) (bd = d), (best = a);
       }
