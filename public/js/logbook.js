@@ -153,8 +153,10 @@ export const doneToday = () => !!save.streak && save.streak.day === today();
 export const prizeNow = (d) => d.prize + Math.min(6, doneToday() ? daysInRow() - 1 : daysInRow()) * 2000;
 // won it: how much it pays (0: already done today)
 export function winDaily(d) {
-  if (doneToday() || d.day !== today()) return 0;
-  const pay = prizeNow(d), n = daysInRow() + 1;
+  // (one that was started before midnight still counts, for its own day)
+  const day = number(d.day), last = save.streak ? number(save.streak.day) : -9, late = number(today()) - day;
+  if (late < 0 || late > 1 || last >= day) return 0;
+  const row = day - last <= 1 ? save.streak.n : 0, pay = d.prize + Math.min(6, row) * 2000, n = row + 1;
   save.streak = { day: d.day, n };
   save.streakBest = Math.max(save.streakBest || 0, n);
   store();

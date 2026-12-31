@@ -324,20 +324,44 @@ export class BigMap {
     };
     g.textAlign = 'center';
     g.textBaseline = 'middle';
+    // names wait here and get a free spot at the end: below, above, or next to their dot
+    const tags = [], marks = [], mark = (x, y, a, b = a) => marks.push([x - a, y - b, x + a, y + b]);
+    const tag = (t, x, y, off, size, color, o = {}) => tags.push({ t, x, y, off: off * dpr, size, color, weight: 500, space: 0, rank: 1, ...o });
+    const names = () => {
+      tags.sort((a, b) => b.rank - a.rank);
+      for (const q of tags) {
+        if (q.x < 0 || q.x > W || q.y < 0 || q.y > H) continue;
+        g.font = `${q.weight} ${q.size * dpr}px ${FONT}`;
+        const h = q.size * 0.56 * dpr, sub = q.sub ? 14 * dpr : 0, w = g.measureText(q.t).width / 2 + (q.t.length * q.space * dpr) / 2 + 2 * dpr, side = w + 12 * dpr, d = q.off, up = -(d || 20 * dpr) - sub, down = d || 20 * dpr;
+        let best = null, least = Infinity;
+        for (const [dx, dy] of [[0, d], [0, up], [side, 0], [-side, 0], [0, down], [w * 0.7, down], [-w * 0.7, down], [w * 0.7, up], [-w * 0.7, up]]) {
+          const x = q.x + dx, y = q.y + dy, a = x - w, b = y - h, c = x + w, e = y + h + sub;
+          let bad = Math.max(0, -a, c - W) * 2 * h + Math.max(0, -b, e - H) * 2 * w;
+          for (const m of marks) bad += Math.max(0, Math.min(c, m[2]) - Math.max(a, m[0])) * Math.max(0, Math.min(e, m[3]) - Math.max(b, m[1]));
+          if (bad < least) (least = bad), (best = [x, y, a, b, c, e]);
+          if (bad < 1) break;
+        }
+        if (q.rank < 2 && least > 6 * h * dpr) continue; // (no room: zoom in to read it)
+        marks.push(best.slice(2));
+        label(q.t, best[0], best[1], q.size, q.color, q.weight, q.space);
+        if (q.sub) label(q.sub, best[0], best[1] + sub, 11.5, 'rgba(255,217,168,0.8)');
+      }
+    };
     if (!s.small) {
-      for (const i of ISLANDS) if (i.label) label(i.name.toUpperCase(), X(i.label[0] * 1000), Y(i.label[1] * 1000), 15, 'rgba(255,255,255,0.75)', 600, 4);
-      if (this.zoom > 1.7) for (const t of TOWNS) label(t.name, X(t.x), Y(t.z), 12, 'rgba(255,240,215,0.85)');
+      for (const i of ISLANDS) if (i.label) tag(i.name.toUpperCase(), X(i.label[0] * 1000), Y(i.label[1] * 1000), 0, 15, 'rgba(255,255,255,0.75)', { weight: 600, space: 4 });
+      if (this.zoom > 1.7) for (const t of TOWNS) tag(t.name, X(t.x), Y(t.z), 0, 12, 'rgba(255,240,215,0.85)', { rank: 0 });
       for (const l of LANDMARKS) {
         const known = save.found.includes(l.id), x = X(l.x), y = Y(l.z);
         g.fillStyle = known ? '#7fd8e6' : 'rgba(255,255,255,0.55)';
         g.beginPath();
         g.arc(x, y, 3.4 * dpr, 0, 7);
         g.fill();
-        if (known || this.zoom > 1.7) label(known ? l.name : '?', x, y - 11 * dpr, 12, known ? '#bfeef5' : 'rgba(255,255,255,0.7)');
+        mark(x, y, 3.4 * dpr);
+        if (known || this.zoom > 1.7) tag(known ? l.name : '?', x, y, -11, 12, known ? '#bfeef5' : 'rgba(255,255,255,0.7)');
       }
-      for (const r of RANGES) range(g, X(r.x), Y(r.z), 6 * dpr), label(r.name, X(r.x), Y(r.z) + 14 * dpr, 12, '#ffd2c4');
+      for (const r of RANGES) range(g, X(r.x), Y(r.z), 6 * dpr), mark(X(r.x), Y(r.z), 6 * dpr), tag(r.name, X(r.x), Y(r.z), 14, 12, '#ffd2c4');
     }
-    if (!s.small) for (const p of PADS) padMark(g, X(p.x), Y(p.z), 6.5 * dpr), this.zoom > 1.7 && label(p.name, X(p.x), Y(p.z) + 14 * dpr, 12, '#d5f2dc');
+    if (!s.small) for (const p of PADS) padMark(g, X(p.x), Y(p.z), 6.5 * dpr), mark(X(p.x), Y(p.z), 6.5 * dpr), this.zoom > 1.7 && tag(p.name, X(p.x), Y(p.z), 14, 12, '#d5f2dc');
     for (const b of s.balloons || []) balloon(g, X(b.home.x), Y(b.home.z), 4.2 * dpr);
     const route = (a, b, color, w, dash) => {
       // a gentle arc looks better than a straight line
@@ -355,7 +379,7 @@ export class BigMap {
     const o = s.offers && s.offers[s.pick];
     if (o) {
       const a = PLACES.find((q) => q.id === o.from), b = PLACES.find((q) => q.id === o.to);
-      if (o.via) route(a, o.via, '#ffa53c', 3), route(o.via, b, '#ffa53c', 3), label(o.via.name, X(o.via.x), Y(o.via.z) - 12 * dpr, 13, '#ffd9a8', 600);
+      if (o.via) route(a, o.via, '#ffa53c', 3), route(o.via, b, '#ffa53c', 3), tag(o.via.name, X(o.via.x), Y(o.via.z), -12, 13, '#ffd9a8', { weight: 600, rank: 4 });
       else route(a, b, '#ffa53c', 3);
     }
     if (s.gates) {
@@ -377,9 +401,10 @@ export class BigMap {
         g.lineTo(x + dx * L, y + dz * L);
         g.stroke();
       }
-      label(s.small ? a.id : a.name, x, y + 17 * dpr, s.small ? 12 : 13.5, hot ? '#ffd9a8' : '#fff', 600);
-      if (s.home === a.id && !s.small) label('You are here', x, y + 31 * dpr, 11.5, 'rgba(255,217,168,0.8)');
+      mark(x, y, Math.abs(dx) * L + 2 * dpr, Math.abs(dz) * L + 2 * dpr);
+      tag(s.small ? a.id : a.name, x, y, Math.max(17, (Math.abs(dz) * L) / dpr + 11), s.small ? 12 : 13.5, hot ? '#ffd9a8' : '#fff', { weight: 600, rank: hot ? 3 : 2, sub: s.home === a.id && !s.small ? 'You are here' : '' });
     }
+    names();
     if (s.area) circle(g, X(s.area.x), Y(s.area.z), s.area.r * k, dpr);
     if (s.waypoint) {
       const x = X(s.waypoint.x), y = Y(s.waypoint.z);

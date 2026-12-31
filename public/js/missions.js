@@ -184,11 +184,12 @@ export function buildRace(def, top = () => -1e3) {
     const a = path[Math.max(0, i - 3)], b = path[Math.min(path.length - 1, i + 3)];
     out.push({ x: path[i][0], y: heights[i], z: path[i][1], hdg: Math.atan2(b[0] - a[0], -(b[1] - a[1])), r: def.r });
   }
-  // long legs: the straight line between two gates has to stay clear of the hills
-  if (def.gap > 2000) for (let pass = 0; pass < 6; pass++) for (let i = 1; i < out.length; i++) {
+  // the straight line between two gates has to stay clear of the hills
+  const free = def.gap > 2000 ? 110 : 32;
+  if (!def.abs && !def.city) for (let pass = 0; pass < 6; pass++) for (let i = 1; i < out.length; i++) {
     const a = out[i - 1], b = out[i];
     let up = 0;
-    for (let k = 1; k < 24; k++) up = Math.max(up, surfaceAt(a.x + ((b.x - a.x) * k) / 24, a.z + ((b.z - a.z) * k) / 24) + 110 - (a.y + ((b.y - a.y) * k) / 24));
+    for (let k = 1; k < 24; k++) up = Math.max(up, surfaceAt(a.x + ((b.x - a.x) * k) / 24, a.z + ((b.z - a.z) * k) / 24) + free - (a.y + ((b.y - a.y) * k) / 24));
     if (up > 0) (a.y += up * 0.6), (b.y += up * 0.6);
   }
   for (const [x, z, y] of def.low || []) {

@@ -90,7 +90,8 @@ export class Life {
     this.fleet = {};
     for (const kind in CARS) {
       const list = this.cars.filter((c) => c.kind === kind), m = mesh(mergeGeometries(CARS[kind]()), list.length);
-      list.forEach((c, i) => ((c.n = i), m.setColorAt(i, col.set(PAINT[Math.floor(R() * PAINT.length)]))));
+      list.forEach((c, i) => ((c.paint = new THREE.Color(PAINT[Math.floor(R() * PAINT.length)])), m.setColorAt(i, c.paint)));
+      m.count = 0;
       this.fleet[kind] = m;
     }
     // ---------- at the airports ----------  (only the nearest one is busy)
@@ -169,7 +170,7 @@ export class Life {
     const cam = g.camera.position, night = light.night + (light.weather.lamps || 0) > 0.3;
     this.t += dt;
     this.L.n = 0;
-    this.drive(dt, cam, night);
+    this.drive(dt, cam, night, g.camera);
     this.airport(dt, cam, night);
     this.wind(g.flight.wind);
     this.birds(dt, g, playing);
@@ -186,27 +187,34 @@ export class Life {
     geo.setDrawRange(0, this.L.n);
     for (const k of ['position', 'aCol', 'aInfo']) geo.attributes[k].needsUpdate = true;
   }
-  drive(dt, cam, night) {
-    const low = cam.y < 2600, seen = {};
+  // (only what is in the picture and big enough to see gets drawn)
+  drive(dt, cam, night, camera) {
+    const low = cam.y < 2600, n = { car: 0, van: 0, truck: 0 };
+    camera.getWorldDirection(v2);
     for (const c of this.cars) {
       c.s += c.dir * c.v * dt;
       if (c.s > c.road.len) (c.s = c.road.len), (c.dir = -1);
       if (c.s < 0) (c.s = 0), (c.dir = 1);
       const m = this.fleet[c.kind], o = along(c.road, c.s, c), side = Math.min(3.2, c.w * 0.22) * c.dir, h = o.h + (c.dir < 0 ? Math.PI : 0), dx = Math.sin(o.h), dz = -Math.cos(o.h), x = o.x - dz * side, z = o.z + dx * side, d = Math.hypot(x - cam.x, z - cam.z);
-      if (!low || d > 7000 || o.y < -5) {
-        m.setMatrixAt(c.n, m4.makeScale(0, 0, 0));
-        continue;
-      }
-      seen[c.kind] = true;
+      if (!low || d > 7000 || o.y < -5) continue;
+      if ((x - cam.x) * v2.x + (o.y - cam.y) * v2.y + (z - cam.z) * v2.z < -30) continue; // behind the camera
+      const shown = d < (c.kind === 'truck' ? 6000 : 4000);
       const t = c.road, a = t[c.i], b = t[c.i + 1], tilt = (Math.atan2(b[1] - a[1], b[3] - a[3]) || 0) * c.dir;
-      this.put(m, c.n, x, o.y, z, h, Math.abs(tilt) < 0.5 ? tilt : 0);
+      if (shown) {
+        m.instanceColor.setXYZ(n[c.kind], c.paint.r, c.paint.g, c.paint.b);
+        this.put(m, n[c.kind]++, x, o.y, z, h, Math.abs(tilt) < 0.5 ? tilt : 0);
+      }
       if (night) {
         const L = c.kind === 'truck' ? 5.7 : 2.3, fx = Math.sin(h), fz = -Math.cos(h);
         this.lamp(x + fx * L, o.y + 0.9, z + fz * L, 1, 0.94, 0.8, 1.5);
         this.lamp(x - fx * L, o.y + 0.9, z - fz * L, 1, 0.08, 0.04, 0.9);
       }
     }
-    for (const k in this.fleet) (this.fleet[k].visible = !!seen[k]), (this.fleet[k].instanceMatrix.needsUpdate = !!seen[k]);
+    for (const k in this.fleet) {
+      const m = this.fleet[k];
+      m.count = n[k];
+      m.visible = m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = n[k] > 0;
+    }
   }
   // what drives around on the nearest apron
   airport(dt, cam, night) {

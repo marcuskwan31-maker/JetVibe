@@ -70,7 +70,7 @@ export class Parked {
       if (best && best !== this.at) this.fill(best, pos).catch(() => {});
       else if (!best && this.at) this.clear();
     }
-    for (const p of this.list) p.model.group.visible = camera.position.distanceTo(p.model.group.position) < 5500;
+    for (const p of this.list) p.model.group.visible = camera.position.distanceTo(p.model.group.position) < Math.min(5500, p.model.kit.length * 200); // (smaller than 3 dots: not drawn)
   }
   hits(p, r) {
     for (const o of this.list) {
@@ -115,7 +115,7 @@ export class Traffic {
       g.position.y = t.y;
       g.quaternion.setFromEuler(e.set(0.03, -hdg, -Math.max(-0.4, Math.min(0.4, turn * 1.6)), 'YXZ'));
       const d = camera.position.distanceTo(g.position);
-      g.visible = d < 16000;
+      g.visible = d < (light.night ? 16000 : Math.min(16000, t.m.kit.length * 260));
       t.d = d;
       if (g.visible) t.m.update(dt, { gear: t.small ? 1 : 0, flaps: 0, throttle: 0.6, night: light.night, dist: d });
       if (t.trail) {
