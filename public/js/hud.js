@@ -58,7 +58,7 @@ export class Hud {
     if (s.view !== 'cockpit' || !s.glassCockpit) {
       const x = H < 520 && W > 640 ? clamp(W * 0.34, 226, 330) : small ? 64 : clamp(W * 0.2, 150, 330), h = small ? 118 : clamp(H * 0.3, 170, 260), y = H * (small ? 0.4 : 0.47);
       this.tape(x, y, h, this.spd, 'left', { unit: 'kts', small: 10, big: 50, px: small ? 0.8 : 1.15, spec: s.spec, flight: f, k });
-      this.tape(W - x, y, h, this.alt, 'right', { unit: 'ft', small: 100, big: 500, px: small ? 0.08 : 0.115, agl: s.agl, vs: f.vel.y * 196.85, k });
+      this.tape(W - x, y, h, this.alt, 'right', { unit: 'ft', small: 100, big: 500, px: small ? 0.08 : 0.115, agl: s.agl, vs: (f.vel.y + f.lift) * 196.85 * (s.spec.glider ? 4 : 1), k });
     }
     if (!f.onGround || f.speed > 30) this.path(W, H, f, s, k);
     if (s.target) this.target(W, H, s, k);

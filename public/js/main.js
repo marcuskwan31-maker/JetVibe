@@ -25,6 +25,7 @@ import { loadPlane, PlaneModel, cabinLight } from './planes.js';
 import { Flight, KTS } from './flight.js';
 import { PlaneShadow, Ribbon, Puffs, renderLate } from './effects.js';
 import { Smoke, SMOKES, smokeKind } from './smoke.js';
+import { Soaring, risingAir } from './soaring.js';
 import { Balloons } from './balloons.js';
 import { save, store, earn, rank } from './save.js';
 import { Contract, Race, LandingTest, Strike, FireFight, Airdrop, Airshow, Stunts, Markers, discover, firstVisit, gradeLanding, ends, bestEnd, airport, canUse } from './missions.js';
@@ -179,7 +180,8 @@ function relight(all) {
 }
 
 // ---------- the plane ----------
-const flight = new Flight({ ground: (x, z) => surfaceAt(x, z) + (pavedAt(x, z) ? 0.07 : 0), water: (x, z) => heightAt(x, z) <= 0.05 && !onShip(x, z) && !padAt(x, z), paved: (x, z) => pavedAt(x, z) || onShip(x, z) || !!padAt(x, z), ship: onShip, pad: padAt });
+const flight = new Flight({ ground: (x, z) => surfaceAt(x, z) + (pavedAt(x, z) ? 0.07 : 0), water: (x, z) => heightAt(x, z) <= 0.05 && !onShip(x, z) && !padAt(x, z), paved: (x, z) => pavedAt(x, z) || onShip(x, z) || !!padAt(x, z), ship: onShip, pad: padAt, rising: risingAir });
+const soaring = new Soaring(scene);
 let model = null, spec = byId.f16, planeKey = '';
 const paintFor = (id) => paintsFor(id).find((p) => p.id === save.paint[id]) || paintsFor(id)[0];
 async function usePlane(id, paint = paintFor(id)) {
@@ -214,7 +216,7 @@ let mission = null, restart = null, crashT = 0, waypoint = null, hintT = 0, mapO
 const crashAt = V(), crashView = V(), tape = new Replay(), photo = new PhotoMode(), radio = new Radio(sound), events = new Events();
 const game = {
   flight, camera, sound, puffs, stunts, spec, model, quality, fps: 0,
-  get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get drops() { return drops; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get company() { return company; }, get life() { return life; }, radio, events, get weather() { return weather; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
+  soaring, get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get drops() { return drops; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get company() { return company; }, get life() { return life; }, radio, events, get weather() { return weather; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
   top: (x, z) => scenery.solids.top(x, z),
   toast, hint, finish, trap, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startDrop, startShow, startSpecial, startDaily, startCareer, playReplay, openPhoto, get replay() { return tape; }, toMenu, showPlane, previewTime, resume, jolt: (k) => (shake = k), again: () => restart && restart(), roomLeft,
   // (friends see the plane you're really in, also when it's lent to you)
@@ -424,8 +426,9 @@ function startFree(id = save.home, time = save.settings.time, how = 'runway', sk
     store();
     if (how === 'air') {
       const e = takeoffEnd(a), x = e.x + e.dx * (e.len + 2500), z = e.z + e.dz * (e.len + 2500);
-      flight.air(x, Math.max(surfaceAt(x, z), a.elev) + 450, z, e.hdg, lerp(spec.slow, spec.fast, 0.45), 0.6);
-      hint(isTouch ? 'Left: steer. Right: throttle' : 'W S nose   A D roll   Shift Ctrl throttle', 6);
+      flight.air(x, Math.max(surfaceAt(x, z), a.elev) + (spec.glider ? 750 : 450), z, e.hdg, lerp(spec.slow, spec.fast, 0.45), 0.6);
+      if (spec.glider) hint('No engine. Fly to the eagles under the clouds and circle with them', 8, isTouch ? 'The down button opens the air brakes' : 'Hold Ctrl for the air brakes when you want to go down');
+      else hint(isTouch ? 'Left: steer. Right: throttle' : 'W S nose   A D roll   Shift Ctrl throttle', 6);
     } else {
       onRunway(a);
       startHint();
@@ -433,7 +436,7 @@ function startFree(id = save.home, time = save.settings.time, how = 'runway', sk
   });
 }
 const HOVER_KEYS = () => (isTouch ? 'Stick: forwards, back and turn. Slider: up and down' : 'W S forwards and back   A D turn   Q E sideways   Shift Ctrl up and down');
-const startHint = () => spec.heli ? hint(isTouch ? 'Slide the throttle above the middle to lift off' : 'Hold Shift to go straight up', 6, HOVER_KEYS()) : flight.cat ? hint(isTouch ? 'Slide the throttle all the way up and the catapult fires' : 'Hold Shift. At full throttle the catapult fires', 9, isTouch ? '' : 'V frees the mouse. F shows you the way to a runway') : hint(isTouch ? 'Slide the throttle up, then push the stick up to lift off' : `Hold Shift for full throttle, then W at ${spec.rotate} kts to lift off`, 9, spec.vtol ? (isTouch ? 'Or tap the hover button and go straight up' : 'Or press J, then hold Shift to go straight up') : isTouch ? '' : 'V frees the mouse. F shows you the way to a runway');
+const startHint = () => spec.glider ? hint(isTouch ? 'Slide the throttle up and the winch pulls you into the air' : 'Hold Shift and the winch pulls you into the air', 9) : spec.heli ? hint(isTouch ? 'Slide the throttle above the middle to lift off' : 'Hold Shift to go straight up', 6, HOVER_KEYS()) : flight.cat ? hint(isTouch ? 'Slide the throttle all the way up and the catapult fires' : 'Hold Shift. At full throttle the catapult fires', 9, isTouch ? '' : 'V frees the mouse. F shows you the way to a runway') : hint(isTouch ? 'Slide the throttle up, then push the stick up to lift off' : `Hold Shift for full throttle, then W at ${spec.rotate} kts to lift off`, 9, spec.vtol ? (isTouch ? 'Or tap the hover button and go straight up' : 'Or press J, then hold Shift to go straight up') : isTouch ? '' : 'V frees the mouse. F shows you the way to a runway');
 function startContract(o) {
   restart = () => startContract(o);
   return begin(async () => {
@@ -526,7 +529,7 @@ function startShow(def) {
     worldTime(def.time);
     await usePlane(def.plane);
     mission = new Airshow(def, stunts);
-    const e = takeoffEnd(mission.a), d = 2400, x = e.x - e.dx * d, z = e.z - e.dz * d;
+    const e = takeoffEnd(mission.a), d = clamp(lerp(spec.slow, spec.fast, 0.5) * 9, 700, 2400), x = e.x - e.dx * d, z = e.z - e.dz * d;
     let y = 0;
     for (let k = 0; k <= 1; k += 0.05) y = Math.max(y, surfaceAt(x + e.dx * d * k, z + e.dz * d * k));
     flight.air(x, Math.max(y, mission.a.elev) + 230, z, e.hdg, lerp(spec.slow, spec.fast, 0.5), 0.6);
@@ -1061,7 +1064,7 @@ function padGoal() {
 }
 // (over the range the targets have their own marks)
 const atRange = () => weapons.near9?.length > 0 && !target()?.airport && RANGES.some((r) => target() && target().label === r.name && Math.hypot(r.x - flight.pos.x, r.z - flight.pos.z) < 7000);
-const target = () => (mission && !mission.over ? mission.target : waypoint || fires.goal() || drops.goal() || events.goal());
+const target = () => (mission && !mission.over ? mission.target : waypoint || fires.goal() || drops.goal() || events.goal() || (spec.glider && !flight.onGround && !flight.tow ? soaring.goal(flight) : null));
 const atZone = () => drops.near.length > 0 && !target()?.airport && drops.zone;
 // Space or the Fire button: the practice bombs
 function fire() {
@@ -1099,7 +1102,7 @@ const trigger = { held: false };
 let offered = false;
 function landHere() {
   if (state !== 'flying' || crashT > 0) return;
-  if (flight.dead) return hint('No engine: glide to the orange mark', 3);
+  if (flight.dead && !spec.glider) return hint('No engine: glide to the orange mark', 3);
   if (mission) return hint(mission.type === 'race' ? 'Finish the race first' : mission.type === 'show' ? 'Finish the show first' : mission.type === 'fire' ? 'Put out the fire first' : mission.type === 'drop' ? 'Deliver the crates first' : mission.type === 'special' ? 'Finish this flight first' : target()?.airport ? `The guide is taking you to ${airport(target().label).name}` : `First: ${target()?.label || 'fill the tank'}`, 3);
   if (waypoint && waypoint.airport) return (waypoint = null), landing.reset(), hint('Landing guide off');
   const n = landing.nearest(flight, spec);
@@ -1110,7 +1113,7 @@ function landHere() {
 // what the landing helper and the blue frames go for this moment
 function guideLanding(dt) {
   const m = mission && !mission.over ? mission : null, t = target();
-  if (m && (m.type === 'race' || m.type === 'fire' || m.type === 'drop' || m.type === 'show' || m.type === 'special' || (flight.dead && !flight.onGround))) return landing.reset();
+  if (m && (m.type === 'race' || m.type === 'fire' || m.type === 'drop' || m.type === 'show' || m.type === 'special' || (flight.dead && !spec.glider && !flight.onGround))) return landing.reset();
   if (flight.hover) return landing.reset();
   landing.update(dt, flight, spec, t && t.airport ? t.airport : null, m && m.type === 'landing' ? (m.e ||= m.end(spec)) : null);
   if (m || waypoint || offered || flight.onGround || flight.airTime < 30 || flight.height > 900 || flight.speed > spec.approach * 1.7 || landing.end || hintT > 0) return;
@@ -1328,7 +1331,7 @@ function collisions(dt) {
 }
 
 // ---------- every frame ----------
-let badgeT = 4, warning = '', called = 9, alarmT = 0, sendT = 0, gearWas = 1;
+let soared = 1e9, badgeT = 4, warning = '', called = 9, alarmT = 0, sendT = 0, gearWas = 1;
 const CALLS = [500, 200, 100, 50, 40, 30, 20, 10];
 function callouts(agl) {
   // heights read out on the way down to a runway
@@ -1374,11 +1377,19 @@ function fly1(dt) {
   }
   save.km += flight.pos.distanceTo(old) / 1000;
   if (flight.speed > save.topSpeed) save.topSpeed = flight.speed;
+  // the best climb in a glider, from the lowest point after the rope
+  if (spec.glider && !flight.onGround && !flight.tow) (soared = Math.min(soared, flight.pos.y)), (save.soared = Math.max(save.soared || 0, flight.pos.y - soared));
+  else soared = 1e9;
   for (const e of flight.events.splice(0)) {
     if (e.type === 'crash') return crash(e.why);
     if (e.type === 'liftoff') {
       lastLift = sinceStart;
       called = 9;
+    }
+    if (e.type === 'release') {
+      sound.gearMove();
+      soared = flight.pos.y;
+      if (!mission) hint(isTouch ? 'The rope is off. Fly to the eagles and circle with them' : 'The rope is off. Fly to the eagles and circle with them', 8, isTouch ? 'The down button opens the air brakes' : 'Hold Ctrl for the air brakes when you want to go down');
     }
     if (e.type === 'catapult') sound.launch(), (shake = 3);
     if (e.type === 'trapped') hint(isTouch ? 'Slide the throttle up and the crew takes you to the catapult' : 'Hold Shift and the crew takes you to the catapult', 12);
@@ -1471,7 +1482,7 @@ function update(dt, newFrame = true) {
   const d = frozen ? 0 : dt;
   place();
   const f = flight, on = crashT <= 0;
-  model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : spec.heli ? 0.72 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, speed: state === 'menu' ? 0 : f.speed, night: light.night, engine: f.dead ? 0 : 1, dist: camera.position.distanceTo(f.pos), bay: weapons.open > 0 || drops.open > 0 ? 1 : 0, hook: spec.deck && f.gear && on && !f.held && !f.cat && (!f.onGround || f.wire) && Math.hypot(f.pos.x - CARRIER.x, f.pos.z - CARRIER.z) < 6000 ? 1 : 0, lift: tape.on ? (tape.lift ? 1 : 0) : spec.vtol && f.hover && !f.hover.out ? 1 : 0 });
+  model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : spec.heli ? 0.72 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, speed: state === 'menu' ? 0 : f.speed, night: light.night, engine: f.dead ? 0 : 1, brake: f.brake, dist: camera.position.distanceTo(f.pos), bay: weapons.open > 0 || drops.open > 0 ? 1 : 0, hook: spec.deck && f.gear && on && !f.held && !f.cat && (!f.onGround || f.wire) && Math.hypot(f.pos.x - CARRIER.x, f.pos.z - CARRIER.z) < 6000 ? 1 : 0, lift: tape.on ? (tape.lift ? 1 : 0) : spec.vtol && f.hover && !f.hover.out ? 1 : 0 });
   if (state === 'flying') ghost.update(d, on && mission && mission.type === 'race' && !mission.over ? mission : null, f, model.group.quaternion);
   if (state !== 'menu' || d) updateCamera(frozen ? 0 : dt);
   const inside = view === 2 && state === 'flying' && on;
@@ -1486,6 +1497,7 @@ function update(dt, newFrame = true) {
     for (const o of others.list()) smoke.trail(o.id, o.model, o.s.m, d, o.d);
   }
   smoke.puffs.update(d, camera);
+  if (d) soaring.update(d, f, state === 'flying' && on && !!spec.glider && !f.onGround, spec.glider ? model.spot('hook', t1) : null);
   balloons.update(d, game, state === 'flying' && (!mission || mission.type === 'contract'));
   if (d && on && (state === 'flying' || (tape.on && model.group.visible))) updateTrails(d);
   others.update(dt, camera);
@@ -1524,13 +1536,14 @@ function update(dt, newFrame = true) {
 // ---------- the page parts of the HUD, ten times a second ----------
 let tick = 0, last = {};
 const put = (id, v, fn) => last[id] !== v && ((last[id] = v), fn(v));
+const hasFlaps = () => Object.keys(model.parts).some((n) => n.startsWith('ctl_flap'));
 function panel() {
   put('thr', Math.round(flight.throttle * 100), (v) => ($('thr-level').style.height = v + '%', $('thr-num').textContent = v));
   put('fire', model.s.fire > 0.4, (v) => $('thr-level').classList.toggle('fire', v));
   const g = model.s.gear, gear = spec.fixedGear ? '' : g > 0.98 ? '<span class="on">Gear down</span>' : g > 0.02 ? '<span class="busy">Gear moving</span>' : '<span>Gear up</span>';
-  put('gear', gear + (flight.onGround && flight.braking && flight.speed > 3 ? '<span class="on">Stopping</span>' : '') + (flight.flaps ? `<span class="on">Flaps ${flight.flaps < 0.4 ? 1 : flight.flaps < 0.8 ? 2 : 'full'}</span>` : ''), (v) => ($('gear').innerHTML = v));
-  const m = mission && !mission.over ? mission : null, ask = !mission && events.now;
-  const html = ask ? `<h3>${esc(ask.name)}</h3><dl>${events.lines().map(([a, b, c]) => `<dt>${esc(a)}</dt><dd class="${c || ''}">${esc(b)}</dd>`).join('')}</dl>` : m ? `<h3>${esc(m.title)}</h3><dl>${m.lines(game).map(([a, b, c]) => `<dt>${esc(a)}</dt><dd class="${c || ''}">${esc(b)}</dd>`).join('')}</dl>` : '';
+  put('gear', gear + (flight.onGround && flight.braking && flight.speed > 3 ? '<span class="on">Stopping</span>' : '') + (flight.brake > 0.3 ? '<span class="busy">Air brakes</span>' : '') + (flight.flaps && hasFlaps() ? `<span class="on">Flaps ${flight.flaps < 0.4 ? 1 : flight.flaps < 0.8 ? 2 : 'full'}</span>` : ''), (v) => ($('gear').innerHTML = v));
+  const m = mission && !mission.over ? mission : null, ask = !mission && events.now, soar = !m && !ask && spec.glider && !flight.onGround;
+  const html = ask ? `<h3>${esc(ask.name)}</h3><dl>${events.lines().map(([a, b, c]) => `<dt>${esc(a)}</dt><dd class="${c || ''}">${esc(b)}</dd>`).join('')}</dl>` : soar ? `<h3>${flight.tow ? 'On the winch' : 'Gliding'}</h3><dl>${soaring.lines(flight).map(([a, b, c]) => `<dt>${esc(a)}</dt><dd class="${c || ''}">${esc(b)}</dd>`).join('')}</dl>` : m ? `<h3>${esc(m.title)}</h3><dl>${m.lines(game).map(([a, b, c]) => `<dt>${esc(a)}</dt><dd class="${c || ''}">${esc(b)}</dd>`).join('')}</dl>` : '';
   const w = weapons.now;
   put('arms', w ? w.kind : fires.has ? 'water' : drops.has ? 'crates' : '', (v) => (($('arms').hidden = !v), v && ($('arm-name').textContent = v === 'water' ? 'Water' : v === 'crates' ? 'Crates' : ARMS[v].name)));
   if (fires.has) {

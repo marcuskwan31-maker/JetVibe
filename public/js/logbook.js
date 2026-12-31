@@ -50,6 +50,7 @@ export const BADGES = [
   ['photo', 'Say Cheese', 'Take 10 pictures on photo flights', 4000, () => save.photos || 0, 10],
   ['raft', 'Lifesaver', 'Find a life raft and drop help', 5000, () => save.rescued || 0, 1],
   ['favour', 'Good Neighbour', 'Do 5 favours that people ask for on the radio', 5000, () => save.favours || 0, 5],
+  ['soar', 'Like an Eagle', 'Climb 600 meters in a glider after the winch lets go', 6000, () => Math.round(save.soared || 0), 600],
   ['duel', 'Bragging Rights', 'Win a race against a friend', 5000, () => save.duels || 0, 1],
   ['pad', 'Rooftop', 'Land on a helipad', 3000, () => (save.pads || []).length, 1],
   ['pads', 'Pinpoint', 'Land on every helipad', 15000, () => (save.pads || []).length, PADS.length],
@@ -101,8 +102,8 @@ function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const RACERS = { pylon: ['p51', 'spitfire', 'extra'], fleet: ['p51', 'f18', 'mig29', 'f35', 'f14'], glacier: ['mig29', 'p51', 'f16'], keys: ['c172', 'spitfire', 'extra', 'f16', 'cl415'], fjord: ['spitfire', 'f16', 'f22', 'mig29'], west: ['spitfire', 'f16', 'p51'], city: ['c172', 'spitfire', 'extra'], canyon: ['spitfire', 'a10', 'f16'], ember: ['spitfire', 'f16', 'f18'], peak: ['spitfire', 'f16', 'f22'], grand: ['f22', 'concorde', 'sr71'] };
-const FROM = { f14: 5, v22: 4, dc3: 4.2, p51: 3.8, mig29: 5.4, g650: 6, c172: 2.6, extra: 3, f35: 5.2, a10: 4.4, beluga: 7, a380: 9, spitfire: 3.6, cl415: 3.6, c130: 4.4, f16: 5, f18: 5, f22: 5.5, b737: 6, b787: 7, b747: 8, b2: 7, concorde: 9, an225: 9, sr71: 12 }; // km out for a landing
+const RACERS = { pylon: ['p51', 'spitfire', 'extra', 'stearman'], fleet: ['p51', 'f18', 'mig29', 'f35', 'f14'], glacier: ['mig29', 'p51', 'f16'], keys: ['c172', 'spitfire', 'extra', 'f16', 'cl415'], fjord: ['spitfire', 'f16', 'f22', 'mig29'], west: ['spitfire', 'f16', 'p51'], city: ['c172', 'spitfire', 'extra', 'stearman'], canyon: ['spitfire', 'a10', 'f16'], ember: ['spitfire', 'f16', 'f18'], peak: ['spitfire', 'f16', 'f22'], grand: ['f22', 'concorde', 'sr71'] };
+const FROM = { f14: 5, v22: 4, dc3: 4.2, p51: 3.8, mig29: 5.4, g650: 6, c172: 2.6, stearman: 2.5, extra: 3, f35: 5.2, a10: 4.4, beluga: 7, a380: 9, spitfire: 3.6, cl415: 3.6, c130: 4.4, f16: 5, f18: 5, f22: 5.5, b737: 6, b787: 7, b747: 8, b2: 7, concorde: 9, an225: 9, sr71: 12 }; // km out for a landing
 const WEEK = ['drop', 'landing', 'fire', 'show', 'special', 'strike', 'race'];
 let made = null;
 // { day, kind, def, plane, time, title, goal, prize }: needs the land to be loaded

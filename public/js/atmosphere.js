@@ -180,7 +180,7 @@ const AIR_GLSL = /* glsl */ `
       float fog = uFogD * exp( - y / uFogH );
       vec3 sR = BETA_R * rR * 0.6; // (a clear day: less haze than average air)
       float sM = BETA_M * rM + fog;
-      vec3 ext = sR + BETA_M_EXT * rM + fog;
+      vec3 ext = max( sR + BETA_M_EXT * rM + fog, vec3( 1e-20 ) ); // (straight up, far out in space, there's nothing: without this it's 0 / 0 and a black hole in the sky)
       // do the mountains block the sun here?
       float sh = texture2D( uShadowH, ${SHADOW_UV("p.xz")} ).r;
       float lit = smoothstep( - 25.0, 25.0, p.y - sh );

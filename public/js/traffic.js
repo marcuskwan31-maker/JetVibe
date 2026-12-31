@@ -14,7 +14,7 @@ const hash = (a, b) => {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
-const GATE = [['c172', 'extra', 'h145', 'p51', 'c172', 'spitfire', 'dc3'], ['b737', 'g650', 'dc3', 'b737', 'b787'], ['b747', 'an225', 'a380', 'b787', 'beluga', 'concorde']];
+const GATE = [['c172', 'extra', 'h145', 'stearman', 'p51', 'c172', 'ask21', 'spitfire', 'dc3'], ['b737', 'g650', 'dc3', 'b737', 'b787'], ['b747', 'an225', 'a380', 'b787', 'beluga', 'concorde']];
 const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
 
 // ---------- parked planes ----------

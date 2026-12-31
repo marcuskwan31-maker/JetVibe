@@ -140,6 +140,8 @@ const BODY = {
   f35: { fin: [9.8, 14.4, 0.5, 2.8], title: [12.9, 1.75, 0.45] },
   a10: { fin: [13.2, 15.6, -0.25, 2.45], title: [14.35, 1.62, 0.5] },
   extra: { fin: [5.3, 6.9, 0.2, 1.55], title: [4.25, 0.03, 0.26] },
+  ask21: { fin: [6.75, 8.35, 0.3, 1.5], title: [4.95, 0.08, 0.17] },
+  stearman: { fin: [5.7, 7.55, 0.35, 1.6], title: [4.95, 0.0, 0.42] },
   f14: { fin: [12.9, 17.7, 0.45, 3.05], title: [15.75, 1.75, 0.5] },
   v22: { fin: [14.9, 17.2, 0.05, 3.2], win: [[4.6, 9.6, 0.42, 2.4, 0.4, 0.4]], doors: [[3.55, -0.1, 0.74, 1.55]], title: [4.15, -0.02, 0.27], tail: 16.1, screen: [] },
   f18: { fin: [11.5, 17.4, 0.45, 3.05], title: [14.75, 1.9, 0.5] },
@@ -352,6 +354,32 @@ const LOOKS = {
     p.curve([[0.4, -0.08], [2.6, -0.18, 1.4, -0.24], [7, 0.36, 5.2, -0.1], [7, 0.5], [2.6, -0.12, 5.2, -0.02], [0.4, -0.04, 1.4, -0.18]], c.b);
     p.text(c.title, B.title[0], -0.24, 0.2, c.a, s, { weight: 700, italic: true });
     p.text('330', 6.15, 0.98, 0.34, c.main, s, { align: 'center', italic: true });
+  },
+  // the glider: white, because white stays cool in the sun, with one bright line and a big letter on the fin
+  sail(p, s, c, L, B) {
+    p.curve([[-0.1, -0.3], [2.6, -0.3, 1.2, -0.32], [6.6, 0.15, 4.6, -0.22], [8.6, 0.23], [8.6, 0.31], [6.6, 0.24, 7.4, 0.3], [2.6, -0.16, 4.6, -0.04], [-0.1, -0.2, 1.2, -0.2]], c.a);
+    p.curve([[-0.1, -0.36], [2.6, -0.36, 1.2, -0.38], [6.6, 0.11, 4.6, -0.28], [6.6, 0.14], [2.6, -0.32, 4.6, -0.24], [-0.1, -0.32, 1.2, -0.34]], c.b);
+    p.poly([[6.9, 1.24], [8.6, 1.24], [8.6, 1.6], [6.9, 1.6]], c.a);
+    p.text(c.num, 7.82, 0.79, 0.52, c.a, s, { align: 'center', weight: 700 });
+    p.text(c.title, 4.7, 0.1, 0.17, c.b, s, { weight: 600 });
+    p.line([[0.62, -0.02], [2.9, 0.08]], 0.012, 'rgba(40,46,52,0.35)');
+  },
+  // the biplane: a striped rudder and a big number, or the colours of a flying circus
+  trainer(p, s, c, L, B) {
+    if (c.circus) {
+      // rays from the nose, and stars
+      for (let i = 0; i < 5; i++) p.poly([[0.7, 0.0], [5.2, -0.62 + i * 0.27], [5.2, -0.5 + i * 0.27]], c.a);
+      p.poly([[6.1, 0.3], [8, 0.3], [8, 0.72], [6.1, 0.72]], c.a);
+      p.poly([[6.1, 1.12], [8, 1.12], [8, 1.36], [6.1, 1.36]], c.a);
+      p.rect(3.55, -0.33, 1.72, 0.6, c.main, 0.06);
+      p.text(c.title, 4.4, -0.03, 0.46, c.a, s, { align: 'center', weight: 800, italic: true });
+      return;
+    }
+    p.poly([[6.62, 0.1], [6.98, 0.1], [6.98, 1.7], [6.62, 1.7]], c.main);
+    for (let i = 0; i < 8; i++) p.poly([[6.86, 0.24 + i * 0.17], [8, 0.24 + i * 0.17], [8, 0.41 + i * 0.17], [6.86, 0.41 + i * 0.17]], i % 2 ? '#eef0ea' : c.b);
+    p.poly([[5.32, -1], [5.56, -1], [5.56, 1], [5.32, 1]], c.a);
+    p.text(c.title, 4.62, 0.0, 0.5, c.a, s, { align: 'center', weight: 700 });
+    p.text('HALDEN FLYING SCHOOL', 3.05, 0.14, 0.1, c.a, s, { align: 'center', weight: 600 });
   },
   // from the aircraft carrier: a big number on the nose, stripes at the top of the fins
   navy(p, s, c, L, B) {

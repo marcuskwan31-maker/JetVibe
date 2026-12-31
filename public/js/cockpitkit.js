@@ -22,7 +22,7 @@ const grain = (() => {
 const std = (color, roughness = 0.85, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, side: THREE.DoubleSide, ...extra });
 export const M = {
   wood: std(0x5a3520, 0.35), shield: std(0x2b2c2f, 0.97), panel: std(0x69727a, 0.75), dark: std(0x3b4046, 0.8), black: std(0x191a1c, 0.6), grey: std(0x7d8487, 0.7), beige: std(0xa39c8d, 0.85),
-  airbus: std(0x76848f, 0.78), airbus2: std(0x5d6a74, 0.78), coal: std(0x2c3034, 0.75), lens: std(0x10241f, 0.08, 0.4), green: std(0x4b5a44, 0.8), tan: std(0x857a69, 0.8), brown: std(0x4a4138, 0.75), slate: std(0x53595e, 0.75), steel: std(0x5a666d, 0.75), pale: std(0xaeb3b0, 0.75), turquoise: std(0x5c8f88, 0.8), turquoise2: std(0x477a75, 0.8), metal: std(0xa5a9ac, 0.38, 0.75), red: std(0xa8241c, 0.5), white: std(0xd9dcd8, 0.5), yellow: std(0xd8a21c, 0.5), leather: std(0x3a2d24, 0.8), frame: std(0x33383c, 0.7),
+  airbus: std(0x76848f, 0.78), airbus2: std(0x5d6a74, 0.78), coal: std(0x2c3034, 0.75), lens: std(0x10241f, 0.08, 0.4), green: std(0x4b5a44, 0.8), tan: std(0x857a69, 0.8), brown: std(0x4a4138, 0.75), slate: std(0x53595e, 0.75), steel: std(0x5a666d, 0.75), pale: std(0xaeb3b0, 0.75), turquoise: std(0x5c8f88, 0.8), turquoise2: std(0x477a75, 0.8), metal: std(0xa5a9ac, 0.38, 0.75), red: std(0xa8241c, 0.5), navy: std(0x1f4f8c, 0.5), white: std(0xd9dcd8, 0.5), yellow: std(0xd8a21c, 0.5), leather: std(0x3a2d24, 0.8), frame: std(0x33383c, 0.7),
   glow: new THREE.MeshBasicMaterial({ color: 0xffb765 }), glowG: new THREE.MeshBasicMaterial({ color: 0x63e08e }), glowB: new THREE.MeshBasicMaterial({ color: 0x8fd8ff }),
 };
 for (const k in M) if (M[k].isMeshStandardMaterial) M[k].map = grain;

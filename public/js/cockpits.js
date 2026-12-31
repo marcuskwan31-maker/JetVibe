@@ -512,6 +512,83 @@ function extra(G) {
   return { group: b.done(), column: col, levers: (t) => (thr.position.z = -0.06 - t * 0.16) };
 }
 
+function ask21(G) {
+  // hardly anything: a small round panel on a post, a stick, two handles, and a thread of wool on the glass
+  const b = new Build(), T = -0.3, z = -0.6;
+  shield(b, -0.17, 0.17, T, -0.56, -0.86, 'shield', 0.07);
+  b.sheet('coal', [-0.17, T - 0.05, z], [0.17, T - 0.05, z], [0.13, -0.66, z + 0.05], [-0.13, -0.66, z + 0.05]);
+  dials(b, G.dials, [[-0.075, -0.415, z + 0.022, 0.05, 0, 0, -0.1], [0.075, -0.415, z + 0.022, 0.05, 2, 0, -0.1], [-0.075, -0.53, z + 0.034, 0.05, 2, 1, -0.1], [0.075, -0.53, z + 0.034, 0.05, 1, 1, -0.1]]);
+  b.cyl('yellow', 0.02, 0.02, 0.022, [0, -0.62, z + 0.07], [Math.PI / 2, 0, 0], null, 16); // (lets go of the rope)
+  b.box('coal', 0.12, 0.3, 0.1, [0, -0.78, z + 0.01], [0.1, 0, 0], null, 0.02);
+  for (const k of [-1, 1]) {
+    const rail = [[k * 0.03, T - 0.03, -1.32], [k * 0.13, T - 0.02, -1.2], [k * 0.235, T - 0.005, -0.95], [k * 0.31, T + 0.01, -0.6], [k * 0.345, T + 0.02, -0.15], [k * 0.35, T + 0.025, 0.7]];
+    b.tube('white', rail, 0.016, null, 60);
+    b.strip('pale', rail, rail.map(([x, y, q]) => [x * 0.96, -0.86, Math.max(q, -1.0)]));
+    b.strip('white', rail.slice(0, 5), [[k * 0.02, T - 0.05, -1.24], [k * 0.09, T - 0.05, -1.08], [k * 0.17, T - 0.07, -0.86], [k * 0.25, T - 0.08, -0.55], [k * 0.29, T - 0.08, -0.12]]);
+  }
+  // the nose in front of the panel
+  const lip = [[0.0, T - 0.035, -1.36], [0.03, T - 0.03, -1.32], [0.13, T - 0.02, -1.2], [0.235, T - 0.005, -0.95], [0.3, T + 0.008, -0.68]], hood = lip.map(([x, y, q], i) => [0, y + [0, 0.012, 0.045, 0.05, -0.02][i], q]);
+  for (const k of [-1, 1]) b.strip('white', lip.map(([x, y, q]) => [k * x, y, q]), lip.map(([x, y, q], i) => [k * x * 0.5, y + (hood[i][1] - y) * 0.8, q])), b.strip('white', lip.map(([x, y, q], i) => [k * x * 0.5, y + (hood[i][1] - y) * 0.8, q]), hood);
+  // the frame of the front cover, behind your head
+  b.tube('white', [[-0.35, T + 0.02, 0.24], [-0.32, 0.03, 0.24], [-0.19, 0.24, 0.24], [0, 0.3, 0.24], [0.19, 0.24, 0.24], [0.32, 0.03, 0.24], [0.35, T + 0.02, 0.24]], 0.017);
+  // the wool: it shows if you fly straight
+  const wool = new THREE.Group();
+  wool.position.set(0, -0.045, -0.78);
+  b.g.add(wool);
+  b.bar('red', [0, 0, 0], [0, 0.028, 0.13], 0.0035, 0.0035, wool);
+  b.box('leather', 0.38, 0.7, 0.1, [0, -0.36, 0.34], [-0.6, 0, 0], null, 0.03);
+  b.sheet('coal', [-0.36, -0.86, 0.7], [0.36, -0.86, 0.7], [0.3, -0.86, -1.1], [-0.3, -0.86, -1.1]);
+  // the blue handle moves the air brakes, the green one trims
+  const brake = new THREE.Group();
+  brake.position.set(-0.285, -0.44, -0.3);
+  b.g.add(brake);
+  b.cyl('metal', 0.007, 0.007, 0.16, [0, 0, 0], [Math.PI / 2, 0, 0], brake);
+  b.cyl('glowB', 0.014, 0.014, 0.07, [0.02, 0.0, 0.07], [0, 0, Math.PI / 2], brake, 14);
+  b.cyl('metal', 0.006, 0.006, 0.1, [-0.285, -0.52, -0.1], [0, 0, 0]);
+  b.cyl('green', 0.015, 0.015, 0.03, [-0.285, -0.47, -0.1], [0, 0, 0], null, 14);
+  const col = stick(b, [0, -0.84, -0.3], 0.27);
+  return { group: b.done(), column: col, levers: () => {}, tick: (t, s) => ((brake.position.z = -0.3 + s.brake * 0.17), wool.rotation.set(Math.sin(t * 17) * 0.02, Math.sin(t * 9) * 0.05 - s.yaw * 0.6 + s.roll * 0.12, 0)) };
+}
+
+function stearman(G) {
+  // the back seat of an open biplane: leather around the edge, a small windscreen, and wings and wires in front of you
+  const b = new Build(), T = -0.25, z = -0.55;
+  // the rim of the hole in the body
+  const ring = Array.from({ length: 25 }, (_, i) => { const a = (i / 24) * Math.PI * 2; return [Math.sin(a) * 0.36, T - 0.02 - 0.05 * Math.sin(a) ** 2, -0.12 - Math.cos(a) * 0.43]; });
+  b.tube('leather', ring, 0.03, null, 80);
+  b.sheet('black', [-0.33, T - 0.03, z], [0.33, T - 0.03, z], [0.28, -0.7, z + 0.03], [-0.28, -0.7, z + 0.03]);
+  dials(b, G.dials, [[-0.125, -0.365, z + 0.02, 0.05, 0, 0, -0.05], [0, -0.355, z + 0.02, 0.054, 1, 1, -0.05], [0.125, -0.365, z + 0.02, 0.05, 2, 0, -0.05], [-0.125, -0.485, z + 0.026, 0.046, 3, 0, -0.05], [0, -0.485, z + 0.026, 0.046, 0, 1, -0.05], [0.125, -0.485, z + 0.026, 0.046, 4, 0, -0.05], [0.235, -0.42, z + 0.02, 0.032, 4, 1, -0.05], [-0.235, -0.42, z + 0.02, 0.032, 2, 1, -0.05]]);
+  b.buttons(5, 1, 0.24, 0.024, [0, -0.575, z + 0.034], [0, 0, 0], { knobs: 0.8, seed: 5 });
+  // the windscreen: three small panes in a thin frame
+  const y0 = T + 0.015, y1 = T + 0.2;
+  for (const [a, c] of [[[-0.12, y0, -0.66], [-0.1, y1, -0.57]], [[0.12, y0, -0.66], [0.1, y1, -0.57]], [[-0.1, y1, -0.57], [0.1, y1, -0.57]], [[-0.12, y0, -0.66], [0.12, y0, -0.66]], [[-0.1, y1, -0.57], [-0.21, y1 - 0.05, -0.45]], [[0.1, y1, -0.57], [0.21, y1 - 0.05, -0.45]], [[-0.21, y1 - 0.05, -0.45], [-0.25, y0 - 0.02, -0.48]], [[0.21, y1 - 0.05, -0.45], [0.25, y0 - 0.02, -0.48]]]) b.bar('metal', a, c, 0.008, 0.008);
+  b.pane(0.21, 0.19, [0, (y0 + y1) / 2, -0.615], [-0.45, 0, 0]);
+  // the body in front of you, the other seat, and the round engine
+  const top = [[-0.42, -0.62, 0], [-0.4, -0.42, 0], [-0.28, -0.3, 0], [-0.12, -0.262, 0], [0.12, -0.262, 0], [0.28, -0.3, 0], [0.4, -0.42, 0], [0.42, -0.62, 0]], at = (q, k = 1) => top.map(([x, y]) => [x * k, y, q]);
+  b.strip('navy', at(-0.55), at(-2.35, 0.98));
+  b.tube('leather', Array.from({ length: 25 }, (_, i) => { const a = (i / 24) * Math.PI * 2; return [Math.sin(a) * 0.3, -0.268 - 0.1 * Math.sin(a) ** 2, -1.24 - Math.cos(a) * 0.37]; }), 0.026, null, 70);
+  b.sheet('black', [-0.2, -0.262, -0.96], [0.2, -0.262, -0.96], [0.2, -0.262, -1.52], [-0.2, -0.262, -1.52]);
+  for (const k of [-1, 1]) b.bar('metal', [k * 0.11, -0.25, -1.68], [k * 0.1, -0.05, -1.6], 0.01, 0.01);
+  b.bar('metal', [-0.1, -0.05, -1.6], [0.1, -0.05, -1.6], 0.01, 0.01);
+  for (let i = 0; i < 7; i++) {
+    const a = ((i + 0.5) / 7) * Math.PI * 2, x = Math.sin(a) * 0.42, y = -0.72 + Math.cos(a) * 0.42;
+    if (y > -0.75) for (let n = 0; n < 4; n++) b.cyl(n % 2 ? 'black' : 'metal', 0.1, 0.1, 0.05, [Math.sin(a) * (0.3 + n * 0.07), -0.72 + Math.cos(a) * (0.3 + n * 0.07), -2.75], [0, 0, -a], null, 16);
+  }
+  // both wings, with the struts and the wires between them
+  for (const k of [-1, 1]) {
+    const W = (m, y, q0, q1, x0, x1, up) => (b.sheet(m, [k * x0, y, q0], [k * x1, y + up, q0], [k * x1, y + up, q1], [k * x0, y, q1]), b.bar(m, [k * x0, y + 0.03, q1], [k * x1, y + up + 0.03, q1], 0.09, 0.05), b.bar(m, [k * x0, y + 0.02, q0], [k * x1, y + up + 0.02, q0], 0.02, 0.04));
+    W('yellow', 0.53, -1.02, -2.4, 0, 4.7, 0.1);
+    W('yellow', -1.2, -0.42, -1.82, 0.42, 4.6, 0.1);
+    for (const [a, c] of [[[0.4, -0.45, -2.15], [0.62, 0.53, -2.1]], [[0.42, -0.42, -1.5], [0.62, 0.53, -1.35]], [[3.3, -1.12, -1.45], [3.3, 0.6, -2.05]], [[3.3, -1.12, -0.75], [3.3, 0.6, -1.3]]]) b.bar('navy', [k * a[0], a[1], a[2]], [k * c[0], c[1], c[2]], 0.045, 0.075);
+    for (const [a, c] of [[[0.45, -1.1, -1.6], [3.28, 0.58, -2.05]], [[0.45, -1.1, -0.85], [3.28, 0.58, -1.3]], [[0.62, 0.53, -2.1], [3.28, -1.1, -1.5]], [[0.62, 0.53, -1.35], [3.28, -1.1, -0.8]]]) b.bar('metal', [k * a[0], a[1], a[2]], [k * c[0], c[1], c[2]], 0.008, 0.008);
+    b.sheet('green', [k * 0.36, T - 0.05, -0.55], [k * 0.38, T - 0.05, 0.4], [k * 0.36, -0.95, 0.4], [k * 0.3, -0.95, -0.6]);
+  }
+  b.sheet('coal', [-0.38, -0.95, 0.5], [0.38, -0.95, 0.5], [0.32, -0.95, -0.8], [-0.32, -0.95, -0.8]);
+  b.box('leather', 0.36, 0.6, 0.1, [0, -0.45, 0.32], [-0.15, 0, 0], null, 0.03);
+  const col = stick(b, [0, -0.86, -0.28], 0.3), lev = levers(b, 2, -0.29, -0.5, -0.3, 0.03);
+  return { group: b.done(), column: col, levers: lev };
+}
+
 function f35(G) {
   // one single screen from side to side, a stick at the right hand, and no glass plate: everything is shown inside the helmet
   const b = new Build(), T = -0.245, r = [-0.3, 0, 0];
@@ -830,7 +907,7 @@ function buran(G) {
   return { group: b.done(), column: both(c1, c2), levers: () => {} };
 }
 
-const ROOMS = { f14, v22, ch47, dc3, p51: mustang, mig29, g650, buran, f35, h145, a380, beluga, a10, extra, b737, b787, b747, concorde, an225, b2, cl415, c130, f16, f18, f22, sr71, c172: lightPlane, spitfire: warbird };
+const ROOMS = { ask21, stearman, f14, v22, ch47, dc3, p51: mustang, mig29, g650, buran, f35, h145, a380, beluga, a10, extra, b737, b787, b747, concorde, an225, b2, cl415, c130, f16, f18, f22, sr71, c172: lightPlane, spitfire: warbird };
 export function makeCockpit(G, spec) {
   return (ROOMS[spec.id] || { light: lightPlane, fighter: f16, airliner: b737 }[spec.cockpit])(G, spec);
 }

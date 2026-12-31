@@ -35,7 +35,7 @@ function makeKit(id, scene) {
   const box = { d0: 0, d1: root.userData.length, z0: 1e9, z1: -1e9 };
   root.children.forEach((node) => {
     const name = node.name;
-    if (/^(exhaust|tip|eye|light|drop|winch$)/.test(name)) return void (spots[name] = node.position.clone());
+    if (/^(exhaust|tip_|eye|light|drop|winch$|hook$)/.test(name)) return void (spots[name] = node.position.clone());
     const moves = ANIMATED.test(name), key = moves ? name : 'static';
     if (moves) parts[name] = { pos: node.position.clone(), quat: node.quaternion.clone(), r: node.userData.r };
     if (!pieces.has(key)) pieces.set(key, { body: [], hard: [], glass: [] });
@@ -381,6 +381,8 @@ export class PlaneModel {
         else if (w === 'lid') a = -s.lift * 1.05;
         else if (w === 'hook') a = s.hook * 0.62; // (for the cables on the carrier)
         else if (w === 'hatch') a = s.ramp * 0.42;
+        else if (w === 'brake') (p.o.position.y = p.base.y + s.brake * 0.155), (p.o.visible = s.brake > 0.03); // (the glider's air brakes come up out of the wing)
+        else if (w === 'pilot') p.o.visible = on > 0; // (nobody sits in a parked plane)
         else if (w.startsWith('door')) a = s.bay * (w[4] === 'A' ? -1.5 : 1.5); // (the bomb bays)
         p.o.quaternion.copy(p.rest).multiply(q1.setFromAxisAngle(X, a));
       } else if (n.startsWith('gear_')) {

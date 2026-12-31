@@ -14,6 +14,8 @@ servers, so the players' browsers can find each other).
 | Plane | Kind | Price |
 | --- | --- | --- |
 | Cessna 172 | Light aircraft | yours from the start |
+| Schleicher ASK 21 | Glider, no engine at all | $14,000 |
+| Boeing-Stearman PT-17 | Biplane with open seats | $24,000 |
 | F-16 Fighting Falcon | Fighter | yours from the start |
 | Spitfire Mk IX | Warbird | $30,000 |
 | P-51D Mustang | Warbird | $42,000 |
@@ -52,12 +54,15 @@ The space shuttle Buran is only lent to you, for a landing without engines.
   A gentle landing earns a bonus.
 - **Ring races** and **landing challenges**, with bronze, silver and gold. In three of the landings
   there is no engine, so you glide down (once in a space shuttle), and three are on the aircraft carrier.
+- **Gliding**: a winch pulls the ASK 21 up, and after that only warm air keeps you there (`soaring.js`). It
+  rises under the separate clouds, where eagles circle, and where the wind blows against a mountain. Hold
+  Ctrl for the air brakes.
 - **Special flights**: lead a lost plane home, fill up behind a tanker, photograph a giant from close by,
   stay right behind a display pilot in a canyon, find a life raft, winch people off a mountain or a volcano,
   put a jet down on an oil platform, or carry a lighthouse lamp, a stuck plane and roof machines on a rope
   under the Chinook.
 - **Cargo drops**: crates on parachutes out of the C-130, the DC-3 and the Chinook, and small parcels out of
-  the Cessna.
+  the Cessna and the biplane.
 - **Airshows**: displays where tricks close to the crowd score points. Smoke gives 25% extra.
 - **Radio**: the tower talks to you, and in free flight people sometimes ask for a favour that pays.
 - **Weather balloons**: 40 are lost around the islands. Fly through one to bring it back; the small map
@@ -165,7 +170,7 @@ work, because the game uses JavaScript modules.) Vercel serves the same folder o
 | `ground.js`, `groundpaint.js`, `groundworker.js`, `nearby.js`, `worldnoise.js` | the land, its colours and its trees |
 | `scenery.js`, `bridge.js`, `carrier.js`, `pads.js`, `life.js` | airports, the city, towns, ships, the red bridge; the aircraft carrier; helipads; cars, airport trucks, gulls and whales |
 | `weather.js` | rain, thunderstorms and fog |
-| `sea.js`, `clouds.js`, `atmosphere.js`, `skymodel.js` | water, clouds, air and sky |
+| `sea.js`, `clouds.js`, `atmosphere.js`, `skymodel.js`, `soaring.js` | water, clouds, air and sky; rising air for gliders |
 | `materials.js`, `rockworker.js`, `effects.js`, `film.js`, `picture.js` | shared materials, smoke and trails, the final look, the picture's size |
 | `audio.js`, `recorder.js` | all the sound (made in code), video recording |
 | `install.js` | the install button, and starting the offline copy |

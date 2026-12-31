@@ -213,6 +213,8 @@ export function raceTimes(def, len, spec) {
 // ---------- landing challenges ----------  (the plane is lent to you)
 export const LANDINGS = [
   { id: 'solo', name: 'First Solo', plane: 'c172', at: 'HLD', time: 'day', km: 2.6, stars: 1, pay: 3000, about: 'A long, wide runway and a friendly plane. Get used to the view.' },
+  { id: 'hush', name: 'Quiet Evening', plane: 'ask21', at: 'WMR', time: 'golden', km: 2.8, dead: true, stars: 2, pay: 6000, about: 'Bring the glider home in the last light. Hold Ctrl for the air brakes when you are too high, and there is nothing at all for too low.' },
+  { id: 'barn', name: 'Barnstormer', plane: 'stearman', at: 'KVL', time: 'golden', km: 2.3, wind: 4, stars: 2, pay: 6000, about: 'The whole valley has come to see the biplane. Two wings catch a lot of wind, so keep your feet busy.' },
   { id: 'harbour', name: 'Harbour Approach', plane: 'b737', at: 'SBY', time: 'golden', km: 6, stars: 2, pay: 6000, about: 'Evening rush into Seabright City, with the sun in your eyes.' },
   { id: 'valley', name: 'Valley Strip', plane: 'spitfire', at: 'KVL', time: 'day', km: 3.6, stars: 3, pay: 7500, wind: 7, about: 'Mountains left and right, a crosswind, and 1300 meters of runway.' },
   { id: 'yacht', name: 'Late for Dinner', plane: 'g650', at: 'COR', time: 'golden', km: 6, wind: 6, stars: 2, pay: 7000, about: 'A film star, a white beach and a table for two. The champagne is already open, so no bumps.' },
@@ -633,6 +635,7 @@ export class Airdrop {
 // ---------- airshows ----------  (the plane is lent to you)
 // at: the airport with the crowd; secs: how long the show is; par: gold, silver, bronze in points
 export const SHOWS = [
+  { id: 'circus', name: 'Flying Circus', plane: 'stearman', at: 'KVL', time: 'golden', secs: 80, stars: 1, pay: 5500, par: [3000, 1700, 800], about: 'A biplane, a brass band and lemonade. Loop, roll and wave, just like a hundred years ago.' },
   { id: 'field', name: 'Westmoor Air Day', plane: 'spitfire', at: 'WMR', time: 'day', secs: 75, stars: 1, pay: 6000, par: [3500, 2000, 900], about: 'A grass field, a warm afternoon and a Merlin engine. Roll, loop and fly low past the crowd.' },
   { id: 'bay', name: 'Seabright Sunset Show', plane: 'f16', at: 'SBY', time: 'golden', secs: 80, stars: 2, pay: 9000, par: [4000, 2400, 1100], about: 'The whole city is watching from the waterfront, with the towers right next to the runway.' },
   { id: 'cup', name: 'Aerobatic Cup', plane: 'extra', at: 'KVL', time: 'day', secs: 70, stars: 2, pay: 9500, par: [5000, 3000, 1300], about: 'A tiny plane that can do anything. Mix your tricks: the same one twice in a row is worth less.' },

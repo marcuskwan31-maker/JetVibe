@@ -22,6 +22,7 @@
 //   arms         practice bombs and how many it carries (weapons.js), only for the target ranges
 export const CLASSES = {
   light: { name: 'Light aircraft', short: 'Light' },
+  glider: { name: 'Glider', short: 'Glider' },
   warbird: { name: 'Warbird', short: 'Warbird' },
   fighter: { name: 'Fighter', short: 'Fighter' },
   airliner: { name: 'Airliner', short: 'Airliner' },
@@ -44,6 +45,18 @@ export const FLEET = [
     about: 'The most-built plane in history. Slow, honest and happy on any strip you can find.',
     facts: { 'Length': '8.3 m', 'Wingspan': '11.0 m', 'Real top speed': '163 kts', 'Seats': '4' },
     slow: 48, fast: 132, stall: 46, rotate: 54, approach: 62, turn: [0.85, 1.45, 0.4], ease: 6, push: 7, thrust: 3.4, runway: 400, fixedGear: true, grass: true, deck: true, crates: 2, pax: 3, cargo: 0.3, pay: 1.5,
+  },
+  {
+    id: 'ask21', name: 'Schleicher ASK 21', nick: 'ASK 21', maker: 'Alexander Schleicher', year: 1979, cls: 'glider', price: 14000, cockpit: 'light', engine: 'wind', engines: 0,
+    about: 'No engine, no fuel, no noise. A winch pulls it up like a kite, and after that you fly on warm air: look for birds that circle under a cloud, and circle with them.',
+    facts: { 'Length': '8.4 m', 'Wingspan': '17.0 m', 'Glides': '34 m for every meter down', 'Seats': '2' },
+    slow: 40, fast: 118, stall: 35, rotate: 42, approach: 54, turn: [1.5, 2.6, 0.9], ease: 5, push: 9, thrust: 7, runway: 350, fixedGear: true, grass: true, glider: true, glide: 0.34, pax: 1, cargo: 0, pay: 1,
+  },
+  {
+    id: 'stearman', name: 'Boeing-Stearman PT-17', nick: 'Stearman', maker: 'Stearman', year: 1940, cls: 'light', price: 24000, cockpit: 'light', engine: 'radial', engines: 1,
+    about: 'Two wings, two open seats and the wind in your face. Thousands of pilots learned to fly in this one, and it still likes nothing better than a loop over a meadow.',
+    facts: { 'Length': '7.5 m', 'Wingspan': '9.8 m', 'Real top speed': '108 kts', 'Seats': '2' },
+    slow: 46, fast: 124, stall: 44, rotate: 50, approach: 60, turn: [1.2, 1.95, 0.55], ease: 7, push: 11, thrust: 3.9, runway: 350, fixedGear: true, grass: true, tail: 0.2, crates: 2, pax: 1, cargo: 0.2, pay: 1.75,
   },
   {
     id: 'f16', name: 'F-16 Fighting Falcon', nick: 'Viper', maker: 'General Dynamics', year: 1978, cls: 'fighter', price: 0, cockpit: 'fighter', engine: 'burner', engines: 1,
@@ -255,6 +268,16 @@ export const PAINTS = {
     { id: 'hog', name: 'Hog Grey', price: 0, main: '#767e84', wing: '#767e84', belly: '#8d959a', engine: '#767e84', camo: '#5d656b', scale: 0.12, a: '#3a4046', b: '#3a4046', title: 'HV', look: 'hog' },
     { id: 'shark', name: 'Shark Mouth', price: 9000, main: '#767e84', wing: '#767e84', belly: '#8d959a', engine: '#767e84', camo: '#5d656b', scale: 0.12, a: '#23282d', b: '#b3261e', title: 'FT', look: 'hog', teeth: 1 },
     { id: 'lizard', name: 'Green Lizard', price: 12000, main: '#3f4a35', wing: '#3f4a35', belly: '#4a5142', engine: '#3f4a35', camo: '#262d2a', scale: 0.2, a: '#14181a', b: '#b3261e', title: 'EL', look: 'hog', teeth: 1 },
+  ],
+  ask21: [
+    { id: 'club', name: 'Gliding Club', price: 0, main: '#f3f5f6', wing: '#f3f5f6', belly: '#c9241b', engine: '#f3f5f6', a: '#c9241b', b: '#1d3f73', title: 'HV-21', num: 'K', look: 'sail' },
+    { id: 'dawn', name: 'Early Bird', price: 3000, main: '#f3f5f6', wing: '#f3f5f6', belly: '#f08a24', engine: '#f3f5f6', a: '#f08a24', b: '#f2c230', title: 'HV-DWN', num: '7', look: 'sail' },
+    { id: 'alpine', name: 'Alpine Blue', price: 4500, main: '#f3f5f6', wing: '#f3f5f6', belly: '#1f6fb5', engine: '#f3f5f6', a: '#1f6fb5', b: '#62b9e8', title: 'HV-ALP', num: 'AL', look: 'sail' },
+  ],
+  stearman: [
+    { id: 'cadet', name: 'Cadet', price: 0, main: '#1f4f8c', wing: '#f0b21e', belly: '#f0b21e', engine: '#1f4f8c', a: '#eef0ea', b: '#c0281e', title: '41', look: 'trainer' },
+    { id: 'silver', name: 'Silver Wings', price: 4000, main: '#c3c8cb', wing: '#d9a51f', belly: '#c3c8cb', engine: '#c3c8cb', a: '#22272c', b: '#c0281e', title: '108', look: 'trainer' },
+    { id: 'circus', name: 'Flying Circus', price: 6500, main: '#b3231b', wing: '#f1ede2', belly: '#f1ede2', engine: '#b3231b', a: '#f1ede2', b: '#17191c', title: 'WOW', look: 'trainer', circus: 1 },
   ],
   extra: [
     { id: 'blaze', name: 'Blaze', price: 0, main: '#f0f0ec', wing: '#c9241b', belly: '#c9241b', engine: '#c9241b', a: '#c9241b', b: '#16181b', title: 'HV-330', look: 'aero' },

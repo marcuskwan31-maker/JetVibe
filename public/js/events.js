@@ -111,7 +111,7 @@ export class Events {
       } else if ((s.secs -= dt) < 0) (this.now = null), (this.wait = 80 + R() * 60);
       return;
     }
-    if (busy || g.flight.onGround || g.flight.height < 150 || g.landing.final || (this.wait -= dt) > 0) return;
+    if (busy || g.spec.glider || g.flight.onGround || g.flight.height < 150 || g.landing.final || (this.wait -= dt) > 0) return;
     this.wait = 12;
     for (const kind of KINDS.filter((k) => k !== this.last).sort(() => R() - 0.5)) {
       const q = kind.make(g);

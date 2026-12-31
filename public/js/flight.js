@@ -9,7 +9,7 @@ const tq = new THREE.Quaternion(), fwd = new THREE.Vector3(), right = new THREE.
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 export class Flight {
-  // world: { ground(x, z) -> height, water(x, z), paved(x, z), ship(x, z): on the carrier's deck?, pad(x, z) }
+  // world: { rising(x, y, z, agl): how fast the air goes up (gliders), ground(x, z) -> height, water(x, z), paved(x, z), ship(x, z): on the carrier's deck?, pad(x, z) }
   constructor(world) {
     this.world = world;
     this.pos = new THREE.Vector3();
@@ -51,7 +51,10 @@ export class Flight {
     this.skim = false; // a flying boat with its belly on the water
     this.skimT = 9; // seconds since it last was
     this.flaps = 0;
-    this.dead = false; // the engine has quit: you can only glide
+    this.dead = !!(this.spec && this.spec.glider); // the engine has quit (or there never was one): you can only glide
+    this.tow = null; // a glider on the winch: { x, y, z: where the winch stands, t: seconds, from: height of the field }
+    this.brake = 0; // a glider's air brakes, 0 to 1
+    this.lift = 0; // the air itself goes up (m/s)
     // on the carrier: standing on the catapult ({ left: meters to go, a: how hard it pushes, go }), how hard
     // the cable pulls (m/s2), and held in place by the deck crew
     this.cat = null;
@@ -63,6 +66,7 @@ export class Flight {
   // standing on the ground, heading in radians
   park(x, z, heading) {
     this.common();
+    this.dead = false;
     this.onGround = true;
     this.speed = this.throttle = 0;
     this.gear = 1;
@@ -177,8 +181,23 @@ export class Flight {
       this.gp = Math.max(this.gp, 0.05);
       this.place();
       p.y += 0.05;
+      if (s.glider) this.tow = { x: p.x + dx * 1150, y: g + 1, z: p.z + dz * 1150, t: 0, from: g };
       this.events.push({ type: 'liftoff' });
     }
+  }
+
+  // the winch at the end of the field pulls a glider up like a kite, and lets go at the top
+  winch(dt, input, low) {
+    const T = this.tow, h = this.pos.y - T.from, nose = Math.asin(clamp(this.forward(t2).y, -1, 1));
+    T.t += dt;
+    const want = Math.min(0.72, 0.1 + T.t * 0.17) * clamp((430 - h) / 130, 0.12, 1);
+    this.quat.multiply(tq.setFromAxisAngle(X, clamp(want - nose, -0.5, 0.5) * 1.5 * dt));
+    this.speed += (this.spec.approach * 1.2 - this.speed) * (1 - Math.exp(-1.4 * dt));
+    if (h < 400 && T.t < 40 && this.throttle > 0.05 && !(input.pitch < -0.6 && low > 60)) return;
+    this.tow = null;
+    this.dead = true;
+    this.throttle = 0;
+    this.events.push({ type: 'release' });
   }
 
   stepAir(dt, input) {
@@ -205,7 +224,8 @@ export class Flight {
     const da = clamp((target - this.speed) * 0.35, -s.push * 0.8 - 7, s.push);
     const pull = Math.min(110, s.push * 1.7 + 4);
     // (gliding: at a good speed you sink about 1 meter for every 11 forward, faster or slower is worse)
-    if (this.dead) this.speed -= pull * (0.06 + 0.02 * (this.speed / (s.approach * 1.2)) ** 2 + 0.012 * this.gear) * (s.glide || 1) * dt + f.y * pull * dt;
+    if (this.tow) this.winch(dt, input, low);
+    else if (this.dead) this.speed -= pull * ((0.06 + 0.02 * (this.speed / (s.approach * 1.2)) ** 2 + 0.012 * this.gear) * (s.glide || 1) + 0.085 * this.brake) * dt + f.y * pull * dt;
     else this.speed += da * dt - f.y * pull * dt;
     this.speed = clamp(this.speed, s.stall * 0.55, s.fast * 1.35);
 
@@ -224,10 +244,16 @@ export class Flight {
       const axis = t2.crossVectors(f, Y).normalize();
       q.premultiply(tq.setFromAxisAngle(axis, (this.easy ? 0.08 : 0.05) * (1 - low / 16) * dt * (this.speed / 60)));
     }
+    if (s.glider) {
+      const want = !this.tow && input.throttle < -0.3 ? 1 : 0;
+      this.brake += clamp(want - this.brake, -dt * 2.2, dt * 2.2);
+      this.lift += ((this.tow ? 0 : W.rising(p.x, p.y, p.z, low)) - this.lift) * (1 - Math.exp(-1.6 * dt));
+      p.y += this.lift * dt;
+    }
     const under = W.ground(p.x, p.z);
     p.addScaledVector(this.vel, dt).addScaledVector(this.wind, dt);
     if (this.gust) p.addScaledVector(this.gust.push, dt), q.multiply(tq.setFromAxisAngle(Z, this.gust.roll * dt)).multiply(tq.setFromAxisAngle(X, this.gust.pitch * dt));
-    this.fpm = this.vel.y * 196.85;
+    this.fpm = (this.vel.y + this.lift) * 196.85;
 
     // slow planes fly with their nose a bit higher than where they're going (only the look)
     const aoa = clamp((s.approach * 1.95 - this.speed) / s.approach, 0, 1) * 0.095 * (s.aoa || 1);
@@ -274,6 +300,7 @@ export class Flight {
       const why = this.skimT < 2 ? 'shore' : steep > 0.3 || sink > 16 ? 'ground' : this.gear < 0.9 ? 'gear' : sink > L[0] ? 'hard' : bankNow > L[1] || nose < L[2] ? 'angle' : this.speed > s.approach * L[3] ? 'fast' : steep > 0.16 ? 'ground' : null;
       if (why) return this.events.push({ type: 'crash', why });
       this.onGround = true;
+      if (s.glider) (this.dead = false), (this.tow = null), (this.throttle = this.lift = 0);
       this.hdg = this.heading;
       this.gp = clamp(nose + this.aoa, 0, 0.16);
       this.roll = 0;

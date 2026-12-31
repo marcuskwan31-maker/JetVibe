@@ -94,7 +94,7 @@ export class Duel {
     this.list = new Map(n.players.map((p) => [p.id, { id: p.id, name: p.name, color: p.color, me: p.id === n.id, in: p.id === n.id, ready: false, i: 0, t: 0, at: {}, done: false, out: false }]));
     n.sendEvent({ k: 'in' });
     const slot = n.players.findIndex((p) => p.id === n.id);
-    const ok = await g.startRace(def, byId[plane] ? plane : save.plane, TIMES[time] ? time : 'day', { duel: this, slot, of: n.players.length });
+    const ok = await g.startRace(def, byId[plane] && !byId[plane].glider ? plane : byId[save.plane].glider ? 'f16' : save.plane, TIMES[time] ? time : 'day', { duel: this, slot, of: n.players.length });
     if (!ok || !this.me) return;
     this.me.ready = true;
     this.readyAt = now();

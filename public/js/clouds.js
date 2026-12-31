@@ -16,11 +16,11 @@ const SIGMA_LAYER = 0.03; // how thick the cloud is (per meter, at full density)
 const SIGMA_PUFF = 0.03;
 const HOLE_R = 22; // the hole the jet pushes (meters)
 const HOLE_N = 24;
-const WIND = new THREE.Vector3(7, 0, 2.5); // m/s
+export const WIND = new THREE.Vector3(7, 0, 2.5); // m/s
 
 // separate clouds, scattered over the map (always in the same places)
 const ACTIVE = 6;
-const PUFFS = [];
+export const PUFFS = [];
 {
   let s = 4711;
   const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
