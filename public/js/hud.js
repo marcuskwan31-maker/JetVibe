@@ -56,7 +56,7 @@ export class Hud {
     this.alt += (f.pos.y * 3.281 - this.alt) * (1 - Math.exp(-12 * dt));
     this.heading(W, H, f, s, k, small);
     if (s.view !== 'cockpit' || !s.glassCockpit) {
-      const x = H < 520 && W > 640 ? clamp(W * 0.34, 226, 330) : small ? 64 : clamp(W * 0.2, 150, 330), h = small ? 118 : clamp(H * 0.3, 170, 260), y = H * (small ? 0.4 : 0.47);
+      const x = H < 520 && W > 640 ? clamp(W * 0.34, W < 760 ? W * 0.365 : 226, 330) : small ? 64 : clamp(W * 0.2, 150, 330), h = small ? 118 : clamp(H * 0.3, 170, 260), y = H * (small ? 0.4 : 0.47);
       this.tape(x, y, h, this.spd, 'left', { unit: 'kts', small: 10, big: 50, px: small ? 0.8 : 1.15, spec: s.spec, flight: f, k });
       this.tape(W - x, y, h, this.alt, 'right', { unit: 'ft', small: 100, big: 500, px: small ? 0.08 : 0.115, agl: s.agl, vs: (f.vel.y + f.lift) * 196.85 * (s.spec.glider ? 4 : 1), k });
     }
@@ -265,15 +265,16 @@ export class Hud {
       if (t === first) this.text(label, p.x, p.y + r + 11 * k, 13 * k, c, 'center', 600);
     }
     if (!a.aim || !a.near.length) return;
-    const p = this.project(a.aim.p, s.camera), c = a.aim.ok ? GUIDE : AMBER, y = Math.min(H - 150, p.y), low = p.behind || p.y > H - 150, x = p.behind ? W / 2 : low ? clamp(p.x, W * 0.36, W * 0.64) : clamp(p.x, 60, W - 60);
+    const p = this.project(a.aim.p, s.camera), c = a.aim.ok ? GUIDE : AMBER, edge = H < 520 ? H - 92 : W < 520 ? H - 340 : H - 150, // (above the buttons)
+      y = Math.min(edge, p.y), low = p.behind || p.y > edge, x = p.behind ? W / 2 : low ? clamp(p.x, W * 0.36, W * 0.64) : clamp(p.x, 60, W - 60);
     if (!low) this.stroke(c, 2, (g) => (g.moveTo(x + 8, y), g.arc(x, y, 8, 0, 7), g.moveTo(x - 1, y), g.lineTo(x + 1, y)));
-    else this.stroke(c, 2.2, (g) => (g.moveTo(x - 9, H - 160), g.lineTo(x, H - 151), g.lineTo(x + 9, H - 160)));
-    this.text(a.aim.ok ? 'DROP' : low ? a.below || 'Bombs land below' : '', x, (low ? H - 175 : y - 22) , (a.aim.ok ? 20 : 15) * k, c, 'center', 700);
+    else this.stroke(c, 2.2, (g) => (g.moveTo(x - 9, edge - 10), g.lineTo(x, edge - 1), g.lineTo(x + 9, edge - 10)));
+    this.text(a.aim.ok ? 'DROP' : low ? a.below || 'Bombs land below' : '', x, low ? edge - 25 : y - 22, (a.aim.ok ? 20 : 15) * k, c, 'center', 700);
   }
 
   // hovering: seen from above. The line is where it drifts, the mark is where to come down
   hover(W, H, f, s, k, small) {
-    const g = this.g, R = 47 * k, map = matchMedia('(pointer: coarse)').matches ? 0 : H < 561 ? 128 : W < 761 ? 132 : 196, x = map ? 22 + map + 18 + R : W / 2, y = map ? H - 22 - R : H - 66, // (next to the small map)
+    const g = this.g, R = 47 * k, map = matchMedia('(pointer: coarse)').matches ? 0 : H < 561 ? 128 : W < 761 ? 132 : 196, tall = !map && W < 520 && H > W, x = map ? 22 + map + 18 + R : tall ? 34 + R : W / 2, y = map ? H - 22 - R : tall ? H - 204 - R : H - 66, // (next to the small map)
       h = f.hover, m = s.hoverMark, S = R / 48; // (48 m to the edge)
     g.fillStyle = INK + '0.55)';
     g.beginPath();
@@ -305,7 +306,7 @@ export class Hud {
   // the landing helper: one thing to do, and a little picture of where the way down is
   advice(W, H, s, k, small) {
     const a = s.advice, g = this.g, pic = a.x !== undefined, S = pic ? 64 * k : 0, color = a.good ? GUIDE : AMBER;
-    const y = s.view === 'cockpit' ? H * 0.2 + 8 : small ? (W > H ? H - 74 : H - 236) : H - 112;
+    const y = s.view === 'cockpit' ? H * 0.2 + 8 : small ? (W > H ? H - 74 : H - 274) : H - 112;
     g.font = `700 ${27 * k}px ${FONT}`;
     let w = g.measureText(a.main).width;
     g.font = `500 ${17 * k}px ${FONT}`;

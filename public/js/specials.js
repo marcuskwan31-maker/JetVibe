@@ -343,7 +343,7 @@ export class Special {
     const k = this.def.par.findIndex((t) => this.t < t), time = [['Time', fmtTime(this.t, 1)], [MEDAL[k] || 'No medal', k < 0 ? '' : fmtTime(this.def.par[k]), ['gold', 'silver', 'bronze'][k] || 'warn']], f = g.flight;
     if (this.kind === 'soar') {
       const s = g.soaring, m = this.def.marks && this.def.marks[this.n], ft = (y) => Math.round((y * 3.281) / 10) * 10;
-      return [this.def.climb ? ['Climb to', `${ft(this.def.climb).toLocaleString('en-US')} ft`] : m ? ['Fly around', m.name] : ['Land at', airport(this.def.to).name], ...(this.def.climb ? [['Now at', `${ft(f.pos.y).toLocaleString('en-US')} ft`]] : [['To go', metres(this.far || 0)], ['You can glide', metres(this.reach || 0), this.reach < this.far ? 'warn' : 'ahead']]), ...s.lines(f), ...time];
+      return [this.def.climb ? ['Climb to', `${ft(this.def.climb).toLocaleString('en-US')} ft`] : m ? ['Fly around', m.name] : ['Land at', airport(this.def.to).name], ...(this.def.climb ? [['Now at', `${ft(f.pos.y).toLocaleString('en-US')} ft`]] : [...(this.far ? [['To go', metres(this.far)], ['You can glide', metres(this.reach), this.reach < this.far ? 'warn' : 'ahead']] : [])]), ...s.lines(f), ...time];
     }
     if (this.kind === 'search') return [this.stage === 'search' ? ['Search', 'for a red flare'] : ['Drop a crate', 'next to the raft'], ...time];
     if (this.kind === 'winch') return [this.stage === 'home' ? ['Land at', this.goal.name] : this.hold > 0 ? ['Winch', `${Math.round(this.hold * 100)}%`, 'ahead'] : ['Hang above', this.spots[this.n]?.name || ''], ...(this.why ? [['Hint', this.why, 'warn']] : []), ...time];
