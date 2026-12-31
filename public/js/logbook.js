@@ -1,5 +1,5 @@
 // The logbook: badges for what you've done, and a new challenge every day (the same for everyone).
-import { AIRPORTS, LANDMARKS } from './worlddata.js';
+import { AIRPORTS, LANDMARKS, PADS } from './worlddata.js';
 import { FLEET, byId } from './fleet.js';
 import { save, store } from './save.js';
 import { BALLOONS } from './balloons.js';
@@ -49,6 +49,9 @@ export const BADGES = [
   ['fuel', 'Fill Her Up', 'Fill your tanks behind a tanker in the air', 5000, () => save.fueled || 0, 1],
   ['photo', 'Say Cheese', 'Take 10 pictures on photo flights', 4000, () => save.photos || 0, 10],
   ['raft', 'Lifesaver', 'Find a life raft and drop help', 5000, () => save.rescued || 0, 1],
+  ['pad', 'Rooftop', 'Land on a helipad', 3000, () => (save.pads || []).length, 1],
+  ['pads', 'Pinpoint', 'Land on every helipad', 15000, () => (save.pads || []).length, PADS.length],
+  ['winch', 'Lifeline', 'Winch 5 people up into the helicopter', 6000, () => save.winched || 0, 5],
   ['whale', 'There She Blows', 'Find a family of whales', 2000, () => (save.pods || []).length, 1],
   ['whales', 'Friend of the Whales', 'Find every family of whales', 15000, () => (save.pods || []).length, PODS.length],
   ['weather', 'Weather Watcher', 'Bring back 10 lost weather balloons', 4000, balloons, 10],
@@ -94,7 +97,7 @@ function rng(seed) {
   };
 }
 const RACERS = { keys: ['c172', 'spitfire', 'extra', 'f16', 'cl415'], fjord: ['spitfire', 'f16', 'f22'], west: ['spitfire', 'f16'], city: ['c172', 'spitfire', 'extra'], canyon: ['spitfire', 'a10', 'f16'], ember: ['spitfire', 'f16', 'f18'], peak: ['spitfire', 'f16', 'f22'], grand: ['f22', 'concorde', 'sr71'] };
-const FROM = { c172: 2.6, extra: 3, a10: 4.4, beluga: 7, a380: 9, spitfire: 3.6, cl415: 3.6, c130: 4.4, f16: 5, f18: 5, f22: 5.5, b737: 6, b787: 7, b747: 8, b2: 7, concorde: 9, an225: 9, sr71: 12 }; // km out for a landing
+const FROM = { c172: 2.6, extra: 3, f35: 5.2, a10: 4.4, beluga: 7, a380: 9, spitfire: 3.6, cl415: 3.6, c130: 4.4, f16: 5, f18: 5, f22: 5.5, b737: 6, b787: 7, b747: 8, b2: 7, concorde: 9, an225: 9, sr71: 12 }; // km out for a landing
 const WEEK = ['drop', 'landing', 'fire', 'show', 'special', 'strike', 'race'];
 let made = null;
 // { day, kind, def, plane, time, title, goal, prize }: needs the land to be loaded

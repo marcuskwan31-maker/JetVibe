@@ -23,7 +23,7 @@ export class Replay {
     this.now += dt;
     if ((this.wait -= dt) > 0) return;
     this.wait = RATE;
-    const s = { t: this.now, p: flight.pos.clone(), q: quat.clone(), smoke };
+    const s = { t: this.now, p: flight.pos.clone(), q: quat.clone(), smoke, lift: !!(flight.hover && !flight.hover.out) };
     for (const k of FIELDS) s[k] = flight[k];
     if (buddy && buddy.model) (s.bp = buddy.pos.clone()), (s.bq = buddy.model.group.quaternion.clone());
     this.f.push(s);
@@ -42,7 +42,7 @@ export class Replay {
   start(flight, size, len) {
     const f = this.f, first = f[0].t, last = f[f.length - 1].t;
     Object.assign(this, { on: true, t: first, first, end: last + (this.crash ? 2.6 : 0.3), size, len, shot: -1 });
-    this.was = { pos: flight.pos.clone(), quat: flight.quat.clone(), vel: flight.vel.clone(), wind: flight.wind.clone() };
+    this.was = { hover: flight.hover, pos: flight.pos.clone(), quat: flight.quat.clone(), vel: flight.vel.clone(), wind: flight.wind.clone() };
     for (const k of FIELDS) this.was[k] = flight[k];
     if (this.crash) this.crash.done = false;
     // the shots: [until, kind]
@@ -60,6 +60,7 @@ export class Replay {
   }
   stop(flight) {
     this.on = false;
+    flight.hover = this.was.hover;
     for (const k of ['pos', 'quat', 'vel', 'wind']) flight[k].copy(this.was[k]);
     for (const k of FIELDS) flight[k] = this.was[k];
   }
@@ -90,6 +91,7 @@ export class Replay {
     flight.aoa = 0; // (it's in the picture already)
     flight.vel.subVectors(b.p, a.p).divideScalar(Math.max(1e-3, b.t - a.t));
     this.smoke = a.smoke;
+    this.lift = a.lift;
     if (buddy && buddy.model && a.bp && b.bp) buddy.pos.lerpVectors(a.bp, b.bp, k), buddy.model.group.position.copy(buddy.pos), buddy.model.group.quaternion.slerpQuaternions(a.bq, b.bq, k);
     return true;
   }

@@ -1,6 +1,6 @@
 // The map: made from the terrain itself (colours, hills, water), used for the small map while
 // flying, the big map, and the route picture on the contract board.
-import { PLACES, TOWNS, ROADS, LANDMARKS, ISLANDS, MAP_HALF, MAP_SIZE, MAP_N, smoothLine, lineMeters, rad, hdgDir } from './worlddata.js';
+import { PADS, PLACES, TOWNS, ROADS, LANDMARKS, ISLANDS, MAP_HALF, MAP_SIZE, MAP_N, smoothLine, lineMeters, rad, hdgDir } from './worlddata.js';
 import { land } from './ground.js';
 import { save } from './save.js';
 import { RANGES } from './weapons.js';
@@ -137,6 +137,10 @@ export class MiniMap {
       g.fillStyle = '#fff';
       g.fillText(a.id, x, y + 13 * dpr);
     }
+    for (const p of PADS) {
+      const [x, y] = toScreen(p.x, p.z);
+      if (x > -9 && y > -9 && x < W + 9 && y < W + 9) padMark(g, x, y, 6 * dpr);
+    }
     for (const r of RANGES) {
       const [x, y] = toScreen(r.x, r.z);
       if (x > -9 && y > -9 && x < W + 9 && y < W + 9) range(g, x, y, 7 * dpr);
@@ -188,6 +192,19 @@ export class MiniMap {
   }
 }
 
+// a helipad
+function padMark(g, x, y, r) {
+  g.beginPath();
+  g.arc(x, y, r, 0, 7);
+  g.fillStyle = '#2f6b45';
+  g.fill();
+  g.lineWidth = r * 0.22;
+  g.strokeStyle = '#fff';
+  g.stroke();
+  g.beginPath();
+  g.moveTo(x - r * 0.34, y - r * 0.48), g.lineTo(x - r * 0.34, y + r * 0.48), g.moveTo(x + r * 0.34, y - r * 0.48), g.lineTo(x + r * 0.34, y + r * 0.48), g.moveTo(x - r * 0.34, y), g.lineTo(x + r * 0.34, y);
+  g.stroke();
+}
 // where to search
 function circle(g, x, y, r, dpr) {
   g.beginPath();
@@ -320,6 +337,7 @@ export class BigMap {
       }
       for (const r of RANGES) range(g, X(r.x), Y(r.z), 6 * dpr), label(r.name, X(r.x), Y(r.z) + 14 * dpr, 12, '#ffd2c4');
     }
+    if (!s.small) for (const p of PADS) padMark(g, X(p.x), Y(p.z), 6.5 * dpr), this.zoom > 1.7 && label(p.name, X(p.x), Y(p.z) + 14 * dpr, 12, '#d5f2dc');
     for (const b of s.balloons || []) balloon(g, X(b.home.x), Y(b.home.z), 4.2 * dpr);
     const route = (a, b, color, w, dash) => {
       // a gentle arc looks better than a straight line

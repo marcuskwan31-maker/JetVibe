@@ -64,6 +64,7 @@ export class Hud {
     if (s.target) this.target(W, H, s, k);
     if (s.arms) this.arms(W, H, s, k);
     for (const n of s.names || []) this.name(W, H, n, s.camera);
+    if (s.hoverMark) this.hover(W, H, f, s, k, small);
     this.warnings(dt, W, H, f, s, k);
     if (s.advice) this.advice(W, H, s, k, small);
     if (s.stunts && s.stunts.pot * s.stunts.mult > 40 && !(s.advice && small)) {
@@ -133,8 +134,8 @@ export class Hud {
         if (Math.abs(yy - y) < h / 2) this.stroke(color, 3, (c) => (c.moveTo(x + 3, yy), c.lineTo(x - 9, yy)));
       };
       const ys = y - (o.spec.stall - val) * o.px;
-      if (ys < y + h / 2) (g.fillStyle = 'rgba(255,93,75,0.55)'), g.fillRect(x - 1, ys, 4, y + h / 2 - ys);
-      mark(o.flight.onGround ? o.spec.rotate : o.spec.approach, GUIDE);
+      if (!o.flight.hover && ys < y + h / 2) (g.fillStyle = 'rgba(255,93,75,0.55)'), g.fillRect(x - 1, ys, 4, y + h / 2 - ys);
+      if (!o.flight.hover) mark(o.flight.onGround ? o.spec.rotate : o.spec.approach, GUIDE);
     }
     g.restore();
     const bx = L ? x - bw + 4 : x - 4;
@@ -142,7 +143,7 @@ export class Hud {
     g.beginPath();
     g.roundRect(bx, y - 15 * k, bw, 30 * k, 4);
     g.fill();
-    this.text(Math.round(val).toLocaleString('en-US'), L ? x - 5 : x + bw - 13 * k, y + 1, 25 * k, L && val < o.spec.stall && !o.flight.onGround ? RED : '#fff', 'right', 700, false);
+    this.text(Math.round(val).toLocaleString('en-US'), L ? x - 5 : x + bw - 13 * k, y + 1, 25 * k, L && val < o.spec.stall && !o.flight.onGround && !o.flight.hover ? RED : '#fff', 'right', 700, false);
     const cap = (t, yy, c = PAPER, w = 500) => this.text(t, L ? x : x + 2, yy, 14 * k, c, L ? 'right' : 'left', w);
     if (L) {
       cap(o.unit, y - h / 2 - 13 * k, 'rgba(241,245,247,0.75)');
@@ -268,6 +269,37 @@ export class Hud {
     if (!low) this.stroke(c, 2, (g) => (g.moveTo(x + 8, y), g.arc(x, y, 8, 0, 7), g.moveTo(x - 1, y), g.lineTo(x + 1, y)));
     else this.stroke(c, 2.2, (g) => (g.moveTo(x - 9, H - 160), g.lineTo(x, H - 151), g.lineTo(x + 9, H - 160)));
     this.text(a.aim.ok ? 'DROP' : low ? a.below || 'Bombs land below' : '', x, (low ? H - 175 : y - 22) , (a.aim.ok ? 20 : 15) * k, c, 'center', 700);
+  }
+
+  // hovering: seen from above. The line is where it drifts, the mark is where to come down
+  hover(W, H, f, s, k, small) {
+    const g = this.g, R = 47 * k, map = matchMedia('(pointer: coarse)').matches ? 0 : H < 561 ? 128 : W < 761 ? 132 : 196, x = map ? 22 + map + 18 + R : W / 2, y = map ? H - 22 - R : H - 66, // (next to the small map)
+      h = f.hover, m = s.hoverMark, S = R / 48; // (48 m to the edge)
+    g.fillStyle = INK + '0.55)';
+    g.beginPath();
+    g.arc(x, y, R, 0, 7);
+    g.fill();
+    g.strokeStyle = 'rgba(241,245,247,0.35)';
+    g.lineWidth = 1.2;
+    for (const q of [1, 0.5]) g.beginPath(), g.arc(x, y, R * q, 0, 7), g.stroke();
+    const c = Math.cos(f.hdg), n = Math.sin(f.hdg);
+    if (!m.none) {
+      const dx = m.x - f.pos.x, dz = m.z - f.pos.z, rx = dx * c + dz * n, ry = -(dx * n - dz * c), d = Math.hypot(rx, ry), q = Math.min(1, (R / S) / Math.max(0.1, d)), on = d < 4, a = on ? GUIDE : AMBER;
+      g.fillStyle = a;
+      g.strokeStyle = a;
+      g.lineWidth = 2.2;
+      g.beginPath();
+      if (q < 1) g.arc(x + rx * S * q, y + ry * S * q, 5 * k, 0, 7), g.fill();
+      else g.arc(x + rx * S, y + ry * S, 8 * k, 0, 7), g.stroke();
+      this.text(d > 950 ? (d / 1000).toFixed(1) + ' km' : `${d < 20 ? d.toFixed(0) : Math.round(d / 5) * 5} m`, x + R + 12 * k, y - 27 * k, 17 * k, a, 'left', 700);
+    }
+    // the machine, and which way it goes
+    this.stroke(PAPER, 2.2, (p) => (p.moveTo(x, y - 9 * k), p.lineTo(x, y + 9 * k), p.moveTo(x - 7 * k, y - 1), p.lineTo(x + 7 * k, y - 1), p.moveTo(x - 4 * k, y + 8 * k), p.lineTo(x + 4 * k, y + 8 * k)));
+    const vx = h.r * 2.6 * S, vy = -h.v * 2.6 * S, l = Math.hypot(vx, vy);
+    if (l > 2) { const q = Math.min(1, R / l); this.stroke(GUIDE, 2.6, (p) => (p.moveTo(x, y), p.lineTo(x + vx * q, y + vy * q))); }
+    const up = Math.round(h.up * 10) / 10;
+    this.text(`${Math.max(0, f.height).toFixed(f.height < 10 ? 1 : 0)} m`, x + R + 12 * k, y - (Math.abs(up) > 0.3 ? 8 * k : 0), 19 * k, PAPER, 'left', 700);
+    if (Math.abs(up) > 0.3) this.text(`${up > 0 ? 'up' : 'down'} ${Math.abs(up).toFixed(1)}`, x + R + 12 * k, y + 11 * k, 14.5 * k, up < -4 && f.height < 25 ? RED : GUIDE, 'left', 600);
   }
 
   // the landing helper: one thing to do, and a little picture of where the way down is

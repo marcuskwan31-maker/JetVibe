@@ -35,7 +35,7 @@ function makeKit(id, scene) {
   const box = { d0: 0, d1: root.userData.length, z0: 1e9, z1: -1e9 };
   root.children.forEach((node) => {
     const name = node.name;
-    if (/^(exhaust|tip|eye|light|drop)/.test(name)) return void (spots[name] = node.position.clone());
+    if (/^(exhaust|tip|eye|light|drop|winch$)/.test(name)) return void (spots[name] = node.position.clone());
     const moves = ANIMATED.test(name), key = moves ? name : 'static';
     if (moves) parts[name] = { pos: node.position.clone(), quat: node.quaternion.clone(), r: node.userData.r };
     if (!pieces.has(key)) pieces.set(key, { body: [], hard: [], glass: [] });
@@ -288,7 +288,8 @@ export class PlaneModel {
         const d = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), discMat);
         d.scale.setScalar(this.parts[n].r || 1);
         d.position.copy(this.parts[n].base);
-        d.position.z -= 0.05;
+        d.quaternion.copy(this.parts[n].quat || this.parts[n].rest);
+        d.position.z -= n === 'prop_main' ? 0 : 0.05;
         d.userData.noTrack = true;
         this.discs.push(d);
         this.group.add(d);
@@ -304,7 +305,7 @@ export class PlaneModel {
       this.group.add(s);
     }
     // smoothed state
-    this.s = { gear: 1, flaps: 0, pitch: 0, roll: 0, yaw: 0, brake: 0, bay: 0, ramp: 0, hook: 0, spin: 0, rpm: 0, fire: 0, t: Math.random() * 9 };
+    this.s = { gear: 1, flaps: 0, pitch: 0, roll: 0, yaw: 0, brake: 0, bay: 0, ramp: 0, hook: 0, lift: 0, spin: 0, rpm: 0, fire: 0, t: Math.random() * 9 };
     this.setPaint(paint || paintsFor(kit.id)[0]);
     this.update(0, { gear: 1, flaps: 0, throttle: 0 });
   }
@@ -334,6 +335,7 @@ export class PlaneModel {
     s.bay = dt ? toward(s.bay, c.bay || 0, dt * 2.6) : c.bay || 0;
     s.ramp = dt ? toward(s.ramp, c.bay || 0, dt * 0.55) : c.bay || 0;
     s.hook = dt ? toward(s.hook, c.hook || 0, dt * 0.8) : c.hook || 0;
+    s.lift = dt ? toward(s.lift, c.lift || 0, dt * 0.7) : c.lift || 0;
     const on = c.engine === undefined ? 1 : c.engine;
     s.rpm += ((0.28 + 0.72 * (c.throttle || 0)) * on - s.rpm) * (dt ? ease(1.6, dt) : 1);
     for (const n in P) {
@@ -348,6 +350,8 @@ export class PlaneModel {
         else if (w.startsWith('elevon')) a = -s.pitch * 0.3 - side * s.roll * 0.26;
         else if (w === 'rudder') a = s.yaw * 0.36;
         else if (w === 'ramp') a = s.ramp * 0.36; // (the C-130's ramp goes down, the hatch behind it up)
+        else if (w === 'nozzle') a = s.lift * 1.55; // (the F-35B: the nozzle points down and the lid opens)
+        else if (w === 'lid') a = -s.lift * 1.05;
         else if (w === 'hook') a = s.hook * 0.62; // (for the cables on the carrier)
         else if (w === 'hatch') a = s.ramp * 0.42;
         else if (w.startsWith('door')) a = s.bay * (w[4] === 'A' ? -1.5 : 1.5); // (the bomb bays)
@@ -367,7 +371,7 @@ export class PlaneModel {
         }
       } else if (n.startsWith('spin_')) p.o.rotation.z = s.spin * 1.0;
       else if (n.startsWith('prop_')) {
-        p.o.rotation.z = s.spin * 3.1;
+        p.o.rotation.z = s.spin * (n === 'prop_main' ? 1.35 : 3.1);
       }
     }
     s.spin += dt * s.rpm * 26;
@@ -380,10 +384,10 @@ export class PlaneModel {
       discMat.uniforms.uT.value = s.t;
     }
     // flames: only a glow until nearly full throttle, then the afterburner lights
-    const thr = c.throttle || 0, want = spec.engine === 'burner' ? 0.12 * thr + 0.88 * Math.max(0, (thr - 0.86) / 0.14) : 0.1 * thr + 0.35 * Math.max(0, (thr - 0.92) / 0.08);
+    const thr = s.lift > 0.2 ? 0 : c.throttle || 0, want = spec.engine === 'burner' ? 0.12 * thr + 0.88 * Math.max(0, (thr - 0.86) / 0.14) : 0.1 * thr + 0.35 * Math.max(0, (thr - 0.92) / 0.08);
     s.fire += (want * on - s.fire) * (dt ? ease(6, dt) : 1);
     for (const f of this.flames) {
-      const wide = this.kit.id === 'f22', r = { f16: 0.4, f18: 0.44, f22: 0.6, sr71: 0.52, concorde: 0.5 }[this.kit.id] || 0.4;
+      const wide = this.kit.id === 'f22', r = { f16: 0.4, f18: 0.44, f22: 0.6, f35: 0.5, sr71: 0.52, concorde: 0.5 }[this.kit.id] || 0.4;
       const len = r * (3 + s.fire * 13);
       f.scale.set(r, wide ? r * 0.34 : r, len);
       f.material.uniforms.uPow.value = Math.min(1, 0.05 + s.fire) * (s.fire > 0.005 ? 1 : 0);

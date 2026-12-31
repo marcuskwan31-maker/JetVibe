@@ -79,6 +79,23 @@ export function onShip(x, z) {
 }
 export const PLACES = [...AIRPORTS, CARRIER]; // everywhere you can land
 
+// ---------- helipads ----------  small round places only a helicopter or the F-35B can land on (pads.js)
+export const PADS = [
+  { id: 'P-HOS', name: 'Seabright Hospital', sign: 'SEABRIGHT HOSPITAL', kind: 'hospital', x: km(9.5), z: km(-0.55), r: 11 },
+  { id: 'P-RIG', name: 'Kraken Platform', sign: 'KRAKEN', kind: 'rig', x: km(24.8), z: km(8.2), r: 12 },
+  { id: 'P-HUT', name: 'Eagle Hut', sign: 'EAGLE HUT', kind: 'hut', x: km(-6.22), z: km(-8.36), r: 9.5 },
+  { id: 'P-SHD', name: 'South Head', sign: 'SOUTH HEAD', kind: 'light', x: km(5.585), z: km(10.468), r: 10 },
+  { id: 'P-ICE', name: 'Glacier Camp', sign: 'GLACIER CAMP', kind: 'ice', x: km(-19.6), z: km(-23.6), r: 10 },
+];
+// the pad at this spot, if there is one
+export function padAt(x, z) {
+  for (const p of PADS) {
+    const dx = x - p.x, dz = z - p.z;
+    if (dx < 14 && dx > -14 && dz < 14 && dz > -14 && dx * dx + dz * dz < p.r * p.r) return p;
+  }
+  return null;
+}
+
 // ---------- towns ----------  r: radius (m); kind: what gets built
 export const TOWNS = [
   { name: 'Seabright', x: km(11.6), z: km(-1.2), r: 1900, kind: 'city' },

@@ -12,12 +12,13 @@ import { Scenery, nightGlow } from './scenery.js';
 import { Bridge } from './bridge.js';
 import { Film, exposure } from './film.js';
 import { Recorder } from './recorder.js';
-import { AIRPORTS, PLACES, onShip, MAP_HALF, rad, CARRIER } from './worlddata.js';
+import { AIRPORTS, PLACES, onShip, MAP_HALF, rad, CARRIER, PADS, padAt } from './worlddata.js';
 import { byId, paintsFor, money } from './fleet.js';
 import { Company, Special } from './specials.js';
 import { complete } from './career.js';
 import { Replay, PhotoMode } from './replay.js';
 import { Life } from './life.js';
+import { startHover, leaveHover, LIMIT } from './hover.js';
 import { loadPlane, PlaneModel, cabinLight } from './planes.js';
 import { Flight, KTS } from './flight.js';
 import { PlaneShadow, Ribbon, Puffs, renderLate } from './effects.js';
@@ -175,7 +176,7 @@ function relight(all) {
 }
 
 // ---------- the plane ----------
-const flight = new Flight({ ground: (x, z) => surfaceAt(x, z) + (pavedAt(x, z) ? 0.07 : 0), water: (x, z) => heightAt(x, z) <= 0.05 && !onShip(x, z), paved: (x, z) => pavedAt(x, z) || onShip(x, z), ship: onShip });
+const flight = new Flight({ ground: (x, z) => surfaceAt(x, z) + (pavedAt(x, z) ? 0.07 : 0), water: (x, z) => heightAt(x, z) <= 0.05 && !onShip(x, z) && !padAt(x, z), paved: (x, z) => pavedAt(x, z) || onShip(x, z) || !!padAt(x, z), ship: onShip, pad: padAt });
 let model = null, spec = byId.f16, planeKey = '';
 const paintFor = (id) => paintsFor(id).find((p) => p.id === save.paint[id]) || paintsFor(id)[0];
 async function usePlane(id, paint = paintFor(id)) {
@@ -377,6 +378,7 @@ function takeoffEnd(a, to = null) {
   return list.sort((p, q) => cost(p) - cost(q))[0];
 }
 function onRunway(a, to) {
+  if (a.ship && spec.heli) return scenery.carrier.free(), flight.park(...CARRIER.at(30, -15), rad(CARRIER.hdg)), void (called = 9);
   if (a.ship) return scenery.carrier.load(flight), void (called = 9);
   scenery.carrier.free();
   const e = takeoffEnd(a, to), u = model.kit.length * 0.55 + 40;
@@ -401,7 +403,8 @@ function startFree(id = save.home, time = save.settings.time, how = 'runway', sk
     }
   });
 }
-const startHint = () => flight.cat ? hint(isTouch ? 'Slide the throttle all the way up and the catapult fires' : 'Hold Shift. At full throttle the catapult fires', 9, isTouch ? '' : 'V frees the mouse. F shows you the way to a runway') : hint(isTouch ? 'Slide the throttle up, then push the stick up to lift off' : `Hold Shift for full throttle, then W at ${spec.rotate} kts to lift off`, 9, isTouch ? '' : 'V frees the mouse. F shows you the way to a runway');
+const HOVER_KEYS = () => (isTouch ? 'Stick: forwards, back and turn. Slider: up and down' : 'W S forwards and back   A D turn   Q E sideways   Shift Ctrl up and down');
+const startHint = () => spec.heli ? hint(isTouch ? 'Slide the throttle above the middle to lift off' : 'Hold Shift to go straight up', 6, HOVER_KEYS()) : flight.cat ? hint(isTouch ? 'Slide the throttle all the way up and the catapult fires' : 'Hold Shift. At full throttle the catapult fires', 9, isTouch ? '' : 'V frees the mouse. F shows you the way to a runway') : hint(isTouch ? 'Slide the throttle up, then push the stick up to lift off' : `Hold Shift for full throttle, then W at ${spec.rotate} kts to lift off`, 9, isTouch ? '' : 'V frees the mouse. F shows you the way to a runway');
 function startContract(o) {
   restart = () => startContract(o);
   return begin(async () => {
@@ -505,7 +508,9 @@ function startSpecial(def) {
     await usePlane(def.plane);
     drops.reset();
     const m = new Special(def, company), s = await m.prepare(game), h = m.hint(isTouch);
+    const w = flight.wind.clone();
     flight.air(s.x, s.y, s.z, s.hdg, s.kts, s.throttle);
+    flight.wind.copy(w);
     mission = m;
     hint(h[0], 6, h[1]);
   });
@@ -816,6 +821,7 @@ addEventListener('keydown', (e) => {
   if (k === 'KeyT') nextWeapon();
   if (k === 'Space') fire();
   if (k === 'KeyH') (hidden = !hidden), ($('hud').style.opacity = hidden ? 0 : 1);
+  if (k === 'KeyJ') toggleHover();
   if (k === 'KeyL' && !spec.fixedGear && !flight.onGround) {
     flight.manualGear = flight.gear > 0.5 ? 0 : 1;
     hint(flight.manualGear ? 'Gear down' : 'Gear up');
@@ -831,6 +837,7 @@ function readInput() {
   if (game.auto) return game.auto; // (used for testing)
   if (mapOpen && !net.active) return { pitch: 0, roll: 0, yaw: 0, throttle: 0 };
   let pitch = (down('KeyW', 'ArrowUp') ? 1 : 0) - (down('KeyS', 'ArrowDown') ? 1 : 0);
+  const fwd = pitch + (save.settings.invert ? -touch.pitch : touch.pitch); // (hovering: always this way round)
   if (save.settings.invert) pitch = -pitch;
   pitch += touch.pitch;
   const roll = (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0) + touch.roll;
@@ -838,7 +845,20 @@ function readInput() {
   let throttle = (down('ShiftLeft', 'ShiftRight', 'KeyX') ? 1 : 0) - (down('ControlLeft', 'ControlRight', 'KeyZ') ? 1 : 0) + thrButton;
   if (throttle) touch.throttle = null;
   if (touch.throttle !== null) (flight.throttle = touch.throttle), (throttle = 0), (touch.throttle = null);
-  return { pitch: clamp(pitch, -1, 1), roll: clamp(roll, -1, 1), yaw, throttle: clamp(throttle, -1, 1) };
+  return { fwd: clamp(fwd, -1, 1), pitch: clamp(pitch, -1, 1), roll: clamp(roll, -1, 1), yaw, throttle: clamp(throttle, -1, 1) };
+}
+// the F-35B: stop in the air, or fly on
+function toggleHover() {
+  if (!spec.vtol || crashT > 0 || busy || mapOpen) return;
+  const f = flight;
+  if (f.hover && f.onGround) return (f.hover = null), hint('Wheels on the ground, nozzle back');
+  if (f.hover && !f.hover.out) return leaveHover(f), sound.gearMove(), hint('Flying on', 2);
+  if (!f.hover && f.speed > LIMIT) return hint(`Slow down below ${LIMIT} kts first`, 3);
+  if (f.hover) f.hover.out = false;
+  else startHover(f);
+  if (f.onGround) scenery.carrier.free();
+  sound.gearMove();
+  hint(HOVER_KEYS(), 7, `${isTouch ? 'The hover button' : 'J'} makes it fly on`);
 }
 function setupTouch() {
   $('touch').hidden = false;
@@ -942,6 +962,7 @@ $('btn-sound').onclick = toggleSound;
 $('btn-pause').onclick = pauseGame;
 $('btn-land').onclick = () => landHere();
 $('btn-smoke').onclick = () => toggleSmoke();
+$('btn-hover').onclick = () => toggleHover();
 $('btn-cam').onclick = () => setView((view + 1) % VIEWS.length);
 $('btn-map').onclick = $('mini').onclick = () => openMap(true);
 $('map-close').onclick = () => openMap(false);
@@ -970,6 +991,8 @@ function openMap(on) {
   if (!on) return clock.getDelta();
   bigMap ||= new BigMap($('big-map'), (x, z) => {
     if (mission) return;
+    const h = PADS.find((q) => Math.hypot(q.x - x, q.z - z) < 900);
+    if (h) return (waypoint = { x: h.x, z: h.z, y: h.y, label: h.name }), drawBigMap();
     const a = PLACES.find((q) => Math.hypot(q.x - x, q.z - z) < 1800), r = !a && RANGES.find((q) => Math.hypot(q.x - x, q.z - z) < 1500);
     if (r) return (waypoint = { x: r.x, z: r.z, y: surfaceAt(r.x, r.z) + 60, label: r.name }), drawBigMap();
     waypoint = a ? { x: a.x, z: a.z, y: a.elev, label: a.id, airport: a } : { x, z, y: surfaceAt(x, z) + 40, label: 'Waypoint' };
@@ -986,6 +1009,20 @@ function drawBigMap() {
   $('map-clear').hidden = !waypoint || !!mission;
   const t = target();
   bigMap.draw({ pos: flight.pos, hdg: flight.heading, waypoint: t || null, others: friends(), gates: mission && mission.gates, area: mission && mission.area, sel: t && t.airport && t.airport.id, balloons: lost(balloons && balloons.left().length <= 10 ? 1e6 : 7000) });
+}
+// free flight: the first time on every helipad pays extra
+function padVisit(G) {
+  const been = (save.pads ||= []), first = !been.includes(G.pad.id), pay = Math.round((spec.pay * 260 * G.score) / 100 / 10) * 10 + (first ? 4000 : 0);
+  if (first) been.push(G.pad.id), sound.chime(5);
+  earn(pay);
+  toast(first ? G.pad.name : G.name, `${G.name}, ${G.score} points${first ? `, helipad ${been.length} of ${PADS.length}` : ''}   +${money(pay)}`, 'pay');
+}
+// what the hover display points at: the target, or the nearest pad
+function padGoal() {
+  const t = target(), p = flight.pos;
+  if (t && Math.hypot(t.x - p.x, t.z - p.z) < 400) return t;
+  const n = PADS.find((q) => Math.hypot(q.x - p.x, q.z - p.z) < 400);
+  return n ? { x: n.x, y: n.y, z: n.z } : { none: true };
 }
 // (over the range the targets have their own marks)
 const atRange = () => weapons.near9?.length > 0 && !target()?.airport && RANGES.some((r) => target() && target().label === r.name && Math.hypot(r.x - flight.pos.x, r.z - flight.pos.z) < 7000);
@@ -1039,6 +1076,7 @@ function landHere() {
 function guideLanding(dt) {
   const m = mission && !mission.over ? mission : null, t = target();
   if (m && (m.type === 'race' || m.type === 'fire' || m.type === 'drop' || m.type === 'show' || m.type === 'special' || (flight.dead && !flight.onGround))) return landing.reset();
+  if (flight.hover) return landing.reset();
   landing.update(dt, flight, spec, t && t.airport ? t.airport : null, m && m.type === 'landing' ? (m.e ||= m.end(spec)) : null);
   if (m || waypoint || offered || flight.onGround || flight.airTime < 30 || flight.height > 900 || flight.speed > spec.approach * 1.7 || landing.end || hintT > 0) return;
   const n = landing.nearest(flight, spec);
@@ -1269,9 +1307,10 @@ function fly1(dt) {
   const old = t3.copy(flight.pos);
   guideLanding(dt);
   flight.easy = save.settings.assist;
+  if (waypoint && !waypoint.airport && flight.hover && Math.hypot(waypoint.x - flight.pos.x, waypoint.z - flight.pos.z) < 12 && flight.onGround) waypoint = null;
   if (spec.hull) flight.toRunway = !(mission && mission.type === 'fire') && (!!landing.end || AIRPORTS.some((a) => Math.hypot(a.x - flight.pos.x, a.z - flight.pos.z) < a.len * 0.5 + 1200));
   fires.pour = !!spec.tank && !mapOpen && (trigger.held || keys.has('Space'));
-  if (save.settings.assist) input = landing.help(dt, flight, spec, input, flight.dead ? 0 : mission && mission.type === 'landing' && mission.def.stars > 2 ? 0.6 : 1);
+  if (save.settings.assist && !flight.hover) input = landing.help(dt, flight, spec, input, flight.dead ? 0 : mission && mission.type === 'landing' && mission.def.stars > 2 ? 0.6 : 1);
   flight.step(dt, input);
   if (spec.arms && weapons.now && ARMS[weapons.now.kind].hold && (trigger.held || (keys.has('Space') && !mapOpen))) weapons.fire(game);
   // the edge of the map: turn back gently
@@ -1306,7 +1345,8 @@ function fly1(dt) {
           const pay = Math.round((spec.pay * 160 * G.score) / 100 / 10) * 10;
           earn(pay);
           toast(G.name, `${G.fpm} ft/min, ${G.score} points   +${money(pay)}`, G.score >= 82 ? 'pay' : '');
-        } else toast(G.name, `${G.fpm} ft/min, ${G.score} points`);
+        } else if (!mission && G.pad) padVisit(G);
+        else toast(G.name, `${G.fpm} ft/min, ${G.score} points`);
       }
       if (waypoint && G.airport && waypoint.airport === G.airport) waypoint = null;
       if (G.airport) firstVisit(G.airport, game), mission || ((save.home = G.airport.id), store());
@@ -1350,6 +1390,11 @@ function fly1(dt) {
     gearWas = f.gear > 0.5 ? 1 : 0;
     if (!spec.fixedGear) sound.gearMove();
   }
+  // the wind under a hovering machine: dust on land, spray on the sea
+  if (f.hover && agl < 26 && !f.onGround && Math.random() < dt * 60 * (1 - agl / 30)) {
+    const a = Math.random() * 6.283, y = surfaceAt(f.pos.x, f.pos.z), wet = heightAt(f.pos.x, f.pos.z) <= 0.05 && !padAt(f.pos.x, f.pos.z) && !onShip(f.pos.x, f.pos.z), r = 3 + Math.random() * 4;
+    if (wet || !padAt(f.pos.x, f.pos.z)) puffs.add(t1.set(f.pos.x + Math.sin(a) * r, y + 0.4, f.pos.z + Math.cos(a) * r), t2.set(Math.sin(a) * 15, 0.8 + Math.random(), Math.cos(a) * 15), { size: 0.8, grow: 3.4, life: 1 + Math.random() * 0.6, color: wet ? [0.86, 0.92, 0.95] : [0.5, 0.45, 0.36], alpha: wet ? 0.4 : 0.22, up: 0.4, drag: 1.7, floor: y });
+  }
   // white water beside the hull while it skims
   if (f.skim) for (const s of [-1, 1]) if (Math.random() < dt * 22 * Math.min(1, f.speed / 110)) puffs.add(t1.set(s * (1.1 + Math.random()), -spec.hull + 0.2, 1 + Math.random() * 3).applyQuaternion(f.quat).add(f.pos), t2.set(s * (5 + Math.random() * 5), 3 + Math.random() * 4, 0).applyQuaternion(f.quat).addScaledVector(f.vel, 0.45), { size: 0.7, grow: 3.6, life: 1.1 + Math.random() * 0.5, color: [0.86, 0.92, 0.95], alpha: 0.6, up: -7, drag: 1, floor: 0 });
   // tyre smoke while braking hard, dust and spray
@@ -1371,7 +1416,7 @@ function update(dt, newFrame = true) {
   const d = frozen ? 0 : dt;
   place();
   const f = flight, on = crashT <= 0;
-  model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, night: light.night, engine: f.dead ? 0 : 1, dist: camera.position.distanceTo(f.pos), bay: weapons.open > 0 || drops.open > 0 ? 1 : 0, hook: spec.deck && f.gear && on && !f.held && !f.cat && (!f.onGround || f.wire) && Math.hypot(f.pos.x - CARRIER.x, f.pos.z - CARRIER.z) < 6000 ? 1 : 0 });
+  model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : spec.heli ? 0.72 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, night: light.night, engine: f.dead ? 0 : 1, dist: camera.position.distanceTo(f.pos), bay: weapons.open > 0 || drops.open > 0 ? 1 : 0, hook: spec.deck && f.gear && on && !f.held && !f.cat && (!f.onGround || f.wire) && Math.hypot(f.pos.x - CARRIER.x, f.pos.z - CARRIER.z) < 6000 ? 1 : 0, lift: tape.on ? (tape.lift ? 1 : 0) : spec.vtol && f.hover && !f.hover.out ? 1 : 0 });
   if (state === 'flying') ghost.update(d, on && mission && mission.type === 'race' && !mission.over ? mission : null, f, model.group.quaternion);
   if (state !== 'menu' || d) updateCamera(frozen ? 0 : dt);
   const inside = view === 2 && state === 'flying' && on;
@@ -1416,7 +1461,7 @@ function update(dt, newFrame = true) {
   if (net.active && (sendT -= dt) < 0 && state !== 'menu') {
     sendT = 0.083;
     const p = f.pos, r = (x, k = 100) => Math.round(x * k) / k, q = model.group.quaternion;
-    net.sendState({ x: r(p.x), y: r(p.y), z: r(p.z), q: [r(q.x, 1e4), r(q.y, 1e4), r(q.z, 1e4), r(q.w, 1e4)], v: r(frozen ? 0 : f.speed), th: r(f.throttle), g: f.gear, f: f.flaps, c: on ? 0 : 1, m: smokeOn ? smokeKind(save.smoke) + 1 : 0, r: r(f.roll), p: r(f.pitch), T: Math.round(performance.now()) });
+    net.sendState({ x: r(p.x), y: r(p.y), z: r(p.z), q: [r(q.x, 1e4), r(q.y, 1e4), r(q.z, 1e4), r(q.w, 1e4)], v: r(frozen ? 0 : f.speed), th: r(f.throttle), g: f.gear, f: f.flaps, c: on ? 0 : 1, h: spec.vtol && f.hover ? 1 : 0, m: smokeOn ? smokeKind(save.smoke) + 1 : 0, r: r(f.roll), p: r(f.pitch), T: Math.round(performance.now()) });
   }
   if (hintT > 0 && playing && !busy && (hintT -= dt) <= 0) hintNext ? hint(hintNext, 6) : ($('hint').textContent = '');
 }
@@ -1449,6 +1494,7 @@ function panel() {
     put('load', w.n < w.max ? Math.round((1 - w.t / weapons.loadTime(w)) * 20) * 5 : 100, (v) => ($('arm-load').style.width = v + '%'));
     put('two', weapons.bays.length, (v) => ($('btn-arm').disabled = v < 2));
   }
+  put('hover', spec.vtol ? (flight.hover && !flight.hover.out ? 2 : 1) : 0, (v) => (($('btn-hover').hidden = !v), $('btn-hover').classList.toggle('on', v === 2)));
   put('task', html, (v) => (($('task').hidden = !v), ($('task').innerHTML = v)));
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -1486,7 +1532,7 @@ function overlays(dt) {
   hud.draw(dt, {
     flight, spec, camera, target: (save.settings.guide && landing.mark) || (atRange() || atZone() ? null : target()), advice: save.settings.guide ? landing.advice : null, view: hidden || crashT > 0 || mapOpen ? 'clean' : ['chase', 'chase', 'cockpit', 'chase', 'free'][view], agl: flight.height, stunts, warning,
     arms: fires.has ? { aim: fires.aim && Math.hypot(fires.aim.p.x - (target()?.x ?? 1e9), fires.aim.p.z - (target()?.z ?? 0)) < 2500 ? fires.aim : null, near: fires.near, below: 'Water lands below' } : drops.has ? { aim: drops.aim, near: drops.near, below: 'Crate lands below' } : weapons.now && !(mission && mission.type === 'special') && { aim: weapons.aim, near: weapons.near9 || [], kind: weapons.now.kind },
-    glassCockpit: spec.cockpit === 'airliner',
+    glassCockpit: spec.cockpit === 'airliner', hoverMark: flight.hover && !flight.hover.out ? padGoal() : null,
     names: [...(mission && !mission.over && mission.names ? mission.names() : []), ...(balloons.near && balloons.near.d > 160 && on3D() ? [{ pos: balloons.near.pos, name: 'Weather balloon', color: '#ffb27a', info: balloons.near.d > 950 ? `${(balloons.near.d / 1000).toFixed(1)} km` : `${Math.round(balloons.near.d / 10) * 10} m` }] : []), ...(ghost.shown && mission && !mission.over ? [{ pos: ghost.pos, name: 'Your best', color: '#8fe3ee', info: '' }] : []), ...others.list().filter((o) => o.model && o.model.group.visible).map((o) => ({ pos: o.pos, name: o.name, color: o.color, info: o.d > 950 ? `${(o.d / 1000).toFixed(1)} km` : `${Math.round(o.d)} m` }))],
   });
   if ((tick -= dt) > 0) return;

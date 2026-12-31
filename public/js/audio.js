@@ -10,6 +10,7 @@ const ENGINES = {
   turboprop: { tones: [['sawtooth', 48, 98, 0.1, 240, 980], ['sawtooth', 96.6, 197, 0.045, 380, 1500]], whine: 0.011, rush: 0.05, roar: 0, chop: 17, notes: [780, 1500] },
   fan: { tones: [['sawtooth', 38, 82, 0.05, 160, 420]], whine: 0.016, rush: 0.085, roar: 0, notes: [620, 1750] },
   turbojet: { tones: [['sawtooth', 44, 96, 0.055, 200, 560]], whine: 0.02, rush: 0.12, roar: 0.16, notes: [900, 2500] },
+  rotor: { tones: [['sawtooth', 30, 38, 0.17, 170, 330], ['square', 60, 76, 0.05, 240, 520]], whine: 0.017, rush: 0.05, roar: 0, notes: [1150, 1500], beat: [11.5, 0.85] },
   burner: { tones: [['sawtooth', 42, 98, 0.06, 200, 620]], whine: 0.013, rush: 0.11, roar: 0.26, notes: [800, 2300] },
 };
 
@@ -92,13 +93,24 @@ export class Sound {
     this.type = type;
     if (!this.ctx) return;
     for (const t of this.tones) t.o.stop(this.ctx.currentTime + 0.1);
-    this.tones = ENGINES[type].tones.map(([wave, , , , f]) => {
+    if (this.beat) this.beat.stop(this.ctx.currentTime + 0.1);
+    this.beat = null;
+    const E = ENGINES[type];
+    // (a rotor: every blade that comes by is a beat)
+    if (E.beat) (this.beat = this.ctx.createOscillator()), (this.beat.type = 'sawtooth'), (this.beat.frequency.value = E.beat[0]), this.beat.start();
+    this.tones = E.tones.map(([wave, , , v, f]) => {
       const o = this.ctx.createOscillator(), fl = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
       o.type = wave;
       fl.type = 'lowpass';
       fl.frequency.value = f;
       g.gain.value = 0;
-      o.connect(fl).connect(g).connect(this.world);
+      if (this.beat) {
+        const m = this.ctx.createGain(), k = this.ctx.createGain();
+        k.gain.value = E.beat[1];
+        this.beat.connect(k).connect(m.gain);
+        o.connect(fl).connect(m).connect(g).connect(this.world);
+      } else o.connect(fl).connect(g).connect(this.world);
+      void v;
       o.start();
       return { o, fl, g };
     });

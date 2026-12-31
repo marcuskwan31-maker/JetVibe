@@ -174,6 +174,14 @@ export class Life {
     this.wind(g.flight.wind);
     this.birds(dt, g, playing);
     this.whales(dt, g, playing);
+    const F = g.scenery.flame, near = F && Math.hypot(F.x - cam.x, F.z - cam.z);
+    // the flame of the oil platform
+    if (F && dt && near < 7000 && (this.fire = (this.fire || 0) - dt) < 0) {
+      this.fire = 0.05;
+      const far = 1 + near / 2600;
+      this.puffs.add(v1.set(F.x, F.y + 1, F.z), v2.set(2 + R(), 9 + R() * 4, 1 + R()), { size: 1.5 * far, grow: 2.4 * far, life: 0.55 + R() * 0.35, color: [1, 0.5 + R() * 0.2, 0.16], alpha: 0.7, glow: true, up: 3 });
+      if (R() < 0.35) this.puffs.add(v1.set(F.x, F.y + 7, F.z), v2.set(3, 5, 1.5), { size: 2 * far, grow: 3, life: 4 + R() * 2, color: [0.16, 0.15, 0.15], alpha: 0.2, up: 0.8, drag: 0.2 });
+    }
     const geo = this.lamps.geometry;
     geo.setDrawRange(0, this.L.n);
     for (const k of ['position', 'aCol', 'aInfo']) geo.attributes[k].needsUpdate = true;

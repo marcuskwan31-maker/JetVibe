@@ -14,7 +14,7 @@ const hash = (a, b) => {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
-const GATE = [['c172', 'extra', 'c172', 'spitfire'], ['b737', 'b737', 'b787'], ['b747', 'an225', 'a380', 'b787', 'beluga', 'concorde']];
+const GATE = [['c172', 'extra', 'h145', 'c172', 'spitfire'], ['b737', 'b737', 'b787'], ['b747', 'an225', 'a380', 'b787', 'beluga', 'concorde']];
 const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
 
 // ---------- parked planes ----------
@@ -45,7 +45,7 @@ export class Parked {
       if (n >= this.max) break;
       const [x, z, hdg, size] = gates[i];
       if (hash(i, a.id.charCodeAt(1)) < 0.2 || Math.hypot(x - busy.x, z - busy.z) < (a.ship ? 24 : 60)) continue;
-      const pool = a.ship ? ['f18', 'f18', 'f16', 'f18', 'f22'] : a.military ? ['f16', 'c130', 'a10', 'f22', 'f16', 'b2', 'a10', 'sr71'] : GATE[size], id = pool[Math.floor(hash(i * 7, a.id.charCodeAt(0)) * pool.length)];
+      const pool = a.ship ? ['f18', 'f35', 'f16', 'f18', 'h145'] : a.military ? ['f16', 'c130', 'a10', 'f22', 'f35', 'b2', 'h145', 'sr71'] : GATE[size], id = pool[Math.floor(hash(i * 7, a.id.charCodeAt(0)) * pool.length)];
       n++;
       const kit = await loadPlane(id);
       if (this.at !== a) return;
@@ -200,7 +200,7 @@ export class Others {
       g.quaternion.copy(o.quat);
       g.visible = !o.s.c && now - o.last < 6000 && d < 20000;
       o.d = d;
-      if (g.visible) o.model.update(dt, { gear: o.s.g, flaps: o.s.f, throttle: o.s.th, roll: o.s.r, pitch: o.s.p, night: light.night, dist: d });
+      if (g.visible) o.model.update(dt, { gear: o.s.g, flaps: o.s.f, throttle: byId[o.model.kit.id].heli ? 0.72 : o.s.th, lift: o.s.h || 0, roll: o.s.r, pitch: o.s.p, night: light.night, dist: d });
     }
   }
   list() {

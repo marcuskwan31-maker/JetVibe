@@ -1,7 +1,7 @@
 // Things to do: contracts between airports, ring races, landing challenges, and the stunts and
 // discoveries that pay while you just fly around.
 import * as THREE from 'three';
-import { AIRPORTS, PLACES, CARRIER, FJORDS, CANYON, BRIDGE, LANDMARKS, hdgDir, rad, smoothLine, lineMeters } from './worlddata.js';
+import { padAt, AIRPORTS, PLACES, CARRIER, FJORDS, CANYON, BRIDGE, LANDMARKS, hdgDir, rad, smoothLine, lineMeters } from './worlddata.js';
 import { FLEET, byId, money } from './fleet.js';
 import { save, store, earn } from './save.js';
 import { surfaceAt, heightAt } from './ground.js';
@@ -47,7 +47,16 @@ export function gradeLanding(e, near = null) {
     const along = (e.x - end.x) * end.dx + (e.z - end.z) * end.dz, across = (e.x - end.x) * -end.dz + (e.z - end.z) * end.dx;
     if (along > -80 && along < end.len + 40 && Math.abs(across) < end.wid / 2 + 12) hit = { end, along, across };
   }
-  const soft = clamp(1 - (e.fpm - 90) / 1000, 0, 1);
+  const soft = clamp(1 - (e.fpm - 90) / 1000, 0, 1), pad = e.hover && padAt(e.x, e.z);
+  if (pad) {
+    const d = Math.hypot(e.x - pad.x, e.z - pad.z), score = Math.round((clamp(1.15 - d / pad.r, 0, 1) * 0.65 + soft * 0.35) * 100);
+    return { score, soft, pad, name: d < 1.6 ? 'Right on the H' : score >= 80 ? 'Neat landing' : score >= 55 ? 'On the pad' : 'Just about', fpm: Math.round(e.fpm), off: d, along: null, airport: null };
+  }
+  if (!hit && e.hover) {
+    // (a helicopter may come down anywhere; at an airport that's as good as the runway)
+    const a = PLACES.find((q) => Math.hypot(q.x - e.x, q.z - e.z) < (q.ship ? 170 : q.len * 0.6 + 500));
+    return { score: Math.round(soft * (a ? 88 : 62) + 8), soft, name: soft > 0.7 ? 'Soft landing' : 'Firm landing', fpm: Math.round(e.fpm), off: 0, along: null, airport: a || null };
+  }
   if (!hit) return { score: Math.round(soft * 45), soft, name: 'Off the runway', fpm: Math.round(e.fpm), off: null, airport: null };
   if (hit.end.a.ship) return gradeTrap(e, hit, soft);
   const center = clamp(1 - (Math.abs(hit.across) - 2) / (hit.end.wid / 2), 0, 1);
@@ -89,7 +98,7 @@ export function contracts(fromId, spec) {
     if (!to) break;
     const d = km(from, to), kinds = [];
     if (spec.pax >= 50) kinds.push('pax', 'pax', 'vip');
-    if (spec.cls === 'light' || spec.cls === 'stunt') kinds.push('small', 'small', 'vip');
+    if (spec.cls === 'light' || spec.cls === 'stunt' || spec.heli) kinds.push('small', 'small', 'vip');
     if (spec.cls === 'heavy' || spec.cargo >= 20) kinds.push('cargo');
     if (spec.cargo >= 200 || spec.big) kinds.push('big', 'big');
     if (['fighter', 'warbird', 'supersonic', 'attack', 'stunt'].includes(spec.cls)) kinds.push('fast', 'fast', 'patrol');

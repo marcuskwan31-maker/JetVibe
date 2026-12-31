@@ -629,7 +629,98 @@ def extra():
     g = Merge(); c = P(6.35, 0, -0.32); g.add(rod('', P(6.3, 0, 0.05), c, 0.025), 'strut'); t, h = ringwheel(c, 0.08, 0.05); g.add(t, 'tire'); g.add(h, 'strut'); g.make('tailwheel')
     empty('eye', P(3.35, 0, 0.55)); light('beacon', P(5.3, 0, 0.45)); light('tail', P(6.7, 0, 0.3))
 
-dict(a380=a380, beluga=beluga, a10=a10, extra=extra, f18=f18, c130=c130, cl415=cl415, b2=b2, b737=b737, b787=b787, b747=b747, an225=an225, concorde=concorde, sr71=sr71, f22=f22, f16=f16, spitfire=spitfire, c172=c172)[WHO]()
+def f35():
+    # the B version: a lid behind the cockpit opens for a big fan, and the nozzle at the back swings down,
+    # so it can stand still in the air
+    CG[0] = 9.1; INFO.update(length=15.6, span=10.7)
+    body('fuselage', [(0, -0.12, 0.02, 0.02, 0.02), (0.5, -0.1, 0.27, 0.18, 0.17, 1.5, 1.4), (1.5, -0.05, 0.6, 0.41, 0.39, 1.5, 1.4), (2.8, 0, 0.88, 0.6, 0.6, 1.5, 1.4), (4.2, 0.02, 1.08, 0.74, 0.8, 1.5, 1.5), (5.6, 0.02, 1.38, 0.9, 0.92, 1.5, 2), (7.5, 0.02, 1.72, 0.96, 0.97, 1.6, 2.5), (10, 0, 1.75, 0.82, 0.94, 1.8, 2.6), (12.2, 0, 1.42, 0.64, 0.76, 2.2, 2.6), (13.7, 0, 0.92, 0.6, 0.62, 2.3, 2.3)], step=0.3, n=56, sharp=46, length=15.4)
+    S = [(1.3, 6.0, 0.0, 6.5, 0.045, 0), (2.0, 6.85, 0, 5.5, 0.045, 0), (5.15, 9.25, -0.08, 2.05, 0.04, 0), (5.35, 9.6, -0.08, 1.4, 0.035, 0)]
+    wing('wing', S, ctl=[('flap1', 2.1, 3.9, 0.77), ('aileron', 4.0, 5.05, 0.75)], camber=0.004)
+    alltail('stab', [(0, 11.8, 0, 3.3), (1.85, 13.35, -0.03, 1.95), (2.1, 13.85, -0.03, 1.25)], 13.4, 1.3, -0.03)
+    wing('fin', [(0, 9.8, 0, 3.8, 0.045, 0), (2.15, 12.0, 0, 1.85, 0.04, 0), (2.35, 12.4, 0, 1.25, 0.035, 0)], ctl=[('rudder', 0.25, 2.0, 0.7)], vertical=True, x0=1.22, z0=0.5, cant=22)
+    for s, n in ((1, 'R'), (-1, 'L')):
+        V = []; F = []; M = []
+        prof = [(4.75, 0.98, 1.68, 0.34, -0.78), (5.6, 0.96, 1.74, 0.38, -0.86), (7.4, 0.9, 1.78, 0.3, -0.92), (9.6, 0.7, 1.76, 0.1, -0.9)]
+        for i, (d, xi, xo, zt, zb) in enumerate(prof):
+            q = 1 if i == 0 else 0; V += [P(d + 0.42 * q, s * xi, zt), P(d, s * (xo - 0.05), zt - 0.08), P(d + 0.3 * q, s * (xo - 0.22), zb), P(d + 0.7 * q, s * (xi + 0.06), zb)]
+        for i in range(3):
+            for k in range(4): F.append((i * 4 + k, i * 4 + (k + 1) % 4, i * 4 + 4 + (k + 1) % 4, i * 4 + 4 + k)); M.append(0)
+        obj('intake_' + n, V, F, ('skin', 'dark'), face_mats=M, sharp=25)
+        q = 0.06; obj('hole_' + n, [P(5.28, s * (0.98 + q), 0.34 - q), P(4.95, s * (1.63 - q), 0.26 - q), P(5.25, s * (1.46 - q), -0.78 + q), P(5.6, s * (1.04 + q), -0.78 + q)], [(0, 1, 2, 3)], 'dark')
+        obj('shelf_' + n, *slab(P(11.6, s * 0.85, -0.02), P(14.6, s * 0.72, -0.02), P(14.6, s * 1.28, -0.02), P(11.6, s * 1.5, 0), 0.34), 'skin')
+        gear('main' + n, P(9.7, s * 1.35, -0.72), P(9.95, s * 1.85, -1.76), 0.42, 0.28, across=(0,), leg=0.09, fold='s', door=(0.9, s * 0.25))
+        light('nav' + n, P(10.4, s * 5.32, -0.08)); empty('tip_' + n, P(11, s * 5.34, -0.08)); light('land' + n, P(4.3, s * 0.12, -0.9))
+    # the lid over the fan (hinged at its back edge), and the hole under it
+    L0, L1, W0 = 5.95, 7.5, 0.62; top = lambda d: 1.075 + 0.03 * math.sin((d - L0) / (L1 - L0) * math.pi)
+    obj('fanhole', [P(6.72 + math.cos(k / 28 * math.tau) * 0.6, math.sin(k / 28 * math.tau) * 0.55, 1.0) for k in range(28)], [tuple(range(28))], 'dark')
+    V = []; F = []
+    for z in (0, -0.07):
+        for i in range(7):
+            d = lerp(L0, L1, i / 6)
+            for x in (-W0, -W0 * 0.6, 0, W0 * 0.6, W0): V.append(P(d, x, top(d) + z - 0.06 * (abs(x) / W0) ** 2.4))
+    for b, fl in ((0, 0), (35, 1)):
+        for i in range(6):
+            for k in range(4): a = b + i * 5 + k; F.append((a, a + 1, a + 6, a + 5) if not fl else (a, a + 5, a + 6, a + 1))
+    rim = list(range(0, 5)) + [i * 5 + 4 for i in range(1, 7)] + [30 + k for k in range(3, -1, -1)] + [i * 5 for i in range(5, 0, -1)]
+    F += [(rim[i], rim[(i + 1) % len(rim)], 35 + rim[(i + 1) % len(rim)], 35 + rim[i]) for i in range(len(rim))]
+    obj('ctl_lid', V, F, 'skin', matrix=Matrix.Translation(P(L1, 0, 1.0)), sharp=40)
+    # the nozzle, in one piece that turns
+    n = 32; V = []; F = []; M = []; prof = [(-0.25, 0.6), (0.6, 0.58), (1.55, 0.44), (1.5, 0.39), (0.6, 0.45), (0.5, 0.02)]
+    for d, r in prof:
+        for k in range(n): a = k / n * math.tau; V.append(P(13.75 + d, math.cos(a) * r, math.sin(a) * r))
+    for i in range(5):
+        for k in range(n): F.append((i * n + k, i * n + (k + 1) % n, i * n + n + (k + 1) % n, i * n + n + k)); M.append(0 if i < 3 else 1)
+    obj('ctl_nozzle', V, F, ('metal', 'hot'), matrix=Matrix.Translation(P(13.75, 0, 0)), face_mats=M, sharp=35)
+    empty('exhaust_1', P(15.2, 0, 0))
+    body('canopy', [(1.95, 0.4, 0.04, 0.04, 0.1), (2.8, 0.5, 0.36, 0.33, 0.24), (3.7, 0.56, 0.47, 0.58, 0.24), (4.6, 0.58, 0.49, 0.6, 0.24), (5.4, 0.6, 0.5, 0.48, 0.24), (6.6, 0.6, 0.56, 0.38, 0.2), (8.8, 0.55, 0.3, 0.2, 0.2), (10.2, 0.5, 0.1, 0.08, 0.1)], ('glass', 'skin'), step=0.24, n=32, fmat=lambda c: 0 if CG[0] - c.y < 5.2 else 1, sharp=70)
+    gear('nose', P(4.4, 0, -0.72), P(4.25, 0, -1.88), 0.3, 0.2, across=(0,), leg=0.07, fold='f')
+    empty('eye', P(3.85, 0, 0.92)); light('beacon', P(9.6, 0, 0.85)); light('tail', P(13.4, 1.9, 2.3))
+
+def h145():
+    # a rescue helicopter: a glass nose, five blades, a tail rotor inside the fin, and skids
+    CG[0] = 3.6; INFO.update(length=11.7, span=10.8)
+    def glassy(c):
+        d = CG[0] - c.y; x = abs(c.x)
+        if d < 1.62 and c.z > -0.12 + 0.12 * d: return 0
+        return 0 if x > 0.55 and 0.16 < c.z < 0.86 and (1.74 < d < 2.6 or 2.78 < d < 3.7 or 3.82 < d < 4.6) else 1
+    body('fuselage', [(0, -0.2, 0.03, 0.03, 0.03), (0.12, -0.18, 0.34, 0.28, 0.32), (0.6, -0.06, 0.68, 0.58, 0.7, 2.2, 2.3), (1.4, 0.08, 0.83, 0.92, 0.88, 2.3, 2.6), (2.5, 0.12, 0.87, 1.02, 0.94, 2.5, 2.8), (4.4, 0.12, 0.87, 1.02, 0.9, 2.5, 2.8), (5.3, 0.3, 0.72, 0.84, 0.62, 2.3, 2.4), (6.1, 0.58, 0.4, 0.46, 0.4), (7.2, 0.72, 0.24, 0.26, 0.26), (9.7, 0.86, 0.17, 0.2, 0.2), (10.4, 0.92, 0.1, 0.14, 0.14)], ('glass', 'skin'), step=0.09, n=84, length=11.7, sharp=50, fmat=glassy)
+    body('hump', [(2.1, 1.08, 0.2, 0.08, 0.2), (2.7, 1.14, 0.55, 0.36, 0.3, 2.3, 2), (3.6, 1.16, 0.66, 0.5, 0.3, 2.4, 2), (4.7, 1.12, 0.62, 0.42, 0.3, 2.4, 2), (5.7, 1.0, 0.36, 0.24, 0.3), (6.3, 0.95, 0.08, 0.06, 0.1)], 'skin', step=0.2, n=32, length=11.7, zr=(-0.82, 2.6))
+    for s, n in ((1, 'R'), (-1, 'L')):
+        obj('stack_' + n, *rod('', P(4.9, s * 0.42, 1.28), P(5.75, s * 0.62, 1.4), 0.14), 'hot')
+        obj('grille_' + n, *slab(P(3.0, s * 0.66, 1.2), P(3.7, s * 0.7, 1.2), P(3.7, s * 0.66, 1.46), P(3.0, s * 0.62, 1.46), 0.04), 'dark')
+        g = Merge(); pts = [P(0.75, s * 1.08, -1.28), P(1.1, s * 1.08, -1.52), P(1.5, s * 1.08, -1.6), P(4.9, s * 1.08, -1.6), P(5.05, s * 1.08, -1.56)]
+        for a, b in zip(pts, pts[1:]): g.add(rod('', a, b, 0.055), 'dark')
+        for d in (1.95, 4.15): g.add(rod('', P(d, s * 0.5, -0.7), P(d, s * 0.92, -1.2), 0.05), 'dark'); g.add(rod('', P(d, s * 0.92, -1.2), P(d, s * 1.08, -1.58), 0.05), 'dark')
+        g.add(slab(P(1.6, s * 0.98, -0.95), P(3.4, s * 0.98, -0.95), P(3.4, s * 1.2, -0.95), P(1.6, s * 1.2, -0.95), 0.04), 'dark'); g.make('skid_' + n)
+        light('nav' + n, P(8.9, s * 1.55, 0.95)); empty('tip_' + n, P(9.3, s * 1.55, 1.5)); light('land' + n, P(0.7, s * 0.3, -0.75))
+    wing('tail', [(0, 8.6, 0, 0.75, 0.12, 0), (1.5, 8.75, 0, 0.55, 0.1, 0)], z0=0.86, camber=0)
+    wing('winglet', [(-0.35, 8.8, 0, 0.6, 0.08, 0), (0, 8.55, 0, 0.95, 0.08, 0), (0.75, 8.95, 0, 0.6, 0.08, 0)], vertical=True, x0=1.5, z0=0.86, material='accent')
+    # the fin with the tail rotor in it
+    wing('fin', [(-0.95, 10.15, 0, 1.2, 0.16, 0), (-0.4, 9.75, 0, 1.75, 0.2, 0), (0.6, 9.85, 0, 1.75, 0.18, 0), (1.75, 10.55, 0, 1.1, 0.12, 0), (1.9, 10.75, 0, 0.8, 0.1, 0)], vertical=True, both=False, z0=1.05, material='accent')
+    g = Merge(); c = P(10.62, 0, 1.12)
+    for q in range(24):
+        a0, a1 = q / 24 * math.tau, (q + 1) / 24 * math.tau; g.add(rod('', c + Vector((0, math.cos(a0) * 0.55, math.sin(a0) * 0.55)), c + Vector((0, math.cos(a1) * 0.55, math.sin(a1) * 0.55)), 0.07, n=8), 'metal')
+    for q in range(10):
+        a = q / 10 * math.tau; e = Vector((0, math.cos(a), math.sin(a))); t = Vector((0, -math.sin(a), math.cos(a))); g.add(slab(c + e * 0.12 - t * 0.05, c + e * 0.52 - t * 0.05, c + e * 0.52 + t * 0.05, c + e * 0.12 + t * 0.05, 0.03), 'strut')
+    g.add(rod('', c + Vector((-0.17, 0, 0)), c + Vector((0.17, 0, 0)), 0.52, n=28), 'dark'); g.add(rod('', c + Vector((-0.2, 0, 0)), c + Vector((0.2, 0, 0)), 0.13), 'strut'); g.make('fenestron')
+    # the rotor. Its own "forward" points up, so it turns like a propeller
+    hub = P(3.6, 0, 2.02); M = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0))).to_4x4(); M.translation = hub; g = Merge(); r = 5.4
+    for i in range(5):
+        a = i / 5 * math.tau; e = Vector((math.cos(a), math.sin(a), 0)); t = Vector((-math.sin(a), math.cos(a), 0)); V = []; F = []
+        for q in range(9):
+            u = q / 8; rr = lerp(0.35, r, u); w = 0.1 if q == 0 else 0.17 if q < 8 else 0.09; z = 0.03 + 0.16 * u * u; tw = 0.05 * (1 - u)
+            V += [hub + e * rr + t * w + Vector((0, 0, z - tw)), hub + e * rr + Vector((0, 0, z + 0.022)), hub + e * rr - t * w + Vector((0, 0, z + tw)), hub + e * rr + Vector((0, 0, z - 0.022))]
+        for q in range(8):
+            for s in range(4): F.append((q * 4 + s, q * 4 + (s + 1) % 4, q * 4 + 4 + (s + 1) % 4, q * 4 + 4 + s))
+        F.append((32, 33, 34, 35)); g.add((V, F), 'prop'); g.add(rod('', hub, hub + e * 0.6 + Vector((0, 0, 0.04)), 0.07, n=8), 'strut')
+    g.add(rod('', hub + Vector((0, 0, -0.5)), hub + Vector((0, 0, 0.12)), 0.12), 'strut'); g.add(rod('', hub + Vector((0, 0, 0.05)), hub + Vector((0, 0, 0.2)), 0.26, r2=0.12, n=18), 'dark')
+    o = g.make('prop_main', matrix=M); o['r'] = r
+    # the winch over the right door, and the wire cutter
+    g = Merge(); g.add(rod('', P(2.6, 0.7, 1.22), P(2.6, 1.32, 1.3), 0.06), 'strut'); g.add(rod('', P(2.45, 1.32, 1.18), P(2.75, 1.32, 1.18), 0.13, n=14), 'metal'); g.make('winch')
+    obj('cutter', *slab(P(0.95, -0.03, 0.75), P(1.5, -0.03, 1.02), P(1.5, -0.03, 1.32), P(1.35, -0.03, 1.3), 0.04), 'dark')
+    empty('eye', P(1.35, 0, 0.55)); light('beacon', P(7.4, 0, 1.0)); light('tail', P(11.5, 0, 1.6)); empty('winch', P(2.6, 1.32, 1.1))
+
+dict(f35=f35, h145=h145, a380=a380, beluga=beluga, a10=a10, extra=extra, f18=f18, c130=c130, cl415=cl415, b2=b2, b737=b737, b787=b787, b747=b747, an225=an225, concorde=concorde, sr71=sr71, f22=f22, f16=f16, spitfire=spitfire, c172=c172)[WHO]()
 fix_normals()
 bpy.context.view_layer.update()
 zs = [(o.matrix_world @ v.co).z for o in bpy.data.objects if o.type == 'MESH' for v in o.data.vertices]

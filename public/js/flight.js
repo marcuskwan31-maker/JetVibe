@@ -1,6 +1,7 @@
 // How planes fly and roll on the ground. Arcade handling: the plane goes where its nose points,
 // banking turns it and it rolls back level by itself; every plane has its own numbers (fleet.js).
 import * as THREE from 'three';
+import { startHover, stepHover } from './hover.js';
 
 export const KTS = 0.5144; // 1 knot in meters per second
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -8,7 +9,7 @@ const tq = new THREE.Quaternion(), fwd = new THREE.Vector3(), right = new THREE.
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 export class Flight {
-  // world: { ground(x, z) -> height, water(x, z), paved(x, z), ship(x, z): on the carrier's deck? }
+  // world: { ground(x, z) -> height, water(x, z), paved(x, z), ship(x, z): on the carrier's deck?, pad(x, z) }
   constructor(world) {
     this.world = world;
     this.pos = new THREE.Vector3();
@@ -56,6 +57,7 @@ export class Flight {
     this.cat = null;
     this.wire = 0;
     this.held = false;
+    this.hover = null; // standing still in the air (hover.js)
     this.gust = null; // bad weather (weather.js): { push (m/s), roll, pitch (how fast it rocks you) }
   }
   // standing on the ground, heading in radians
@@ -70,6 +72,7 @@ export class Flight {
     this.pos.set(x, this.world.ground(x, z) + this.stand.height, z);
     this.vel.set(0, 0, 0);
     this.place();
+    if (this.spec.heli) startHover(this);
   }
   // in the air. pitch: nose up, radians
   air(x, y, z, heading, speed, throttle = 0.6, pitch = 0) {
@@ -82,6 +85,7 @@ export class Flight {
     this.throttle = throttle;
     this.airTime = 30;
     this.vel.copy(this.forward()).multiplyScalar(speed * KTS);
+    if (this.spec.heli) startHover(this);
   }
   place() {
     this.quat.setFromAxisAngle(Y, -this.hdg).multiply(tq.setFromAxisAngle(X, this.gp));
@@ -92,6 +96,7 @@ export class Flight {
 
   // input: { pitch, roll, yaw } from -1 to 1, throttle change per second
   step(dt, input) {
+    if (this.hover) return stepHover(this, dt, input);
     const s = this.spec, ease = 1 - Math.exp(-s.ease * dt);
     this.pitch += (input.pitch - this.pitch) * ease;
     this.roll += (input.roll - this.roll) * ease;

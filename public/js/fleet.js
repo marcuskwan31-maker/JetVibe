@@ -12,6 +12,8 @@
 //   high         looks down on it more from behind (a flying wing is only a line from the back)
 //   hull, tank   a flying boat: how deep its belly is (m) and how much water it scoops up (t), see fires.js
 //   deck         strong enough for the aircraft carrier: a hook at the back, and a catapult at the front (carrier.js)
+//   heli         no wings at all: always flies the way hover.js does it
+//   vtol         can stand still in the air when you want (J), and land straight down
 //   big          its hold is so large that it gets the oversize freight
 //   crates       how many crates with parachutes it drops (drops.js)
 //   arms         practice bombs and how many it carries (weapons.js), only for the target ranges
@@ -26,6 +28,7 @@ export const CLASSES = {
   fire: { name: 'Water bomber', short: 'Firefighter' },
   cargo: { name: 'Tactical transport', short: 'Transport' },
   attack: { name: 'Attack jet', short: 'Attack' },
+  heli: { name: 'Rescue helicopter', short: 'Helicopter' },
   stunt: { name: 'Aerobatic plane', short: 'Aerobatic' },
 };
 
@@ -59,6 +62,12 @@ export const FLEET = [
     about: 'The workhorse of the short hop. Opens up passenger contracts at nearly every airport on the islands.',
     facts: { 'Length': '39.5 m', 'Wingspan': '35.8 m', 'Real cruise': '453 kts', 'Seats': '189' },
     slow: 122, fast: 478, stall: 108, rotate: 130, approach: 140, turn: [0.5, 0.95, 0.2], ease: 3.2, push: 15, thrust: 5.2, runway: 1150, pax: 189, cargo: 20, pay: 4.2,
+  },
+  {
+    id: 'h145', name: 'Airbus H145', nick: 'H145', maker: 'Airbus Helicopters', year: 2014, cls: 'heli', price: 120000, cockpit: 'heli', engine: 'rotor', engines: 2,
+    about: 'Goes straight up, stands still in the air and lands on a roof. Mountain rescue teams all over the world fly it.',
+    facts: { 'Length': '13.6 m', 'Rotor': '10.8 m', 'Real top speed': '132 kts', 'Seats': '10' },
+    slow: 0, fast: 150, stall: 0, rotate: 0, approach: 45, turn: [1, 1.6, 0.6], ease: 5, push: 8, thrust: 4, runway: 0, heli: true, high: 1.45, fixedGear: true, grass: true, deck: true, pax: 9, cargo: 1, pay: 3,
   },
   {
     id: 'cl415', name: 'Canadair CL-415', nick: 'SuperScooper', maker: 'Canadair', year: 1994, cls: 'fire', price: 140000, cockpit: 'airliner', engine: 'turboprop', engines: 2,
@@ -101,6 +110,12 @@ export const FLEET = [
     about: 'The hold on its back is so wide that two wings of another airliner fit inside. The pilots sit low, under its forehead.',
     facts: { 'Length': '63.1 m', 'Wingspan': '60.3 m', 'Real cruise': '398 kts', 'Cargo': '51 t' },
     slow: 120, fast: 446, stall: 105, rotate: 132, approach: 138, turn: [0.4, 0.66, 0.16], ease: 2.4, push: 11.5, thrust: 4.7, runway: 1500, big: true, pax: 0, cargo: 51, pay: 7.4,
+  },
+  {
+    id: 'f35', name: 'F-35B Lightning II', nick: 'Lightning', maker: 'Lockheed Martin', year: 2015, cls: 'fighter', price: 520000, cockpit: 'fighter', engine: 'burner', engines: 1,
+    about: 'A lid opens behind the pilot, the nozzle swings down, and a supersonic jet stands still in the air. It lands on a spot the size of a tennis court.',
+    facts: { 'Length': '15.6 m', 'Wingspan': '10.7 m', 'Real top speed': 'Mach 1.6', 'Crew': '1' },
+    slow: 120, fast: 660, stall: 98, rotate: 126, approach: 142, turn: [1.4, 2.8, 0.5], ease: 8.5, push: 60, thrust: 12, runway: 300, vtol: true, deck: true, pax: 0, cargo: 1.2, pay: 1.8, arms: { bomb: 2 },
   },
   {
     id: 'b747', name: 'Boeing 747-400', nick: 'Queen of the Skies', maker: 'Boeing', year: 1989, cls: 'heavy', price: 560000, cockpit: 'airliner', engine: 'fan', engines: 4,
@@ -161,6 +176,11 @@ export const PAINTS = {
     { id: 'splinter', name: 'Blue Splinter', price: 12000, main: '#7fa0b8', wing: '#7fa0b8', belly: '#a9bcc8', engine: '#7fa0b8', camo: '#35526b', scale: 0.2, hard: 1, a: '#1f3346', b: '#c33a2c', title: '07', look: 'jet' },
     { id: 'mesa', name: 'Mesa', price: 12000, main: '#b79a72', wing: '#b79a72', belly: '#a5a59c', engine: '#b79a72', camo: '#7c5a3c', scale: 0.16, a: '#4a3525', b: '#4a3525', title: '21', look: 'jet' },
     { id: 'ember', name: 'Ember Demo', price: 26000, main: '#16181b', wing: '#16181b', belly: '#16181b', engine: '#16181b', a: '#e4572a', b: '#f0a23a', title: 'EMBER', look: 'demo' },
+  ],
+  h145: [
+    { id: 'rescue', name: 'Mountain Rescue', price: 0, main: '#e8b514', wing: '#e8b514', belly: '#c9241b', engine: '#e8b514', a: '#c9241b', b: '#f3f3ee', title: 'RESCUE', look: 'heli' },
+    { id: 'coast', name: 'Coast Guard', price: 8000, main: '#eef0f0', wing: '#eef0f0', belly: '#1c3f6e', engine: '#eef0f0', a: '#d4481e', b: '#1c3f6e', title: 'COAST', look: 'heli' },
+    { id: 'night', name: 'Night Flight', price: 15000, main: '#15181c', wing: '#15181c', belly: '#101214', engine: '#15181c', a: '#c8a25a', b: '#8a6b34', title: 'HALDEN', look: 'heli' },
   ],
   a10: [
     { id: 'hog', name: 'Hog Grey', price: 0, main: '#767e84', wing: '#767e84', belly: '#8d959a', engine: '#767e84', camo: '#5d656b', scale: 0.12, a: '#3a4046', b: '#3a4046', title: 'HV', look: 'hog' },

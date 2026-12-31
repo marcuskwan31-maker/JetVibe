@@ -9,6 +9,7 @@ import { addSunShadow } from './materials.js';
 import { light } from './atmosphere.js';
 import { part, box, pipe } from './weapons.js';
 import { save } from './save.js';
+import { PADS, CARRIER, onShip, padAt } from './worlddata.js';
 import { KTS } from './flight.js';
 import { airport, fmtTime } from './missions.js';
 
@@ -16,7 +17,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), wrap = (a) => Math.atan2
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), e1 = new THREE.Euler();
 const metres = (d) => (d > 950 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`);
 
-export const SPECIAL_KINDS = { lead: 'Lost plane', tank: 'Air refuelling', photo: 'Photo flight', search: 'Sea rescue' };
+export const SPECIAL_KINDS = { lead: 'Lost plane', tank: 'Air refuelling', photo: 'Photo flight', search: 'Sea rescue', winch: 'Helicopter rescue', pads: 'Pinpoint landing' };
 // plane: the one you're lent; other: the one that flies along (at: where, in meters);
 // from: where you start; par: gold, silver, bronze in seconds
 export const SPECIALS = [
@@ -25,10 +26,21 @@ export const SPECIALS = [
   { id: 'giant', name: 'Portrait of a Giant', kind: 'photo', plane: 'f16', other: 'an225', paint: 'mriya', path: [-1000, 3000, 80, 8500, 3800], alt: 950, kts: 262, time: 'golden', stars: 2, pay: 9500, par: [125, 185, 280], spots: [['From behind', -0.2, 0.3, 1.2], ['Left side', -1.05, 0.08, 0.15], ['From below', -0.1, -0.5, 0.2], ['Right side', 1.05, 0.02, 0.1], ['The nose', 0.66, 0.06, -0.95]], about: 'A magazine wants the Mriya from five sides. Slide into each ring and hold still until the picture is taken.' },
   { id: 'raft', name: 'Man Overboard', kind: 'search', plane: 'c130', at: [14200, -10800], r: 2900, from: [10800, -4600], time: 'morning', who: 'three sailors', stars: 2, pay: 10500, par: [190, 290, 460], about: 'A sailing boat has gone down and there is only a small raft. Search the circle, look for red flares, and drop them a crate.' },
   { id: 'whales', name: 'Whale Watching', kind: 'photo', plane: 'extra', other: 'beluga', paint: 'whale', path: [18500, 18500, 60, 4600, 2600], alt: 520, kts: 158, time: 'day', stars: 2, pay: 8500, par: [115, 175, 270], spots: [['The tail', -0.4, 0.22, 1.0], ['Wing tip', -1.08, 0.08, 0.25], ['The smile', -1.0, 0.03, -0.55], ['From above', 0, 0.55, 0.1], ['Right side', 1.02, 0.06, 0.1]], about: 'The Beluga over the coral sea, and you in a tiny stunt plane beside it. Five pictures, please.' },
+  { id: 'climbers', name: 'Mountain Rescue', kind: 'winch', plane: 'h145', spots: [[-6600, -9200], [-7480, -9750]], to: 'P-HUT', from: [-4300, -8000], time: 'morning', who: 'two climbers', stars: 2, pay: 11000, par: [170, 240, 360], about: 'Two climbers are stuck high up on Halden Peak. Hang still above each of them while the winch pulls them up, then land beside Eagle Hut.' },
+  { id: 'shift', name: 'Night Shift', kind: 'pads', plane: 'h145', list: ['P-RIG'], from: [21700, 4700], time: 'night', wind: 6, stars: 2, pay: 8000, par: [115, 165, 250], about: 'The next crew has to get to the Kraken platform. It is dark, it is windy, and there is a tower right next to the pad.' },
+  { id: 'swim', name: 'Fire on Board', kind: 'winch', plane: 'h145', spots: [[11050, 23350], [10420, 22300]], sea: true, to: 'SHIP', from: [13900, 20900], time: 'golden', who: 'the crew of a yacht', stars: 3, pay: 14500, par: [170, 240, 360], about: 'A yacht has burned down and its crew is in two rafts. Pull them out of the water and take them to the Valiant.' },
+  { id: 'down', name: 'Straight Down', kind: 'pads', plane: 'f35', list: ['SHIP', 'P-RIG'], from: [9200, 25400], time: 'day', stars: 3, pay: 13000, par: [240, 330, 480], about: 'No cables, no catapult. Slow down, press J, and put a supersonic jet down on the deck. Then do it again on an oil rig.' },
   { id: 'silent', name: 'Radio Silence', kind: 'lead', plane: 'spitfire', other: 'spitfire', paint: 'silver', who: 'an old silver Spitfire', at: [-9600, -25000], from: [-10400, -16400], to: 'GLB', time: 'night', stars: 3, pay: 11000, par: [210, 280, 390], about: 'Its radio and its instruments are dead, and it is dark. All you will see is its lights. Bring it to Glacier Bay.' },
   { id: 'night', name: 'Midnight Fill-up', kind: 'tank', plane: 'f22', other: 'c130', path: [-11000, -17800, 100, 4800, 1500], alt: 1750, kts: 235, time: 'night', stars: 4, pay: 17000, par: [105, 160, 240], about: 'The same trick with the lights off, high over the northern sea.' },
   { id: 'gale', name: 'Raft in the Storm', kind: 'search', plane: 'c130', at: [-12400, 15200], r: 2700, from: [-9000, 9000], time: 'golden', weather: 'storm', who: 'the crew of a fishing boat', stars: 4, pay: 18000, par: [210, 320, 500], about: 'Thunder, rain and high waves, and somewhere down there six people in a raft. Hurry.' },
 ];
+
+// where to land: a helipad, or a spot on the carrier
+const spotOf = (id) => {
+  if (id !== 'SHIP') return PADS.find((p) => p.id === id);
+  const [x, z] = CARRIER.at(30, -15);
+  return { id, name: CARRIER.name, x, z, y: CARRIER.elev, r: 13 };
+};
 
 // ---------- a plane that flies by itself ----------
 class Buddy {
@@ -112,12 +124,23 @@ export class Company {
     this.raft = new THREE.Mesh(mergeGeometries([part(new THREE.TorusGeometry(2.1, 0.36, 10, 30), RUBBER, 0, 0.2, 0, 0, Math.PI / 2), part(new THREE.TorusGeometry(2.1, 0.3, 10, 30), '#f0b51d', 0, 0.68, 0, 0, Math.PI / 2), part(pipe(2, 2, 0.1, 24), DARK, 0, 0.2, 0), part(pipe(0.05, 0.05, 2.6, 6), '#e6e8e6', -1.4, 1.6, 0.3), part(box(0.05, 0.6, 0.9), RUBBER, -1.4, 2.6, 0.75), ...man(0.9, 0.6, '#d6a21a'), ...man(-0.4, -1, '#2f5d8a'), ...man(0.5, -0.5, RUBBER)]), mat);
     this.raft.scale.setScalar(1.5);
     this.group.add(this.raft);
+    // people waiting for the helicopter, and the rope that pulls them up
+    const one = (c, up) => [part(pipe(0.15, 0.17, 0.85, 7), DARK, 0, 0.42, 0), part(pipe(0.27, 0.2, 0.7, 8), c, 0, 1.17, 0), part(new THREE.SphereGeometry(0.17, 9, 7), '#e0641e', 0, 1.72, 0), ...[-1, 1].map((s) => part(pipe(0.06, 0.06, 0.66, 5), c, s * (up ? 0.36 : 0.3), up ? 1.72 : 1.1, 0, 0, 0, up ? -s * 0.6 : s * 0.15))];
+    this.waits = ['#b3261e', '#2f5d8a', '#d6a21a'].map((c) => {
+      const o = new THREE.Group(), m = new THREE.Mesh(mergeGeometries(one(c, true)), mat), r = new THREE.Mesh(this.raft.geometry, mat), sheet = new THREE.Mesh(mergeGeometries([part(box(3.4, 0.06, 2.4), RUBBER, 1.6, 0.05, 1.2)]), mat);
+      o.add(m, r, sheet);
+      this.group.add(o);
+      return { o, m, r, sheet };
+    });
+    this.rope = new THREE.Mesh(pipe(0.035, 0.035, 1, 6).translate(0, -0.5, 0), new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.8 }));
+    this.group.add(this.rope);
     this.reset();
   }
   reset() {
     this.rig.removeFromParent();
     this.buddy.clear();
-    this.ring.visible = this.fill.visible = this.rig.visible = this.raft.visible = false;
+    this.ring.visible = this.fill.visible = this.rig.visible = this.raft.visible = this.rope.visible = false;
+    for (const w of this.waits) w.o.visible = false;
     this.flare = null;
   }
   showRing(p, q, size, k) {
@@ -145,7 +168,7 @@ export class Special {
     this.title = def.name;
     this.kind = def.kind;
     this.t = this.hold = this.n = 0;
-    this.stage = { lead: 'find', tank: 'join', photo: 'join', search: 'search' }[def.kind];
+    this.stage = { lead: 'find', tank: 'join', photo: 'join', search: 'search', winch: 'fly', pads: 'fly' }[def.kind];
     company.reset();
   }
   get other() {
@@ -160,6 +183,23 @@ export class Special {
       for (let k = 0; k < 2600; k += 130) y = Math.max(y, surfaceAt(x + Math.sin(hdg) * k, z - Math.cos(hdg) * k));
       return { x, z, y: y + h, hdg };
     };
+    if (d.kind === 'winch' || d.kind === 'pads') {
+      this.spots = d.kind === 'winch' ? d.spots.map(([x, z], i) => ({ x, z, y: d.sea ? 0 : surfaceAt(x, z), i, name: `${i + 1} of ${d.spots.length}` })) : d.list.map(spotOf);
+      this.goal = d.to ? spotOf(d.to) : null;
+      if (d.kind === 'winch') this.spots.forEach((s, i) => {
+        const w = this.c.waits[i];
+        w.o.visible = true;
+        w.o.position.set(s.x, s.y, s.z);
+        w.m.position.set(0, d.sea ? 0.5 : 0, 0);
+        w.m.visible = true;
+        w.r.visible = !!d.sea;
+        w.sheet.visible = !d.sea;
+      });
+      if (d.wind) g.flight.wind.set(d.wind * 0.8, 0, d.wind * 0.6);
+      const s = this.spots[0], jet = !spec.heli;
+      const at = start(...d.from, s.x, s.z, jet ? 330 : 130);
+      return { ...at, y: Math.max(at.y, s.y + 60), kts: jet ? 250 : 80, throttle: jet ? 0.25 : 0.5 };
+    }
     if (d.kind === 'search') {
       // somewhere in the circle, on open water
       const seed = Math.random;
@@ -202,12 +242,14 @@ export class Special {
   }
   hint(touch) {
     const d = this.def;
-    return { lead: [`Look for ${d.who} near the orange mark`, 'Fly up beside it so they can see you'], tank: ['Come up slowly behind the tanker', touch ? 'Small moves. The basket is the ring at the end of the hose' : 'Small moves. Put your nose into the ring at the end of the hose'], photo: ['Fly into the orange ring beside the plane', 'Match its speed and hold still for the picture'], search: ['Fly to the circle and look for red flares', 'The raft is small. Stay below 1,500 feet'] }[d.kind];
+    return { lead: [`Look for ${d.who} near the orange mark`, 'Fly up beside it so they can see you'], tank: ['Come up slowly behind the tanker', touch ? 'Small moves. The basket is the ring at the end of the hose' : 'Small moves. Put your nose into the ring at the end of the hose'], photo: ['Fly into the orange ring beside the plane', 'Match its speed and hold still for the picture'], search: ['Fly to the circle and look for red flares', 'The raft is small. Stay below 1,500 feet'], winch: ['Fly to the orange mark, then hang still right above it', touch ? 'Stick: forwards, back and turn. Slider: up and down' : 'W S forwards and back   A D turn   Q E sideways   Shift Ctrl up and down'], pads: d.plane === 'f35' ? ['Slow down below 270 kts and press J to stop in the air', 'Then W S A D to move and turn, Shift Ctrl up and down'] : ['Fly to the orange mark and land on the H', touch ? 'Slider: up and down' : 'Shift Ctrl up and down, Q E sideways'] }[d.kind];
   }
   // ---------- on the screen ----------
   lines(g) {
     const k = this.def.par.findIndex((t) => this.t < t), time = [['Time', fmtTime(this.t, 1)], [MEDAL[k] || 'No medal', k < 0 ? '' : fmtTime(this.def.par[k]), ['gold', 'silver', 'bronze'][k] || 'warn']], f = g.flight;
     if (this.kind === 'search') return [this.stage === 'search' ? ['Search', 'for a red flare'] : ['Drop a crate', 'next to the raft'], ...time];
+    if (this.kind === 'winch') return [this.stage === 'home' ? ['Land at', this.goal.name] : this.hold > 0 ? ['Winch', `${Math.round(this.hold * 100)}%`, 'ahead'] : ['Hang above', this.spots[this.n]?.name || ''], ...(this.why ? [['Hint', this.why, 'warn']] : []), ...time];
+    if (this.kind === 'pads') return [['Land on', this.spots[this.n]?.name || ''], ...(this.spots.length > 1 ? [['Landings', `${this.n} of ${this.spots.length}`]] : []), ...time];
     const d = this.other.pos.distanceTo(f.pos);
     if (this.kind === 'photo') return [['Pictures', `${this.n} of ${this.def.spots.length}`], ['Next', this.def.spots[this.n]?.[0] || ''], ...time];
     if (this.kind === 'tank') return [this.stage === 'full' ? ['Tanks', 'full'] : this.stage === 'fill' ? ['Filling up', `${Math.round(this.n)}%`, 'ahead'] : ['Basket', d > 500 ? metres(d) : `${Math.round(this.gap || 0)} m ${this.how || ''}`], ...time];
@@ -215,6 +257,10 @@ export class Special {
     return [this.stage === 'find' ? ['Find', this.def.who] : ['Fly beside them', this.hold > 0 ? `${Math.round((this.hold / 3) * 100)}%` : metres(d)], ...time];
   }
   get target() {
+    if (this.kind === 'winch' || this.kind === 'pads') {
+      const s = this.stage === 'home' ? this.goal : this.spots[this.n];
+      return s ? { x: s.x, y: s.y + (this.stage === 'home' || this.kind === 'pads' ? 1 : 2), z: s.z, label: s === this.goal || this.kind === 'pads' ? s.name : 'Here' } : null;
+    }
     const b = this.other, a = this.def.to && airport(this.def.to);
     if (this.kind === 'search') return this.stage === 'drop' ? this.drops.goal() : this.inside ? null : { x: this.def.at[0], y: 60, z: this.def.at[1], label: 'Search area' };
     if (this.stage === 'lead') return { x: a.x, y: a.elev + 60, z: a.z, label: a.name };
@@ -236,6 +282,8 @@ export class Special {
     this.t += dt;
     const f = g.flight, b = this.other;
     if (this.kind === 'search') return this.search(dt, g);
+    if (this.kind === 'winch') return this.winch(dt, g);
+    if (this.kind === 'pads') return this.pads(dt, g);
     this.d = b.pos.distanceTo(f.pos);
     if (this.kind === 'lead') this.lead(dt, g);
     else {
@@ -351,6 +399,58 @@ export class Special {
     this.c.hideRing();
     this.done(g, 'one for the cover');
   }
+  // on the ground at the right place?
+  isAt(s, g) {
+    const p = g.flight.pos;
+    return g.flight.onGround && g.flight.speed < 6 && (s.id === 'SHIP' ? onShip(p.x, p.z) : padAt(p.x, p.z) === s);
+  }
+  pads(dt, g) {
+    const s = this.spots[this.n];
+    if (!s) return;
+    this.hold = this.isAt(s, g) ? this.hold + dt : 0;
+    if (this.hold < 1.6) return;
+    this.hold = 0;
+    this.n++;
+    if (this.n === this.spots.length) return this.done(g, `down on ${s.name}`);
+    g.sound.chime(3);
+    g.toast('Neat', `Now to ${this.spots[this.n].name}`, 'find');
+  }
+  winch(dt, g) {
+    const f = g.flight, s = this.spots[this.n], rope = this.c.rope;
+    this.why = '';
+    if (this.stage === 'home') {
+      rope.visible = false;
+      this.hold = this.isAt(this.goal, g) ? this.hold + dt : 0;
+      if (this.hold > 1) this.done(g, 'everybody is safe');
+      return;
+    }
+    // orange smoke, so you can see where
+    const far = Math.hypot(s.x - f.pos.x, s.z - f.pos.z);
+    if ((this.smoke = (this.smoke || 0) - dt) < 0 && far < 5000 && far > 45) (this.smoke = 0.14), this.c.puffs.add(v1.set(s.x + 5, s.y + 0.6, s.z + 4), v2.set(2 + Math.random(), 3.4 + Math.random(), 1), { size: 0.7, grow: 1.9, life: 4.5, color: [0.95, 0.3, 0.06], alpha: 0.5, up: 0.3, drag: 0.2, floor: s.y });
+    const w = this.c.waits[s.i], hook = g.model.spot('winch', v1), d = Math.hypot(hook.x - s.x, hook.z - s.z), h = f.pos.y - f.wheels - s.y, near = d < 60 && h < 80;
+    const ok = d < (save.settings.assist ? 9 : 5.5) && h > 3.5 && h < 26 && f.speed < 9;
+    if (near && !ok) this.why = h >= 26 ? 'lower' : h <= 3.5 ? 'higher' : f.speed >= 9 ? 'stop' : d > 9 ? `${Math.round(d)} m away` : '';
+    // (with landing help it slides over them by itself)
+    if (save.settings.assist && ok && f.hover && !f.onGround) (f.pos.x += (s.x - hook.x) * Math.min(1, dt * 0.9)), (f.pos.z += (s.z - hook.z) * Math.min(1, dt * 0.9));
+    this.hold = ok ? Math.min(1, this.hold + dt / 5) : Math.max(0, this.hold - dt / 4);
+    // the rope goes down, and comes up again with somebody on it
+    const down = this.hold < 0.45 ? this.hold / 0.45 : 1 - (this.hold - 0.45) / 0.55, len = Math.max(0.3, (hook.y - s.y - 1.9) * down);
+    rope.visible = this.hold > 0;
+    rope.position.copy(hook);
+    rope.scale.set(1, len, 1);
+    if (this.hold >= 0.45) w.m.position.set(hook.x - s.x, hook.y - len - 1.9 - s.y, hook.z - s.z);
+    else w.m.position.set(0, this.def.sea ? 0.5 : 0, 0);
+    if (this.hold < 1) return;
+    this.hold = 0;
+    w.m.visible = rope.visible = false;
+    save.winched = (save.winched || 0) + 1;
+    g.sound.chime(4);
+    this.n++;
+    if (this.n < this.spots.length) return g.toast('On board', 'Now the next one', 'find');
+    this.stage = 'home';
+    g.sound.say('Everybody on board');
+    g.toast('Everybody on board', `Take them to ${this.goal.name}`, 'find');
+  }
   search(dt, g) {
     const f = g.flight, s = this.spot, d = (this.d = Math.hypot(s.x - f.pos.x, s.z - f.pos.z));
     this.inside = Math.hypot(this.def.at[0] - f.pos.x, this.def.at[1] - f.pos.z) < this.def.r * 0.9;
@@ -384,6 +484,7 @@ export class Special {
   show(dt, g) {
     const b = this.other;
     if (b.model) b.pose(dt, g.camera.position.distanceTo(b.pos));
+    if (this.def.sea) for (const w of this.c.waits) if (w.o.visible) (w.o.position.y = 0.15 + Math.sin(performance.now() / 900 + w.o.position.x) * 0.3), (w.r.rotation.z = Math.sin(performance.now() / 800) * 0.07);
     if (this.c.raft.visible) {
       const t = performance.now() / 1000;
       this.c.raft.position.y = 0.15 + Math.sin(t * 1.1) * 0.35;

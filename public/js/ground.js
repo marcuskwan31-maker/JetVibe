@@ -3,7 +3,7 @@
 // away each patch covers twice as much, up to the whole map, and between the sizes the points
 // slide together smoothly, so nothing pops (this is called CDLOD).
 import * as THREE from 'three';
-import { MAP_N as N, MAP_CELL as CELL, MAP_SIZE as SIZE, MAP_HALF as HALF, AIRPORTS, CARRIER, onShip, runways, hdgDir } from './worlddata.js';
+import { MAP_N as N, MAP_CELL as CELL, MAP_SIZE as SIZE, MAP_HALF as HALF, AIRPORTS, CARRIER, onShip, padAt, runways, hdgDir } from './worlddata.js';
 import { sunShadow, sunLights, SUN_PARS } from './materials.js';
 
 const QUADS = 32; // squares along a patch's side
@@ -74,7 +74,12 @@ export function heightAt(x, z) {
   return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
 }
 // the ground, the water or the deck of the carrier, whichever is higher
-export const surfaceAt = (x, z) => (onShip(x, z) ? CARRIER.elev : Math.max(0, heightAt(x, z)));
+// (or a helipad)
+export const surfaceAt = (x, z) => {
+  if (onShip(x, z)) return CARRIER.elev;
+  const p = padAt(x, z);
+  return p && p.y ? p.y : Math.max(0, heightAt(x, z));
+};
 export function normalAt(x, z, out = new THREE.Vector3()) {
   return out.set(heightAt(x - 16, z) - heightAt(x + 16, z), 32, heightAt(x, z - 16) - heightAt(x, z + 16)).normalize();
 }
