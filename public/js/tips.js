@@ -14,6 +14,7 @@ const TIPS = [
   'The Antonov An-225 Mriya has six engines and 32 wheels. Only one was ever finished.',
   'Every airport and landmark you visit for the first time gives you a bonus.',
   'Want company? Choose Fly together, make a room and give your friends the code.',
+  'Whoever makes the room can start a ring race for everybody. Choose the same plane for all and only flying counts.',
   'Flying too slowly makes the plane stall and drop. Nose down and more throttle fixes it.',
   'Pause and pick Photo mode: turn the camera around your plane, change the time of day and save the picture.',
   'After a landing or a crash you can watch the replay, with slow motion for the best part.',

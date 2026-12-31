@@ -119,6 +119,10 @@ Turn on **Flight-sim controls** in the settings if you want `S` to be nose up.
 One player creates a room and shares the four-letter code; the others type it in. The browsers talk
 straight to each other, and nothing is stored. Some networks block this kind of connection.
 
+The host can start a ring race for the whole room (`duel.js`): everybody loads, waits in the air for the
+countdown and flies the same rings, in their own plane or all in the same one. Each game keeps its own clock
+from the start signal and tells the others which gate it is at. After a crash you go on from the last gate.
+
 ## Installing it
 
 **Install for Windows** on the home screen (in Edge or Chrome) puts JetVibe in the Start menu, with its
@@ -156,7 +160,7 @@ work, because the game uses JavaScript modules.) Vercel serves the same folder o
 | `landing.js`, `weapons.js`, `fires.js`, `drops.js`, `tips.js` | the landing guide and help; bombs and targets; forest fires, smoke and water; crates on parachutes; tips for the loading screens |
 | `radio.js`, `events.js` | the tower and other pilots on the radio; favours in free flight |
 | `replay.js`, `smoke.js`, `balloons.js` | replays and photo mode; airshow smoke; weather balloons |
-| `net.js`, `traffic.js` | flying together; parked planes and other air traffic |
+| `net.js`, `duel.js`, `traffic.js` | flying together; racing friends; parked planes and other air traffic |
 | `worlddata.js` | where every island, airport, town, road and landmark is |
 | `ground.js`, `groundpaint.js`, `groundworker.js`, `nearby.js`, `worldnoise.js` | the land, its colours and its trees |
 | `scenery.js`, `bridge.js`, `carrier.js`, `pads.js`, `life.js` | airports, the city, towns, ships, the red bridge; the aircraft carrier; helipads; cars, airport trucks, gulls and whales |

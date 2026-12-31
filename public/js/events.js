@@ -14,13 +14,14 @@ const KINDS = [
     // a passing airliner wants to see you up close
     make(g) {
       const f = g.flight, t = g.parts.traffic();
-      if (g.spec.fast < 220 || !t) return null;
+      if (g.spec.fast < 380 || !t) return null; // (the others would never catch up)
       const l = t.list.filter((q) => !q.small && q.d < 13000 && q.m.group.position.y < 4200).sort((a, b) => a.d - b.d)[0];
-      return l ? { t: l, name: 'Wave to them', who: 'Halden 73', text: 'Hello down there! My passengers have their cameras ready. Would you come and fly beside us for a moment?', pay: 3500, label: l.m.kit.spec.nick, secs: 170 } : null;
+      return l ? { t: l, name: 'Wave to them', who: 'Halden 73', text: 'Hello down there! My passengers have their cameras ready. Would you come and fly beside us for a moment? We will slow down for you.', pay: 3500, label: l.m.kit.spec.nick, secs: 170 } : null;
     },
     goal: (s) => ({ x: s.t.m.group.position.x, y: s.t.m.group.position.y, z: s.t.m.group.position.z }),
     tick(dt, g, s) {
       const d = s.t.m.group.position.distanceTo(g.flight.pos);
+      s.t.slow = 3;
       s.part = (s.hold = d < 260 ? (s.hold || 0) + dt : Math.max(0, (s.hold || 0) - dt)) / 5;
       return s.hold > 5;
     },

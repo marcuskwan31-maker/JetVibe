@@ -32,6 +32,7 @@ import { Hud } from './hud.js';
 import { makeMap, MiniMap, BigMap } from './map.js';
 import { Sound } from './audio.js';
 import { Net } from './net.js';
+import { Duel, DuelRace } from './duel.js';
 import { Parked, Traffic, Others } from './traffic.js';
 import { Cockpit } from './cockpit.js';
 import { UI } from './ui.js';
@@ -216,7 +217,11 @@ const game = {
   get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get drops() { return drops; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get company() { return company; }, get life() { return life; }, radio, events, get weather() { return weather; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
   top: (x, z) => scenery.solids.top(x, z),
   toast, hint, finish, trap, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startDrop, startShow, startSpecial, startDaily, startCareer, playReplay, openPhoto, get replay() { return tape; }, toMenu, showPlane, previewTime, resume, jolt: (k) => (shake = k), again: () => restart && restart(), roomLeft,
-  card: () => ({ name: save.settings.name || 'Pilot', plane: save.plane, paint: paintFor(save.plane).id }),
+  // (friends see the plane you're really in, also when it's lent to you)
+  card: () => {
+    const id = state === 'menu' || !spec ? save.plane : spec.id;
+    return { name: save.settings.name || 'Pilot', plane: id, paint: paintFor(id).id };
+  },
   cardChanged() {
     if (!canUse(byId[save.plane], airport(save.home))) save.home = 'HLD'; // (too big for the runway here)
     net.setCard(game.card());
@@ -244,6 +249,7 @@ const net = (game.net = new Net({
   state: (id, s) => others.state(id, s),
   left(p) {
     others.remove(p.id);
+    duel.gone(p.id);
     if (state !== 'menu') toast(`${p.name} left`, '');
     crew();
   },
@@ -257,6 +263,7 @@ const net = (game.net = new Net({
       puffs.explode(o.pos, e.n === 1, o.model ? o.model.kit.length / 18 : 1);
       sound.boom(clamp(1 - o.pos.distanceTo(camera.position) / 6000, 0, 1) * 0.6);
     }
+    if (e.k !== 'join') duel.event(id, e);
     if (e.k === 'won') toast(`${p.name}: ${e.a}`, '');
   },
   closed(why) {
@@ -267,15 +274,29 @@ const net = (game.net = new Net({
     if (ui.screen === 'room') ui.show('room', why);
   },
 }));
+const duel = (game.duel = new Duel(game, {
+  crew,
+  count(t) {
+    $('count').innerHTML = t === '' ? '' : `<b>${t}</b>`;
+    if (t !== 'Go') return;
+    hint('Fly through the orange ring', 4);
+    setTimeout(() => duel.stage !== 'count' && ($('count').innerHTML = ''), 1100);
+  },
+}));
 const ui = new UI(game);
 window.JetVibe = Object.assign(game, { net, ui, renderer, scene, atmo, clouds, film, sea, light, save, worldTime, trail: smoke, others: () => others, nearby: () => nearby, stunts, markers, landing, landHere, mouse: () => mouse, setView, H: surfaceAt, smooth, sun, shadow, film, atmo, tick(dt) { update(dt); draw(0); film.present(dt, camera, atmo.rt.depthTexture); overlays(dt); }, parts: { update: (dt) => update(dt), draw: () => draw(0), overlays: (dt) => overlays(dt), sea, clouds, traffic: () => traffic, parked: () => parked }, setLook: (y, p) => ((look.yaw = y), (look.pitch = p), (look.t = -9)), keys: () => keys, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt); } });
 
 function roomLeft() {
+  for (const id of others.map.keys()) duel.gone(id);
   others.clear();
   crew();
 }
+const dot = (p) => `<i style="background:${['#ffa53c', '#6fd0ff', '#9be27a', '#ff8fa8', '#c9a4ff', '#ffe071', '#7fe0c8', '#ff9d6e'][p.color % 8]}"></i>`;
 function crew() {
-  $('crew').innerHTML = net.active ? net.players.map((p) => `<div>${p.name.replace(/[<>&]/g, '')}<i style="background:${['#ffa53c', '#6fd0ff', '#9be27a', '#ff8fa8', '#c9a4ff', '#ffe071', '#7fe0c8', '#ff9d6e'][p.color % 8]}"></i></div>`).join('') : '';
+  // (in a race: first to last, with the gate they're at)
+  $('crew').classList.toggle('race', duel.on);
+  if (duel.on) return void ($('crew').innerHTML = duel.order().map((p) => `<div class="${p.me ? 'me' : ''}">${esc(p.name)} <em>${duel.info(p)}</em>${dot(p)}</div>`).join(''));
+  $('crew').innerHTML = net.active ? net.players.map((p) => `<div>${esc(p.name)}${dot(p)}</div>`).join('') : '';
 }
 
 // ---------- getting going ----------
@@ -319,9 +340,10 @@ function results(secs, r) {
     },
   };
 }
-async function begin(setup) {
+async function begin(setup, joining) {
   if (busy) return;
   busy = true;
+  if (!joining) duel.leave();
   sound.start();
   lockMouse(true); // (now, because browsers only allow it right after a click)
   await fade(true);
@@ -349,6 +371,7 @@ async function begin(setup) {
     await setup();
     model.group.visible = true;
     ui.hide();
+    $('count').innerHTML = '';
     shift = 0;
     resize();
     $('hud').hidden = $('hudc').hidden = false;
@@ -365,10 +388,12 @@ async function begin(setup) {
     await settle();
     clock.getDelta();
     sound.pause(false);
+    net.setCard(game.card());
   } finally {
     busy = false;
     await fade(false);
   }
+  return true;
 }
 // the runway to leave from: long enough, and not towards a mountain; near: a place to head for
 function takeoffEnd(a, to = null) {
@@ -420,20 +445,24 @@ function startContract(o) {
     startHint();
   });
 }
-function startRace(def, plane = save.plane, time = save.settings.time) {
-  restart = () => startRace(def, plane, time);
+// party: { duel, slot, of } when friends race each other; everybody gets a place of their own in the air
+async function startRace(def, plane = save.plane, time = save.settings.time, party = null) {
+  if (party) for (let k = 0; busy && k < 100; k++) await wait(100); // (still on the way to a menu)
+  restart = () => (party ? startFree(save.home, timeNow, 'runway', skyNow) : startRace(def, plane, time));
   return begin(async () => {
     worldTime(time);
     await usePlane(plane);
-    mission = new Race(def, spec, game.top);
-    ghost.start(mission, model.kit, save.settings.ghost);
+    mission = party ? new DuelRace(def, spec, game.top, duel) : new Race(def, spec, game.top);
+    if (!party) ghost.start(mission, model.kit, save.settings.ghost);
     const g = mission.gates[0], v = Math.min(spec.fast * 0.7, def.top * 0.85), back = v * KTS * 5 + 250;
-    const x = g.x - Math.sin(g.hdg) * back, z = g.z + Math.cos(g.hdg) * back;
+    const wide = Math.max(40, model.kit.span + 14), col = party ? party.of > 2 ? (party.slot % 3) - 1 : party.slot - 0.5 : 0, side = col * wide, row = party ? Math.floor(party.slot / 3) * 32 : 0;
+    const x = g.x - Math.sin(g.hdg) * back + Math.cos(g.hdg) * side, z = g.z + Math.cos(g.hdg) * back + Math.sin(g.hdg) * side;
     let y = g.y;
-    for (let d = 0; d < back; d += 60) y = Math.max(y, surfaceAt(g.x - Math.sin(g.hdg) * d, g.z + Math.cos(g.hdg) * d) + 45);
+    for (let d = 0; d < back; d += 60) for (const s of party ? [0, side] : [0]) y = Math.max(y, surfaceAt(g.x - Math.sin(g.hdg) * d + Math.cos(g.hdg) * s, g.z + Math.cos(g.hdg) * d + Math.sin(g.hdg) * s) + 45);
+    y += row;
     flight.air(x, y, z, g.hdg, v, clamp((v - spec.slow) / (spec.fast - spec.slow), 0, 1), Math.atan2(g.y - y, back));
-    hint('Fly through the orange ring', 4);
-  });
+    if (!party) hint('Fly through the orange ring', 4);
+  }, !!party);
 }
 function startLanding(def) {
   restart = () => startLanding(def);
@@ -578,6 +607,7 @@ function finish(r) {
 async function toMenu(screen = 'home') {
   if (busy) return;
   busy = true;
+  duel.leave();
   lockMouse(false);
   const first = state === 'loading';
   if (!first) await fade(true);
@@ -602,6 +632,7 @@ async function toMenu(screen = 'home') {
     $('hud').hidden = $('hudc').hidden = true;
     sound.pause('menu');
     place();
+    net.setCard(game.card());
     ui.show(screen);
     update(0);
     await settle(first ? 9000 : 2500);
@@ -1234,19 +1265,33 @@ function crash(why) {
   if (crashView.lengthSq() < 1) crashView.set(0, 0, 1);
   crashView.setLength(45 * size() ** 0.7).setY(22 * size() ** 0.7);
   camPos.copy(camera.position);
-  crashT = mission ? 2 : 2.6;
+  crashT = mission && !mission.duel ? 2 : 2.6;
   model.group.visible = false;
   save.crashes++;
   stunts.reset();
   store();
   net.sendEvent({ k: 'boom', n: water ? 1 : 0 });
-  toast(WHY[why] || 'Crashed', mission ? '' : 'A new plane is on its way', 'bad');
-  if (mission) {
+  toast(WHY[why] || 'Crashed', mission && !mission.duel ? '' : 'A new plane is on its way', 'bad');
+  if (mission && !mission.duel) {
     mission.over = true;
     results(1.9, { title: 'Crashed', sub: `${mission.title}: ${(WHY[why] || '').toLowerCase()}`, crash: true, daily: !!mission.daily, career: !!mission.career });
   }
 }
+// in a race with friends: on again from the last gate
+function rejoin() {
+  const m = mission, q = m.gates[Math.min(m.i, m.gates.length - 1)], p = m.gates[Math.max(0, m.i - 1)], back = m.i ? 0 : 900;
+  const h = m.i ? Math.atan2(q.x - p.x, -(q.z - p.z)) : p.hdg, x = p.x - Math.sin(h) * back, z = p.z + Math.cos(h) * back;
+  flight.air(x, Math.max(p.y, surfaceAt(x, z) + 45), z, h, Math.min(spec.fast * 0.6, m.def.top * 0.8), 0.6);
+  m.prev.set(0, 0, 0);
+  model.group.visible = true;
+  model.s.gear = flight.gear;
+  clearTrails();
+  place();
+  snapCamera();
+  called = 9;
+}
 function respawn() {
+  if (mission && mission.duel) return rejoin();
   // back in the air, a bit further back and high enough
   const h = flight.heading || 0;
   let best = null, bd = -1;
@@ -1305,10 +1350,11 @@ function fly1(dt) {
   if (ending && (ending.t -= dt) <= 0) return ending.show();
   if (crashT > 0) {
     crashT -= dt;
-    if (crashT <= 0 && !mission && state === 'flying') respawn();
+    if (crashT <= 0 && (!mission || (mission.duel && !mission.over)) && state === 'flying') respawn();
     else if (crashT <= 0) crashT = 0.01;
     return;
   }
+  if (duel.held) return; // (waiting for the start)
   let input = readInput();
   const old = t3.copy(flight.pos);
   guideLanding(dt);
@@ -1419,6 +1465,7 @@ function update(dt, newFrame = true) {
     const b = tape.bang;
     if (b) puffs.explode(t1.copy(flight.pos).setY(Math.max(flight.pos.y, surfaceAt(flight.pos.x, flight.pos.z) + 1)), b.water, b.size), b.water ? sound.splash() : sound.boom(), (model.group.visible = false);
   }
+  duel.update();
   const frozen = state === 'paused' || state === 'result' || state === 'photo' || (mapOpen && !net.active), playing = state === 'flying' && !frozen;
   if (playing && !busy) fly1(dt);
   const d = frozen ? 0 : dt;

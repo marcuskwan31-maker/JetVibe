@@ -184,7 +184,7 @@ export class UI {
   // ---------- logbook ----------
   logbook() {
     const num = (n) => Math.round(n).toLocaleString('en-US');
-    const facts = [['Landings', num(save.landings)], ['Best landing', save.bestLanding ? save.bestLanding + ' points' : 'none yet'], ['Contracts', num(save.contracts)], ['Distance flown', num(save.km) + ' km'], ['Top speed', num(save.topSpeed) + ' kts'], ['Medals', `${medals()} of ${MEDALS_ALL} (${medals(0)} gold)`], ['Landmarks', `${places()} of ${LANDMARKS.length}`], ['Airports visited', `${airports()} of ${AIRPORTS.length}`], ['Weather balloons', `${balloons()} of ${BALLOONS.length}`], ['Helipads', `${(save.pads || []).length} of ${PADS.length}`], ['Whale families', `${(save.pods || []).length} of ${PODS.length}`], ['Practice targets hit', num(save.hits || 0)], ['Forest fires put out', num(save.saved || 0)], ['Crates delivered', num(save.drops || 0)], ['Favours done', num(save.favours || 0)], ['Lost planes led home', num(save.led || 0)], ['Times refuelled in the air', num(save.fueled || 0)], ['People found at sea', num(save.rescued || 0)], ['Earned so far', money(save.earned)], ['Crashes', num(save.crashes)]];
+    const facts = [['Landings', num(save.landings)], ['Best landing', save.bestLanding ? save.bestLanding + ' points' : 'none yet'], ['Contracts', num(save.contracts)], ['Distance flown', num(save.km) + ' km'], ['Top speed', num(save.topSpeed) + ' kts'], ['Medals', `${medals()} of ${MEDALS_ALL} (${medals(0)} gold)`], ['Landmarks', `${places()} of ${LANDMARKS.length}`], ['Airports visited', `${airports()} of ${AIRPORTS.length}`], ['Weather balloons', `${balloons()} of ${BALLOONS.length}`], ['Helipads', `${(save.pads || []).length} of ${PADS.length}`], ['Whale families', `${(save.pods || []).length} of ${PODS.length}`], ['Practice targets hit', num(save.hits || 0)], ['Forest fires put out', num(save.saved || 0)], ['Crates delivered', num(save.drops || 0)], ['Favours done', num(save.favours || 0)], ['Races won against friends', num(save.duels || 0)], ['Lost planes led home', num(save.led || 0)], ['Times refuelled in the air', num(save.fueled || 0)], ['People found at sea', num(save.rescued || 0)], ['Earned so far', money(save.earned)], ['Crashes', num(save.crashes)]];
     const rows = [...BADGES].sort((a, b) => hasBadge(b) - hasBadge(a)).map((b) => {
       const has = hasBadge(b), now = Math.min(b.goal, b.now());
       return `<div class="row badge ${has ? 'has' : ''}"><div class="t"><span>${medal(has ? 0 : 9)}${esc(b.name)}</span><em>${has ? '' : money(b.pay)}</em></div><div class="s">${esc(b.about)}</div>${has || b.goal === 1 ? '' : `<div class="bar"><i style="width:${Math.round((now / b.goal) * 100)}%"></i></div><div class="m"><span>${num(now)} of ${num(b.goal)}</span></div>`}</div>`;
@@ -222,7 +222,10 @@ export class UI {
     const n = this.game.net;
     if (n.active) {
       const list = n.players.map((p) => `<div><i style="background:${COLORS[p.color % COLORS.length]}"></i>${esc(p.name)}${p.id === n.id ? ' (you)' : ''}<span>${esc((byId[p.plane] || byId.f16).name)}</span></div>`).join('');
-      return this.sheet('Fly together', `<span class="cap" style="margin-top:0">Room code</span><div class="code-big">${esc(n.code)}</div><p class="lead">Friends open JetVibe, choose Fly together and type this code. Up to 8 pilots.</p><div class="pilots">${list}</div><button class="btn quiet" data-do="copy">Copy the code</button>`, '<button class="btn quiet" data-do="leave">Leave the room</button><button class="btn main big" data-go="free">Fly</button>');
+      const host = n.players[0], on = this.duel || (this.duel = { ...this.game.duel.last }), r = RACES.find((q) => q.id === on.id), alone = n.players.length < 2;
+      const race = !n.isHost ? `<span class="cap">Race together</span><p class="lead">${esc(host ? host.name : 'The host')} can start a race for everybody. You go along by yourself, unless you're busy with something.</p>`
+        : `<span class="cap">Race together</span><div class="tabs duel">${RACES.map((q) => `<button data-race="${q.id}" class="${q === r ? 'on' : ''}">${esc(q.name)}</button>`).join('')}</div><p class="lead">${esc(r.about)}</p><div class="seg wide"><button data-same="0" class="${on.same ? '' : 'on'}">Everyone's own plane</button><button data-same="1" class="${on.same ? 'on' : ''}">All in the ${esc(byId[save.plane].nick)}</button></div>${alone ? '<p class="lead" style="margin-top:10px">As soon as a friend is here you can start.</p>' : ''}`;
+      return this.sheet('Fly together', `<span class="cap" style="margin-top:0">Room code</span><div class="code-big">${esc(n.code)}</div><p class="lead">Friends open JetVibe, choose Fly together and type this code. Up to 8 pilots.</p><div class="pilots">${list}</div><button class="btn quiet" data-do="copy">Copy the code</button>${race}`, n.isHost && !alone ? '<button class="btn quiet" data-do="leave">Leave</button><button class="btn big" data-do="race">Start the race</button><button class="btn main big" data-go="free">Fly</button>' : '<button class="btn quiet" data-do="leave">Leave the room</button><button class="btn main big" data-go="free">Fly</button>');
     }
     return this.sheet('Fly together', `<p class="lead">Fly around the islands with friends. Everyone sees each other's plane, and you can race or fly in formation.</p>
       <label class="cap" for="nm">Your name</label><input class="text" id="nm" maxlength="14" value="${esc(save.settings.name)}" placeholder="Pilot" autocomplete="off">
@@ -254,7 +257,7 @@ export class UI {
   // ---------- pause, results ----------
   pause() {
     const m = this.game.mission;
-    return `<div class="dim"></div><div class="dialog"><h2>Paused</h2><p class="sub">${esc(m ? m.title : 'Free flight')}</p><div class="stack"><button class="btn main big" data-do="resume">Continue</button>${m ? '<button class="btn" data-do="again">Start again</button>' : '<button class="btn" data-do="again">Back to the runway</button>'}<div class="pair">${this.game.replay.ready ? '<button class="btn" data-do="replay">Replay</button>' : ''}<button class="btn" data-do="photo">Photo mode</button></div><button class="btn" data-do="settings">Settings</button><button class="btn quiet" data-do="quit">${m ? 'Give up and go to the menu' : 'Main menu'}</button></div></div>`;
+    return `<div class="dim"></div><div class="dialog"><h2>Paused</h2><p class="sub">${esc(m ? m.title : 'Free flight')}</p><div class="stack"><button class="btn main big" data-do="resume">Continue</button>${m && m.duel ? '' : m ? '<button class="btn" data-do="again">Start again</button>' : '<button class="btn" data-do="again">Back to the runway</button>'}<div class="pair">${this.game.replay.ready ? '<button class="btn" data-do="replay">Replay</button>' : ''}<button class="btn" data-do="photo">Photo mode</button></div><button class="btn" data-do="settings">Settings</button><button class="btn quiet" data-do="quit">${m ? 'Give up and go to the menu' : 'Main menu'}</button></div></div>`;
   }
   result(r) {
     this.last = r;
@@ -264,10 +267,11 @@ export class UI {
     if (r.times) stats.push(['Gold time', fmtTime(r.times[0], 1)]);
     if (r.score !== undefined) stats.push(['Landing', `${r.score} / 100`]);
     if (r.detail) stats.push(...r.detail.filter((d) => d[1]));
-    return `<div class="dim"></div><div class="dialog">${r.medal >= 0 ? `<div class="big-medal ${MEDALS[r.medal]}"></div>` : ''}<h2>${esc(r.title)}</h2><p class="sub">${esc(r.sub)}${r.record ? '. New record!' : ''}</p>${r.gift ? `<p class="sub up">The ${esc(r.gift.name)} is yours. It stands in your hangar</p>` : r.part ? `<p class="sub up">${esc(r.part)} is complete</p>` : ''}${r.need ? '<p class="sub up">You need a medal to go on. Try once more</p>' : ''}${r.rank ? `<p class="sub up">Promoted: ${esc(r.rank)}</p>` : ''}
+    return `<div class="dim"></div><div class="dialog">${r.medal >= 0 ? `<div class="big-medal ${MEDALS[r.medal]}"></div>` : ''}<h2${r.duel ? ' id="duel-title"' : ''}>${esc(r.duel && this.game.duel.on ? this.game.duel.title() : r.title)}</h2><p class="sub">${esc(r.sub)}${r.record ? '. New record!' : ''}</p>${r.gift ? `<p class="sub up">The ${esc(r.gift.name)} is yours. It stands in your hangar</p>` : r.part ? `<p class="sub up">${esc(r.part)} is complete</p>` : ''}${r.need ? '<p class="sub up">You need a medal to go on. Try once more</p>' : ''}${r.rank ? `<p class="sub up">Promoted: ${esc(r.rank)}</p>` : ''}
+      ${r.duel ? `<div class="standings" id="duel-board">${this.game.duel.rows()}</div>` : ''}
       ${stats.length ? `<div class="bill soft">${stats.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
-      ${r.rows ? `<div class="bill">${r.rows.map(([k, n], i) => `<div style="animation-delay:${0.15 + i * 0.12}s"><span>${esc(k)}</span>${neg(n)}</div>`).join('')}<div class="sum" style="animation-delay:${0.2 + r.rows.length * 0.12}s"><span>Total</span><b>${money(Math.max(0, r.total))}</b></div></div>` : ''}
-      <div class="stack">${r.career ? (r.next ? `<button class="btn main big" data-go="career">${chapter() < CHAPTERS.length ? 'Next chapter' : 'Career'}</button><button class="btn" data-do="again">Fly it again</button>` : '<button class="btn main big" data-do="again">Try again</button><button class="btn" data-go="career">Career</button>') : r.again ? `<button class="btn main big" data-do="again">Try again</button><button class="btn" data-go="${r.daily ? 'today' : 'challenges'}">${r.daily ? 'Daily challenge' : 'More challenges'}</button>` : r.crash ? '<button class="btn main big" data-do="again">Try again</button>' : '<button class="btn main big" data-go="contracts">Next contract</button><button class="btn" data-do="stay">Keep flying</button>'}${this.game.replay.ready ? '<div class="pair"><button class="btn quiet" data-do="replay">Watch the replay</button><button class="btn quiet" data-do="quit">Main menu</button></div>' : '<button class="btn quiet" data-do="quit">Main menu</button>'}</div></div>`;
+      ${r.rows && r.rows.length ? `<div class="bill">${r.rows.map(([k, n], i) => `<div style="animation-delay:${0.15 + i * 0.12}s"><span>${esc(k)}</span>${neg(n)}</div>`).join('')}<div class="sum" style="animation-delay:${0.2 + r.rows.length * 0.12}s"><span>Total</span><b>${money(Math.max(0, r.total))}</b></div></div>` : ''}
+      <div class="stack">${r.duel ? `${this.game.net.isHost && this.game.net.players.length > 1 ? '<button class="btn main big" data-do="rematch">Race again</button><button class="btn" data-go="room">Another race</button>' : '<button class="btn main big" data-go="room">Back to the room</button>'}<button class="btn" data-do="stay">Keep flying</button>` : r.career ? (r.next ? `<button class="btn main big" data-go="career">${chapter() < CHAPTERS.length ? 'Next chapter' : 'Career'}</button><button class="btn" data-do="again">Fly it again</button>` : '<button class="btn main big" data-do="again">Try again</button><button class="btn" data-go="career">Career</button>') : r.again ? `<button class="btn main big" data-do="again">Try again</button><button class="btn" data-go="${r.daily ? 'today' : 'challenges'}">${r.daily ? 'Daily challenge' : 'More challenges'}</button>` : r.crash ? '<button class="btn main big" data-do="again">Try again</button>' : '<button class="btn main big" data-go="contracts">Next contract</button><button class="btn" data-do="stay">Keep flying</button>'}${this.game.replay.ready ? '<div class="pair"><button class="btn quiet" data-do="replay">Watch the replay</button><button class="btn quiet" data-do="quit">Main menu</button></div>' : '<button class="btn quiet" data-do="quit">Main menu</button>'}</div></div>`;
   }
 
   // ---------- clicks ----------
@@ -279,7 +283,7 @@ export class UI {
     g.sound.click();
     if (d.go) {
       if (d.go === 'pause') return this.show('pause');
-      if (g.state !== 'menu' && ['contracts', 'challenges', 'home', 'hangar', 'free', 'today', 'career'].includes(d.go)) return g.toMenu(d.go);
+      if (g.state !== 'menu' && ['contracts', 'challenges', 'home', 'hangar', 'free', 'today', 'career', 'room'].includes(d.go)) return g.toMenu(d.go);
       if (d.go === 'hangar') (this.look = save.plane), (this.tryPaint = this.trySmoke = null);
       if (d.go !== this.screen) this.pick = 0;
       this.sure = false;
@@ -292,6 +296,8 @@ export class UI {
     if (d.pick) return (this.pick = +d.pick), this.redraw();
     if (d.chap) return (this.chap = +d.chap), this.show('career');
     if (d.tab) return (this.tab = d.tab), (this.pick = 0), this.show('challenges');
+    if (d.race) return (this.duel.id = d.race), this.redraw();
+    if (d.same) return (this.duel.same = d.same === '1'), this.redraw();
     if (d.q) return g.setQuality(+d.q), this.redraw();
     if (d.plane) return (this.look = d.plane), (this.tryPaint = null), this.redraw(), g.showPlane(d.plane);
     if (d.paint) {
@@ -352,6 +358,8 @@ export class UI {
         this.connect(() => g.net.join(c, g.card()));
       },
       leave: () => (g.net.leave(), g.roomLeft(), this.show('room')),
+      race: () => g.duel.start(this.duel.id, this.duel.same),
+      rematch: () => g.duel.again(),
       copy: () => navigator.clipboard?.writeText(g.net.code).then(() => (b.textContent = 'Copied')).catch(() => {}),
       reset: () => {
         if (!this.sure) return (this.sure = true), this.redraw();

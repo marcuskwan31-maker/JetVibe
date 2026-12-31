@@ -104,7 +104,10 @@ export class Traffic {
   update(dt, camera) {
     for (const t of this.list) {
       const g = t.m.group, L = Math.hypot(t.b.x - t.a.x, t.b.z - t.a.z);
-      t.u = (t.u + (dt * t.speed) / (L * 2.6)) % 1;
+      // (slow: seconds it still waits for somebody who wants to fly beside it)
+      t.slow = Math.max(0, (t.slow || 0) - dt);
+      t.pace = (t.pace ?? 1) + ((t.slow ? 0.7 : 1) - (t.pace ?? 1)) * Math.min(1, dt * 0.25);
+      t.u = (t.u + (dt * t.speed * t.pace) / (L * 2.6)) % 1;
       this.point(t, t.u, g.position);
       this.point(t, t.u + 0.004, v);
       const hdg = Math.atan2(v.x - g.position.x, -(v.z - g.position.z));
