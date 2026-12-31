@@ -44,6 +44,7 @@ import { keepOffline } from './install.js';
 import { picture } from './picture.js';
 import { Weapons, RANGES, ARMS } from './weapons.js';
 import { Fires } from './fires.js';
+import { Rocket } from './rocket.js';
 import { Drops } from './drops.js';
 import { Ghost } from './ghost.js';
 import { newBadges, winDaily, newDay, daily } from './logbook.js';
@@ -71,7 +72,7 @@ scene.add(sun, sun.target);
 const clouds = new CloudSystem(), sky = makeSky(), atmo = new Atmosphere(renderer), film = new Film(renderer), sea = new Sea(scene, renderer);
 scene.add(sky);
 const recorder = new Recorder(), sound = new Sound(), hud = new Hud($('hudc')), puffs = new Puffs(), smoke = new Smoke(), markers = new Markers(scene), stunts = new Stunts(), landing = new Landing(isTouch);
-let weapons, fires, drops, ghost, balloons, company, life;
+let weapons, fires, rocket, drops, ghost, balloons, company, life;
 const weather = new Weather(scene, isTouch);
 const shadow = new PlaneShadow(renderer, scene, isTouch ? 256 : 512);
 const tips = [0, 1].map(() => new Ribbon(scene, 70, 0xffffff, true)), trails = [0, 1].map(() => new Ribbon(scene, 90, 0xffffff, true));
@@ -217,7 +218,7 @@ let mission = null, restart = null, crashT = 0, waypoint = null, hintT = 0, mapO
 const crashAt = V(), crashView = V(), tape = new Replay(), photo = new PhotoMode(), radio = new Radio(sound), events = new Events();
 const game = {
   flight, camera, sound, puffs, stunts, spec, model, quality, fps: 0,
-  soaring, fireworks, get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get drops() { return drops; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get company() { return company; }, get life() { return life; }, radio, events, get weather() { return weather; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
+  soaring, fireworks, get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get rocket() { return rocket; }, get drops() { return drops; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get company() { return company; }, get life() { return life; }, radio, events, get weather() { return weather; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
   top: (x, z) => scenery.solids.top(x, z),
   toast, hint, finish, trap, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startDrop, startShow, startSpecial, startDaily, startCareer, playReplay, openPhoto, get replay() { return tape; }, toMenu, showPlane, previewTime, resume, jolt: (k) => (shake = k), again: () => restart && restart(), roomLeft,
   // (friends see the plane you're really in, also when it's lent to you)
@@ -363,6 +364,7 @@ async function begin(setup, joining) {
     landing.reset();
     weapons.reset();
     fires.reset();
+    rocket.hold = false;
     drops.reset();
     company.reset();
     ghost.clear();
@@ -624,6 +626,7 @@ async function toMenu(screen = 'home') {
     setSmoke(false);
     smoke.clear();
     fires.reset();
+    rocket.hold = false;
     drops.reset();
     company.reset();
     ghost.clear();
@@ -1268,7 +1271,7 @@ function updateTrails(dt) {
 }
 
 // ---------- a crash ----------
-const WHY = { ship: 'Hit the ship', water: 'Into the water', gear: 'The wheels were still up', hard: 'Came down too hard', angle: 'Hit the ground at a bad angle', fast: 'Touched down far too fast', ground: 'Hit the ground', object: 'Hit an obstacle', shore: 'Ran onto the shore', plane: 'Hit another plane', trees: 'Into the trees' };
+const WHY = { ship: 'Hit the ship', water: 'Into the water', gear: 'The wheels were still up', hard: 'Came down too hard', angle: 'Hit the ground at a bad angle', fast: 'Touched down far too fast', ground: 'Hit the ground', object: 'Hit an obstacle', rocket: 'Into the rocket', shore: 'Ran onto the shore', plane: 'Hit another plane', trees: 'Into the trees' };
 function crash(why) {
   if (crashT > 0) return;
   if (why === 'ground' && onShip(flight.pos.x, flight.pos.z)) why = 'ship';
@@ -1334,6 +1337,7 @@ function collisions(dt) {
   const o = scenery.hits(p, Math.min(4, sp * 0.1), 1.6);
   if (o) return 'object';
   if (parked.hits(p, Math.min(7, L * 0.18)) || traffic.hits(p, 5) || company.buddy.hits(p, 1.2 + L * 0.03)) return 'plane';
+  if (rocket.hits(p, Math.min(5, 1 + sp * 0.09))) return 'rocket';
   if (f.onGround) return f.speed > 25 && !pavedAt(p.x, p.z) && treesAt(p.x, p.z) > 0.55 ? 'trees' : null;
   // the wing tips, the nose and the tail
   for (const [x, z] of [[sp * 0.47, L * 0.08], [-sp * 0.47, L * 0.08], [0, -L * 0.45], [0, L * 0.45]]) {
@@ -1515,6 +1519,7 @@ function update(dt, newFrame = true) {
   const still = tape.on ? 0 : d; // (what falls or burns waits while you watch the replay)
   weapons.update(still, game, playing && on);
   fires.update(still, game, playing && on);
+  rocket.update(still, game, playing && on);
   drops.update(still, game, playing && on);
   if (mission && mission.type === 'special' && !tape.on) mission.show(d, game);
   puffs.update(d, camera);
@@ -1609,6 +1614,7 @@ function draw(seed) {
   scene.fog.far = 2e8;
   atmo.render(scene, camera, t, seed);
   renderLate(renderer, scene, camera, t, atmo.rt.depthTexture);
+  rocket.render(renderer, camera, t, atmo.rt.depthTexture);
   fires.render(renderer, camera, t, atmo.rt.depthTexture);
   smoke.puffs.render(renderer, camera, t, atmo.rt.depthTexture);
   puffs.render(renderer, camera, t, atmo.rt.depthTexture);
@@ -1735,6 +1741,7 @@ async function load() {
   scene.add(bridge.group);
   weapons = new Weapons(scene, { sound, puffs, film });
   fires = new Fires(scene, { sound, puffs });
+  rocket = new Rocket(scene, isTouch);
   drops = new Drops(scene, { sound, puffs, film });
   company = new Company(scene, { sound, puffs });
   life = new Life(scene, { puffs, lampMat: scenery.lampMat, small: isTouch });

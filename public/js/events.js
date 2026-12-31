@@ -1,5 +1,5 @@
 // Free flight: now and then somebody on the radio asks you for a small thing. Do it (or don't), and fly on.
-import { AIRPORTS, TOWNS, BRIDGE } from './worlddata.js';
+import { AIRPORTS, TOWNS, BRIDGE, LAUNCH } from './worlddata.js';
 import { surfaceAt } from './ground.js';
 import { PODS } from './life.js';
 import { save, earn, store } from './save.js';
@@ -75,6 +75,23 @@ const KINDS = [
     goal: () => ({ x: BRIDGE.x, y: 40, z: BRIDGE.z }),
     tick: (dt, g, s) => ((save.tricks || {})['Under the bridge'] || 0) > s.was,
     end: 'It is a lovely red, isn\'t it?',
+  },
+  {
+    // a rocket launch
+    make(g) {
+      const d = near(LAUNCH, g.flight.pos), r = g.rocket;
+      if (d > 17000 || d < 3500 || g.spec.heli || (g.net && g.net.active)) return null;
+      const secs = Math.max(45, d / Math.max(60, g.flight.vel.length()) + 30);
+      if (r.t > -30 && r.t < 200) return null; // (it's flying, or nearly)
+      r.t = -secs;
+      return { name: 'Rocket launch', who: 'Launch control', text: 'We are about to launch from Red Mesa, and the television plane has a flat tyre. Could you be close by when it goes up?', pay: 3800, label: 'Launch site', secs: secs + 10 };
+    },
+    goal: () => ({ x: LAUNCH.x, y: LAUNCH.y + 320, z: LAUNCH.z }),
+    tick(dt, g, s) {
+      s.secs = 10 - g.rocket.t;
+      return g.rocket.t > 1.5 && near(LAUNCH, g.flight.pos) < 3200;
+    },
+    end: 'Millions of people saw that',
   },
 ];
 

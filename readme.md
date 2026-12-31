@@ -61,6 +61,9 @@ The space shuttle Buran is only lent to you, for a landing without engines.
   Ctrl for the air brakes.
 - **Fireworks**: at night over the bay by Seabright City (`fireworks.js`), and on December 31 and January 1
   at every airport.
+- **Rocket launches**: from the red mesa in the south west, every few minutes (`rocket.js`). The first stage
+  flies back and lands on its legs. Fly right beside it for a prize, or clear the balloons out of its way in
+  "Clear the Sky".
 - **Special flights**: lead a lost plane home, fill up behind a tanker, photograph a giant from close by,
   stay right behind a display pilot in a canyon, find a life raft, winch people off a mountain or a volcano,
   put a jet down on an oil platform, or carry a lighthouse lamp, a stuck plane and roof machines on a rope

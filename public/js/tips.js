@@ -29,6 +29,7 @@ const TIPS = [
   'The V-22 Osprey takes off like a helicopter and flies like a plane. Press J to switch.',
   'The F-35B can stop in the air: slow down below 270 knots and press J.',
   'There are five helipads: on a hospital, an oil rig, a mountain hut, a lighthouse and a glacier.',
+  'A rocket goes up from Red Mesa, in the south west, every few minutes. Its first stage comes back and lands on its legs.',
   'The Beaver stands on floats. Land on the sea wherever you like, or stop at a dock and get paid.',
   'A floatplane has no brakes on the water. Slow down early and let it drift up to the dock.',
   'Listen to the radio: sometimes people ask you for a favour, and it pays.',

@@ -216,6 +216,15 @@ export class Sound {
     this.burst(this.noise, 1.9, 0.7, 2400, 260);
     this.burst(this.brown, 1.2, 1.2, 300, 60);
   }
+  // a rocket, 0 to 1: a deep roar that shakes, and the crackle on top of it
+  rocket(k) {
+    if (!this.ctx || this.silent || (k < 0.002 && !this.rocking)) return;
+    this.rockets ||= [this.band(this.brown, 'lowpass', 210, 0.5), this.band(this.noise, 'bandpass', 640, 0.4)];
+    this.rocking = k >= 0.002;
+    const t = this.ctx.currentTime, r = Math.random();
+    this.rockets[0].g.gain.setTargetAtTime(Math.min(1.3, k) * (1.5 + r * 0.5), t, 0.06);
+    this.rockets[1].g.gain.setTargetAtTime(Math.min(1.3, k) ** 1.4 * (r > 0.6 ? 0.42 : 0.13), t, 0.025);
+  }
   // rain (0 to 1), and thunder from so many meters away: it takes 3 seconds for every kilometer
   rain(k) {
     if (!this.ctx || this.silent || (!k && !this.raining)) return;

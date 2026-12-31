@@ -172,6 +172,10 @@ export const BRIDGE = { x: km(1.42), z: km(-13.3), hdg: 212, half: 520 };
 // a narrow canyon through the red mesas, deep enough to race through: middle line and half width
 export const CANYON = { floor: 16, pts: [[-14.2, 16.4, 130], [-16.0, 16.9, 95], [-17.2, 15.9, 90], [-18.4, 16.6, 85], [-18.9, 17.9, 90], [-20.3, 17.6, 85], [-21.4, 16.4, 90], [-23.0, 16.9, 95], [-24.0, 18.2, 100], [-25.8, 18.0, 110], [-27.6, 17.0, 150]] };
 
+// ---------- the launch site ----------  a rocket goes up every few minutes, and its first stage comes back (rocket.js)
+// land: the round pad where it comes down; hall: where it's put together; down: which way it flies
+export const LAUNCH = { x: km(-25.1), z: km(16.7), land: { x: km(-24.72), z: km(17.08), r: 32 }, hall: { x: km(-24.76), z: km(16.44) }, down: [-0.94, 0.341] };
+
 // ---------- things to look for ----------
 export const LANDMARKS = [
   { id: 'bridge', name: 'Raven Bridge', x: BRIDGE.x, z: BRIDGE.z },
@@ -183,6 +187,7 @@ export const LANDMARKS = [
   { id: 'windfarm', name: 'Westmoor wind farm', x: km(-14.8), z: km(1.2) },
   { id: 'arch', name: 'Coral lagoon', x: km(21.2), z: km(20.6) },
   { id: 'glacier', name: 'Frostholm glacier', x: km(-19.6), z: km(-23.6) },
+  { id: 'launch', name: 'Red Mesa launch site', x: LAUNCH.x, z: LAUNCH.z },
 ];
 
 export const rad = (deg) => (deg * Math.PI) / 180;
