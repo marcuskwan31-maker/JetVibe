@@ -57,6 +57,8 @@ The space shuttle Buran is only lent to you, for a landing without engines.
 - **Gliding**: a winch pulls the ASK 21 up, and after that only warm air keeps you there (`soaring.js`). It
   rises under the separate clouds, where eagles circle, and where the wind blows against a mountain. Hold
   Ctrl for the air brakes.
+- **Fireworks**: at night over the bay by Seabright City (`fireworks.js`), and on December 31 and January 1
+  at every airport.
 - **Special flights**: lead a lost plane home, fill up behind a tanker, photograph a giant from close by,
   stay right behind a display pilot in a canyon, find a life raft, winch people off a mountain or a volcano,
   put a jet down on an oil platform, or carry a lighthouse lamp, a stuck plane and roof machines on a rope

@@ -297,6 +297,13 @@ export class Sound {
     this.burst(this.brown, 2.4 + Math.min(2.5, size * 0.2), 2.4 * near, 1100 / (1 + dist / 1800), 40, 'lowpass', at);
     this.burst(this.noise, water ? 1.5 : 0.7, 0.4 * near, 2600, 220, 'lowpass', at);
   }
+  // fireworks: a soft thump, later and duller the further away it is
+  firework(dist, big, crackle) {
+    if (!this.ctx || dist > 7000) return;
+    const near = (big ? 1.2 : 0.8) / (1 + dist / 700), at = dist / 343;
+    this.burst(this.brown, big ? 1.7 : 1.1, 1.5 * near, 900 / (1 + dist / 1500), 45, 'lowpass', at);
+    if (crackle && dist < 2600) for (let i = 0; i < 9; i++) this.burst(this.noise, 0.05, 0.22 * near, 5200, 1500, 'bandpass', at + 1.3 + Math.random() * 1.2);
+  }
   // a height or a warning, spoken
   say(text, now = false) {
     if (!save.settings.voice || this.muted || this.silent || !window.speechSynthesis || !this.ctx) return;

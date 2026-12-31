@@ -4,6 +4,7 @@ const TIPS = [
   'If the game gets glitchy or slow, pick a lower Graphics number in Settings.',
   touch ? 'Tap the runway button while you fly and the game shows you the way down.' : 'Press F while you fly and the game shows you the way down to the nearest runway.',
   touch ? 'Landing: slide the throttle down early. Slow planes are easy to land.' : 'Landing: hold Ctrl early. Slow planes are easy to land.',
+  'Fly at night and look over the bay by Seabright City. There are fireworks, and you can fly right past them.',
   'Fly through the blue frames and the runway will be right in front of you.',
   'Just before the wheels touch, lift the nose a little for a soft landing. Soft landings pay more.',
   'The Cessna is slow and friendly. It is the easiest plane to practise landings with.',

@@ -18,6 +18,7 @@ import { Company, Special } from './specials.js';
 import { complete } from './career.js';
 import { Replay, PhotoMode } from './replay.js';
 import { Life } from './life.js';
+import { Fireworks } from './fireworks.js';
 import { Radio } from './radio.js';
 import { Events } from './events.js';
 import { startHover, leaveHover, LIMIT } from './hover.js';
@@ -181,7 +182,7 @@ function relight(all) {
 
 // ---------- the plane ----------
 const flight = new Flight({ ground: (x, z) => surfaceAt(x, z) + (pavedAt(x, z) ? 0.07 : 0), water: (x, z) => heightAt(x, z) <= 0.05 && !onShip(x, z) && !padAt(x, z), paved: (x, z) => pavedAt(x, z) || onShip(x, z) || !!padAt(x, z), ship: onShip, pad: padAt, rising: risingAir });
-const soaring = new Soaring(scene);
+const soaring = new Soaring(scene), fireworks = new Fireworks(scene, isTouch);
 let model = null, spec = byId.f16, planeKey = '';
 const paintFor = (id) => paintsFor(id).find((p) => p.id === save.paint[id]) || paintsFor(id)[0];
 async function usePlane(id, paint = paintFor(id)) {
@@ -216,7 +217,7 @@ let mission = null, restart = null, crashT = 0, waypoint = null, hintT = 0, mapO
 const crashAt = V(), crashView = V(), tape = new Replay(), photo = new PhotoMode(), radio = new Radio(sound), events = new Events();
 const game = {
   flight, camera, sound, puffs, stunts, spec, model, quality, fps: 0,
-  soaring, get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get drops() { return drops; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get company() { return company; }, get life() { return life; }, radio, events, get weather() { return weather; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
+  soaring, fireworks, get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get drops() { return drops; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get company() { return company; }, get life() { return life; }, radio, events, get weather() { return weather; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
   top: (x, z) => scenery.solids.top(x, z),
   toast, hint, finish, trap, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startDrop, startShow, startSpecial, startDaily, startCareer, playReplay, openPhoto, get replay() { return tape; }, toMenu, showPlane, previewTime, resume, jolt: (k) => (shake = k), again: () => restart && restart(), roomLeft,
   // (friends see the plane you're really in, also when it's lent to you)
@@ -1517,6 +1518,7 @@ function update(dt, newFrame = true) {
   scenery.update(d, performance.now() / 1000, camera, innerHeight);
   scenery.carrier.update(d, game, playing && on);
   life.update(d, game, playing && on);
+  fireworks.update(d, game, playing && on);
   nearby.update(dt, camera, f.vel, state === 'menu' || busy ? 3 : 1);
   sea.update(d, camera, on && playing ? f.pos : null, f.vel, heightAt);
   clouds.update(d, on && playing ? f.pos : null, camera.position);
