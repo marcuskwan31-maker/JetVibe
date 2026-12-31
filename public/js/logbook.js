@@ -7,12 +7,13 @@ import { RACES, LANDINGS, STRIKES, FIRES, DROPS, SHOWS, airport, canUse, Landing
 import { SITES } from './fires.js';
 import { ZONES } from './drops.js';
 import { TIMES } from './atmosphere.js';
+import { SPECIALS, SPECIAL_KINDS } from './specials.js';
 
 // ---------- badges ----------
 export const places = () => save.found.filter((f) => !f.startsWith('ap-')).length;
 export const airports = () => AIRPORTS.filter((a) => save.found.includes('ap-' + a.id)).length;
-export const MEDALS_ALL = RACES.length + LANDINGS.length + STRIKES.length + FIRES.length + DROPS.length + SHOWS.length;
-const KNOWN = new Set([...RACES.map((d) => 'race-' + d.id), ...LANDINGS.map((d) => 'land-' + d.id), ...STRIKES.map((d) => 'strike-' + d.id), ...FIRES.map((d) => 'fire-' + d.id), ...DROPS.map((d) => 'drop-' + d.id), ...SHOWS.map((d) => 'show-' + d.id)]);
+export const MEDALS_ALL = RACES.length + LANDINGS.length + STRIKES.length + FIRES.length + DROPS.length + SHOWS.length + SPECIALS.length;
+const KNOWN = new Set([...RACES.map((d) => 'race-' + d.id), ...LANDINGS.map((d) => 'land-' + d.id), ...STRIKES.map((d) => 'strike-' + d.id), ...FIRES.map((d) => 'fire-' + d.id), ...DROPS.map((d) => 'drop-' + d.id), ...SHOWS.map((d) => 'show-' + d.id), ...SPECIALS.map((d) => 'spec-' + d.id)]);
 // how many medals (best: only this kind; 0 is gold)
 export const medals = (best) => Object.entries(save.medals).filter(([k, v]) => KNOWN.has(k) && (best === undefined || v === best)).length;
 export const balloons = () => (save.balloons || []).filter((i) => i < BALLOONS.length).length;
@@ -40,6 +41,10 @@ export const BADGES = [
   ['forest', 'Forest Guardian', 'Put out 10 forest fires', 15000, () => save.saved || 0, 10],
   ['crate', 'Special Delivery', 'Drop 10 crates where they are needed', 4000, () => save.drops || 0, 10],
   ['bulls', 'X Marks the Spot', 'Drop a crate within 8 m of the middle', 4000, () => save.bulls || 0, 1],
+  ['shepherd', 'Follow Me', 'Lead a lost plane home', 4000, () => save.led || 0, 1],
+  ['fuel', 'Fill Her Up', 'Fill your tanks behind a tanker in the air', 5000, () => save.fueled || 0, 1],
+  ['photo', 'Say Cheese', 'Take 10 pictures on photo flights', 4000, () => save.photos || 0, 10],
+  ['raft', 'Lifesaver', 'Find a life raft and drop help', 5000, () => save.rescued || 0, 1],
   ['weather', 'Weather Watcher', 'Bring back 10 lost weather balloons', 4000, balloons, 10],
   ['sky', 'Clear Skies', 'Bring back every weather balloon', 40000, balloons, BALLOONS.length],
   ['show', 'Crowd Pleaser', 'Win a medal in every airshow', 12000, () => SHOWS.filter((d) => save.medals['show-' + d.id] !== undefined).length, SHOWS.length],
@@ -84,7 +89,7 @@ function rng(seed) {
 }
 const RACERS = { keys: ['c172', 'spitfire', 'extra', 'f16', 'cl415'], fjord: ['spitfire', 'f16', 'f22'], west: ['spitfire', 'f16'], city: ['c172', 'spitfire', 'extra'], canyon: ['spitfire', 'a10', 'f16'], ember: ['spitfire', 'f16', 'f18'], peak: ['spitfire', 'f16', 'f22'], grand: ['f22', 'concorde', 'sr71'] };
 const FROM = { c172: 2.6, extra: 3, a10: 4.4, beluga: 7, a380: 9, spitfire: 3.6, cl415: 3.6, c130: 4.4, f16: 5, f18: 5, f22: 5.5, b737: 6, b787: 7, b747: 8, b2: 7, concorde: 9, an225: 9, sr71: 12 }; // km out for a landing
-const WEEK = ['drop', 'landing', 'fire', 'show', 'landing', 'strike', 'race'];
+const WEEK = ['drop', 'landing', 'fire', 'show', 'special', 'strike', 'race'];
 let made = null;
 // { day, kind, def, plane, time, title, goal, prize }: needs the land to be loaded
 export function daily(day = today()) {
@@ -110,6 +115,10 @@ export function daily(day = today()) {
     const s = pick(SHOWS), a = pick(AIRPORTS.filter((q) => q.len >= 1500));
     plane = s.plane;
     def = { ...s, id: 'daily', name: `Airshow at ${a.name}`, at: a.id, time, pay: 3000 };
+  } else if (kind === 'special') {
+    const s = pick(SPECIALS);
+    plane = s.plane;
+    def = { ...s, id: 'daily', pay: 3000 };
   } else if (kind === 'drop') {
     const a = pick(ZONES), b = pick(ZONES.filter((z) => z !== a && Math.hypot(z.x - a.x, z.z - a.z) < 14000));
     plane = 'c130';
@@ -121,10 +130,10 @@ export function daily(day = today()) {
   }
   const spec = byId[plane];
   return (made = {
-    day, kind, def, plane, time: kind === 'race' ? 'day' : time, prize: 8000,
+    day, kind, def, plane, time: kind === 'race' ? 'day' : def.time, prize: 8000,
     title: kind === 'race' ? `${def.name} in the ${spec.name}` : def.name,
-    kindName: { race: 'Ring race', landing: 'Landing', strike: 'Target practice', fire: 'Firefighting', drop: 'Cargo drop', show: 'Airshow' }[kind],
-    about: kind === 'race' ? def.about : kind === 'landing' ? `Bring the ${spec.name} down on ${def.wind ? `a runway of ${airport(def.at).len.toLocaleString('en-US')} meters, with wind from the side` : `${airport(def.at).len.toLocaleString('en-US')} meters of runway`}.` : kind === 'strike' ? 'Hit every target as fast as you can.' : kind === 'drop' ? `Let the crates float down as close to the middle as you can${def.zones.length > 1 ? ', at two places' : ''}.` : kind === 'show' ? `You have ${def.secs} seconds to thrill the crowd in the ${spec.name}.` : `${def.n} hot spots in the woods${def.tank === 1 ? ', and a full tank' : def.tank ? ', and half a tank of water' : '. The tank is empty: touch the sea first'}.`,
+    kindName: { race: 'Ring race', landing: 'Landing', strike: 'Target practice', fire: 'Firefighting', drop: 'Cargo drop', show: 'Airshow', special: SPECIAL_KINDS[def.kind] }[kind],
+    about: kind === 'race' || kind === 'special' ? def.about : kind === 'landing' ? `Bring the ${spec.name} down on ${def.wind ? `a runway of ${airport(def.at).len.toLocaleString('en-US')} meters, with wind from the side` : `${airport(def.at).len.toLocaleString('en-US')} meters of runway`}.` : kind === 'strike' ? 'Hit every target as fast as you can.' : kind === 'drop' ? `Let the crates float down as close to the middle as you can${def.zones.length > 1 ? ', at two places' : ''}.` : kind === 'show' ? `You have ${def.secs} seconds to thrill the crowd in the ${spec.name}.` : `${def.n} hot spots in the woods${def.tank === 1 ? ', and a full tank' : def.tank ? ', and half a tank of water' : '. The tank is empty: touch the sea first'}.`,
   });
 }
 export const daysInRow = () => (save.streak && number(today()) - number(save.streak.day) <= 1 ? save.streak.n : 0);

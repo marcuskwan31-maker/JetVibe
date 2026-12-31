@@ -141,6 +141,7 @@ export class MiniMap {
       const [x, y] = toScreen(r.x, r.z);
       if (x > -9 && y > -9 && x < W + 9 && y < W + 9) range(g, x, y, 7 * dpr);
     }
+    if (s.area) circle(g, ...toScreen(s.area.x, s.area.z), s.area.r * k, dpr);
     for (const o of s.others || []) {
       let [x, y] = toScreen(o.x, o.z);
       const m = 9 * dpr;
@@ -187,6 +188,16 @@ export class MiniMap {
   }
 }
 
+// where to search
+function circle(g, x, y, r, dpr) {
+  g.beginPath();
+  g.arc(x, y, r, 0, 7);
+  g.fillStyle = 'rgba(255,165,60,0.16)';
+  g.fill();
+  g.lineWidth = 2 * dpr;
+  g.strokeStyle = 'rgba(255,165,60,0.9)';
+  g.stroke();
+}
 // a lost weather balloon
 function balloon(g, x, y, r) {
   g.beginPath();
@@ -351,6 +362,7 @@ export class BigMap {
       label(s.small ? a.id : a.name, x, y + 17 * dpr, s.small ? 12 : 13.5, hot ? '#ffd9a8' : '#fff', 600);
       if (s.home === a.id && !s.small) label('You are here', x, y + 31 * dpr, 11.5, 'rgba(255,217,168,0.8)');
     }
+    if (s.area) circle(g, X(s.area.x), Y(s.area.z), s.area.r * k, dpr);
     if (s.waypoint) {
       const x = X(s.waypoint.x), y = Y(s.waypoint.z);
       if (s.pos) route(s.pos, s.waypoint, '#ffa53c', 2, true);

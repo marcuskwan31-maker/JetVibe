@@ -1,0 +1,416 @@
+// Special flights: things you do together with somebody else. Lead a lost plane home, fill up behind a
+// tanker, take pictures of a giant from close by, or find a life raft on the open sea.
+import * as THREE from 'three';
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+import { byId, paintsFor } from './fleet.js';
+import { loadPlane, PlaneModel } from './planes.js';
+import { surfaceAt, heightAt } from './ground.js';
+import { addSunShadow } from './materials.js';
+import { light } from './atmosphere.js';
+import { part, box, pipe } from './weapons.js';
+import { save } from './save.js';
+import { KTS } from './flight.js';
+import { airport, fmtTime } from './missions.js';
+
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), e1 = new THREE.Euler();
+const metres = (d) => (d > 950 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`);
+
+export const SPECIAL_KINDS = { lead: 'Lost plane', tank: 'Air refuelling', photo: 'Photo flight', search: 'Sea rescue' };
+// plane: the one you're lent; other: the one that flies along (at: where, in meters);
+// from: where you start; par: gold, silver, bronze in seconds
+export const SPECIALS = [
+  { id: 'student', name: 'The Lost Student', kind: 'lead', plane: 'c172', other: 'c172', paint: 'red', who: 'a flying student', at: [-8600, -300], from: [-5600, 5200], to: 'WMR', time: 'golden', weather: 'rain', stars: 1, pay: 7000, par: [250, 330, 450], about: 'First solo flight, bad weather, and no idea where the runway is. Find the red Cessna, fly up beside it and lead it home.' },
+  { id: 'thirst', name: 'Thirsty Hornet', kind: 'tank', plane: 'f18', other: 'c130', path: [10500, 15000, 62, 5200, 1500], alt: 1250, kts: 235, time: 'day', stars: 3, pay: 12000, par: [95, 145, 220], about: 'Almost out of fuel, and the carrier is far away. Put your nose into the little basket behind the tanker and hold still.' },
+  { id: 'giant', name: 'Portrait of a Giant', kind: 'photo', plane: 'f16', other: 'an225', paint: 'mriya', path: [-1000, 3000, 80, 8500, 3800], alt: 950, kts: 262, time: 'golden', stars: 2, pay: 9500, par: [125, 185, 280], spots: [['From behind', -0.2, 0.3, 1.2], ['Left side', -1.05, 0.08, 0.15], ['From below', -0.1, -0.5, 0.2], ['Right side', 1.05, 0.02, 0.1], ['The nose', 0.66, 0.06, -0.95]], about: 'A magazine wants the Mriya from five sides. Slide into each ring and hold still until the picture is taken.' },
+  { id: 'raft', name: 'Man Overboard', kind: 'search', plane: 'c130', at: [14200, -10800], r: 2900, from: [10800, -4600], time: 'morning', who: 'three sailors', stars: 2, pay: 10500, par: [190, 290, 460], about: 'A sailing boat has gone down and there is only a small raft. Search the circle, look for red flares, and drop them a crate.' },
+  { id: 'whales', name: 'Whale Watching', kind: 'photo', plane: 'extra', other: 'beluga', paint: 'whale', path: [18500, 18500, 60, 4600, 2600], alt: 520, kts: 158, time: 'day', stars: 2, pay: 8500, par: [115, 175, 270], spots: [['The tail', -0.4, 0.22, 1.0], ['Wing tip', -1.08, 0.08, 0.25], ['The smile', -1.0, 0.03, -0.55], ['From above', 0, 0.55, 0.1], ['Right side', 1.02, 0.06, 0.1]], about: 'The Beluga over the coral sea, and you in a tiny stunt plane beside it. Five pictures, please.' },
+  { id: 'silent', name: 'Radio Silence', kind: 'lead', plane: 'spitfire', other: 'spitfire', paint: 'silver', who: 'an old silver Spitfire', at: [-9600, -25000], from: [-10400, -16400], to: 'GLB', time: 'night', stars: 3, pay: 11000, par: [210, 280, 390], about: 'Its radio and its instruments are dead, and it is dark. All you will see is its lights. Bring it to Glacier Bay.' },
+  { id: 'night', name: 'Midnight Fill-up', kind: 'tank', plane: 'f22', other: 'c130', path: [-11000, -17800, 100, 4800, 1500], alt: 1750, kts: 235, time: 'night', stars: 4, pay: 17000, par: [105, 160, 240], about: 'The same trick with the lights off, high over the northern sea.' },
+  { id: 'gale', name: 'Raft in the Storm', kind: 'search', plane: 'c130', at: [-12400, 15200], r: 2700, from: [-9000, 9000], time: 'golden', weather: 'storm', who: 'the crew of a fishing boat', stars: 4, pay: 18000, par: [210, 320, 500], about: 'Thunder, rain and high waves, and somewhere down there six people in a raft. Hurry.' },
+];
+
+// ---------- a plane that flies by itself ----------
+class Buddy {
+  constructor(scene) {
+    this.scene = scene;
+    this.pos = new THREE.Vector3();
+    this.vel = new THREE.Vector3();
+    this.model = null;
+  }
+  async load(id, paint) {
+    const kit = await loadPlane(id);
+    this.clear();
+    this.spec = byId[id];
+    this.model = new PlaneModel(kit, paintsFor(id).find((p) => p.id === paint) || paintsFor(id)[0]);
+    this.scene.add(this.model.group);
+  }
+  clear() {
+    if (this.model) this.model.dispose();
+    this.model = null;
+  }
+  put(x, y, z, hdg, kts) {
+    this.pos.set(x, y, z);
+    Object.assign(this, { hdg, v: kts * KTS, bank: 0, vy: 0, steep: 0.3 });
+    this.vel.set(Math.sin(hdg) * this.v, 0, -Math.cos(hdg) * this.v);
+    this.pose(0, 1000);
+  }
+  // steer towards a point
+  step(dt, x, y, z, kts) {
+    const err = wrap(Math.atan2(x - this.pos.x, -(z - this.pos.z)) - this.hdg), up = Math.max(3, this.v * 0.14);
+    this.bank += (clamp(err * 1.7, -this.steep, this.steep) - this.bank) * Math.min(1, dt * 1.6);
+    this.hdg += ((9.81 * Math.tan(this.bank)) / this.v) * dt;
+    this.vy += (clamp((y - this.pos.y) * 0.35, -up, up) - this.vy) * Math.min(1, dt * 0.9);
+    this.v += clamp(kts * KTS - this.v, -5 * dt, 5 * dt);
+    this.vel.set(Math.sin(this.hdg) * this.v, this.vy, -Math.cos(this.hdg) * this.v);
+    this.pos.addScaledVector(this.vel, dt);
+  }
+  pose(dt, dist) {
+    if (!this.model) return;
+    const g = this.model.group;
+    g.position.copy(this.pos);
+    g.quaternion.setFromEuler(e1.set(Math.asin(clamp(this.vy / this.v, -0.5, 0.5)) + 0.025, -this.hdg, -this.bank, 'YXZ'));
+    g.updateMatrixWorld();
+    this.model.update(dt, { gear: this.spec.fixedGear ? 1 : 0, flaps: 0, throttle: 0.55, roll: this.bank * 0.4, night: light.night, dist });
+  }
+  // a spot in its own directions (right, up, back) as a place in the world
+  at(x, y, z, out) {
+    return out.set(x, y, z).applyQuaternion(this.model.group.quaternion).add(this.pos);
+  }
+  // does something at p (with some room r) touch it?
+  hits(p, r) {
+    if (!this.model) return false;
+    const d = v1.copy(p).sub(this.pos).applyQuaternion(q1.copy(this.model.group.quaternion).invert()), L = this.model.kit.length, x = Math.abs(d.x) - r, y = Math.abs(d.y) - r, z = Math.abs(d.z) - r;
+    return (x < L * 0.05 && y < L * 0.06 && z < L * 0.5) || (x < this.model.kit.span * 0.5 && y < L * 0.03 && z < L * 0.1);
+  }
+}
+
+// ---------- everything these flights put into the world ----------
+const RUBBER = '#e8590f', DARK = '#1d2124';
+export class Company {
+  constructor(scene, { sound, puffs }) {
+    Object.assign(this, { scene, sound, puffs });
+    this.buddy = new Buddy(scene);
+    this.group = new THREE.Group();
+    this.group.name = 'specials';
+    scene.add(this.group);
+    // the ring you have to fly into
+    this.ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.03, 8, 56), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.4, 0.7), fog: false, transparent: true, opacity: 0.9 }));
+    // (a second one grows inside it while you hold still)
+    this.fill = new THREE.Mesh(new THREE.TorusGeometry(1, 0.022, 8, 56), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 2.6, 3.2), fog: false }));
+    this.group.add(this.ring, this.fill);
+    const mat = addSunShadow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, side: THREE.DoubleSide }), { key: '-target' });
+    // the tanker's hose, from the pod under the wing to the basket. (0, 0, 0) = the pod
+    this.basket = new THREE.Vector3(0, -8, 31);
+    const line = new THREE.CatmullRomCurve3([[0, -0.1, 1.6], [0, -2.6, 8], [0, -5.4, 17], [0, -7.3, 25], [0, -8, 31]].map((p) => new THREE.Vector3(...p)));
+    const open = new THREE.CylinderGeometry(0.66, 0.2, 1.1, 20, 1, true).rotateX(Math.PI / 2);
+    this.rig = new THREE.Group();
+    this.rig.add(new THREE.Mesh(mergeGeometries([part(pipe(0.42, 0.42, 3.4, 16), '#8b949a', 0, 0, 0, 0, Math.PI / 2), part(pipe(0.42, 0.1, 0.9, 16), '#8b949a', 0, 0, -2.1, 0, -Math.PI / 2), part(box(0.16, 1.2, 1.6), '#8b949a', 0, 0.8, 0), part(new THREE.TubeGeometry(line, 40, 0.075, 7), DARK), part(open, '#d9dcda', 0, -8, 31.3), part(new THREE.TorusGeometry(0.68, 0.06, 8, 26), RUBBER, 0, -8, 31.85)]), mat));
+    this.rig.visible = false;
+    // the life raft and the people in it
+    const man = (x, z, c) => [part(pipe(0.24, 0.27, 0.75, 8), c, x, 0.95, z), part(new THREE.SphereGeometry(0.17, 9, 7), '#c79a78', x, 1.5, z), part(pipe(0.06, 0.06, 0.7, 5), c, x + 0.3, 1.5, z, 0, 0, -0.5)];
+    this.raft = new THREE.Mesh(mergeGeometries([part(new THREE.TorusGeometry(2.1, 0.36, 10, 30), RUBBER, 0, 0.2, 0, 0, Math.PI / 2), part(new THREE.TorusGeometry(2.1, 0.3, 10, 30), '#f0b51d', 0, 0.68, 0, 0, Math.PI / 2), part(pipe(2, 2, 0.1, 24), DARK, 0, 0.2, 0), part(pipe(0.05, 0.05, 2.6, 6), '#e6e8e6', -1.4, 1.6, 0.3), part(box(0.05, 0.6, 0.9), RUBBER, -1.4, 2.6, 0.75), ...man(0.9, 0.6, '#d6a21a'), ...man(-0.4, -1, '#2f5d8a'), ...man(0.5, -0.5, RUBBER)]), mat);
+    this.raft.scale.setScalar(1.5);
+    this.group.add(this.raft);
+    this.reset();
+  }
+  reset() {
+    this.rig.removeFromParent();
+    this.buddy.clear();
+    this.ring.visible = this.fill.visible = this.rig.visible = this.raft.visible = false;
+    this.flare = null;
+  }
+  showRing(p, q, size, k) {
+    this.ring.visible = true;
+    this.ring.position.copy(p);
+    this.ring.quaternion.copy(q);
+    this.ring.scale.setScalar(size);
+    this.fill.visible = k > 0;
+    this.fill.position.copy(p);
+    this.fill.quaternion.copy(q);
+    this.fill.scale.setScalar(Math.max(0.01, size * k));
+  }
+  hideRing() {
+    this.ring.visible = this.fill.visible = false;
+  }
+}
+
+// ---------- the flights ----------
+const MEDAL = ['Gold', 'Silver', 'Bronze'], WORTH = [1, 0.6, 0.35];
+export class Special {
+  constructor(def, company) {
+    this.def = def;
+    this.c = company;
+    this.type = 'special';
+    this.title = def.name;
+    this.kind = def.kind;
+    this.t = this.hold = this.n = 0;
+    this.stage = { lead: 'find', tank: 'join', photo: 'join', search: 'search' }[def.kind];
+    company.reset();
+  }
+  get other() {
+    return this.c.buddy;
+  }
+  // loads the other plane and says where you start: { x, y, z, hdg, kts, throttle }
+  async prepare(g) {
+    const d = this.def, b = this.other, spec = byId[d.plane];
+    const start = (x, z, tx, tz, h) => {
+      const hdg = Math.atan2(tx - x, -(tz - z));
+      let y = 0;
+      for (let k = 0; k < 2600; k += 130) y = Math.max(y, surfaceAt(x + Math.sin(hdg) * k, z - Math.cos(hdg) * k));
+      return { x, z, y: y + h, hdg };
+    };
+    if (d.kind === 'search') {
+      // somewhere in the circle, on open water
+      const seed = Math.random;
+      for (let i = 0; i < 200; i++) {
+        const a = seed() * 6.283, r = Math.sqrt(seed()) * d.r * 0.92, x = d.at[0] + Math.sin(a) * r, z = d.at[1] - Math.cos(a) * r;
+        if ([[0, 0], [250, 0], [-250, 0], [0, 250], [0, -250]].every(([p, q]) => heightAt(x + p, z + q) < -2)) {
+          this.spot = { x, z };
+          break;
+        }
+      }
+      this.spot ||= { x: d.at[0], z: d.at[1] };
+      this.c.raft.visible = true;
+      this.c.raft.position.set(this.spot.x, 0.1, this.spot.z);
+      return { ...start(...d.from, ...d.at, 330), kts: spec.approach * 1.7, throttle: 0.5 };
+    }
+    await b.load(d.other, d.paint);
+    if (d.kind === 'lead') {
+      const [x, z] = d.at;
+      this.top = 0; // (high enough to circle here)
+      for (let a = 0; a < 6.28; a += 0.4) for (const r of [300, 800, 1300]) this.top = Math.max(this.top, surfaceAt(x + Math.sin(a) * r, z + Math.cos(a) * r));
+      b.put(x + 600, this.top + 220, z, 0, b.spec.approach * 1.35);
+      b.steep = 0.6;
+      this.lost = { x, z };
+      return { ...start(...d.from, x, z, 260), kts: spec.approach * 1.5, throttle: 0.6 };
+    }
+    // a long oval: middle, direction, half its length, half its width
+    const [cx, cz, deg, L, W] = d.path, a = (deg * Math.PI) / 180, dx = Math.sin(a), dz = -Math.cos(a), at = (u, v) => [cx + dx * u - dz * v, cz + dz * u + dx * v];
+    this.path = [at(-L, 0), at(0, 0), at(L, 0), at(L + W, W * 0.45), at(L + W, W * 1.55), at(L, W * 2), at(0, W * 2), at(-L, W * 2), at(-L - W, W * 1.55), at(-L - W, W * 0.45)];
+    this.i = 1;
+    const [x, z] = at(-L * 0.75, 0);
+    b.put(x, d.alt, z, a, d.kts);
+    if (d.kind === 'tank') {
+      this.c.rig.position.set(12.5, 1.6, 1);
+      this.c.rig.rotation.set(0, 0, 0);
+      this.c.rig.visible = true;
+      b.model.group.add(this.c.rig);
+    }
+    const back = d.kind === 'tank' ? 950 : 1500;
+    return { x: x - dx * back - dz * 120, y: d.alt - 40, z: z - dz * back + dx * 120, hdg: a, kts: d.kts * 1.25, throttle: clamp((d.kts * 1.2 - spec.slow) / (spec.fast - spec.slow), 0, 1) };
+  }
+  hint(touch) {
+    const d = this.def;
+    return { lead: [`Look for ${d.who} near the orange mark`, 'Fly up beside it so they can see you'], tank: ['Come up slowly behind the tanker', touch ? 'Small moves. The basket is the ring at the end of the hose' : 'Small moves. Put your nose into the ring at the end of the hose'], photo: ['Fly into the orange ring beside the plane', 'Match its speed and hold still for the picture'], search: ['Fly to the circle and look for red flares', 'The raft is small. Stay below 1,500 feet'] }[d.kind];
+  }
+  // ---------- on the screen ----------
+  lines(g) {
+    const k = this.def.par.findIndex((t) => this.t < t), time = [['Time', fmtTime(this.t, 1)], [MEDAL[k] || 'No medal', k < 0 ? '' : fmtTime(this.def.par[k]), ['gold', 'silver', 'bronze'][k] || 'warn']], f = g.flight;
+    if (this.kind === 'search') return [this.stage === 'search' ? ['Search', 'for a red flare'] : ['Drop a crate', 'next to the raft'], ...time];
+    const d = this.other.pos.distanceTo(f.pos);
+    if (this.kind === 'photo') return [['Pictures', `${this.n} of ${this.def.spots.length}`], ['Next', this.def.spots[this.n]?.[0] || ''], ...time];
+    if (this.kind === 'tank') return [this.stage === 'full' ? ['Tanks', 'full'] : this.stage === 'fill' ? ['Filling up', `${Math.round(this.n)}%`, 'ahead'] : ['Basket', d > 500 ? metres(d) : `${Math.round(this.gap || 0)} m ${this.how || ''}`], ...time];
+    if (this.stage === 'lead') return [['Lead them to', airport(this.def.to).name], ['Behind you', metres(d), d > 1100 ? 'warn' : ''], ['Speed', `up to ${Math.round((this.other.spec.fast * 0.86) / 5) * 5} kts`, f.speed > this.other.spec.fast * 0.9 ? 'warn' : ''], ...time];
+    return [this.stage === 'find' ? ['Find', this.def.who] : ['Fly beside them', this.hold > 0 ? `${Math.round((this.hold / 3) * 100)}%` : metres(d)], ...time];
+  }
+  get target() {
+    const b = this.other, a = this.def.to && airport(this.def.to);
+    if (this.kind === 'search') return this.stage === 'drop' ? this.drops.goal() : this.inside ? null : { x: this.def.at[0], y: 60, z: this.def.at[1], label: 'Search area' };
+    if (this.stage === 'lead') return { x: a.x, y: a.elev + 60, z: a.z, label: a.name };
+    if (this.stage === 'find') return { x: this.lost.x, y: this.top + 200, z: this.lost.z, label: 'Last seen here' };
+    if (this.mark) return { x: this.mark.x, y: this.mark.y, z: this.mark.z, label: this.kind === 'tank' ? 'Basket' : this.kind === 'lead' ? b.spec.nick : this.def.spots[this.n]?.[0] || '' };
+    return { x: b.pos.x, y: b.pos.y, z: b.pos.z, label: b.spec.nick };
+  }
+  // the circle to search, for the maps
+  get area() {
+    return this.kind === 'search' && this.stage === 'search' ? { x: this.def.at[0], z: this.def.at[1], r: this.def.r } : null;
+  }
+  names() {
+    const b = this.other;
+    if (!b.model || this.stage === 'find' || !this.d || this.d < 120) return [];
+    return this.stage === 'lead' ? [{ pos: b.pos, name: b.spec.nick, color: '#ffd08a', info: metres(this.d) }] : [];
+  }
+  // ---------- every step ----------
+  update(dt, g) {
+    this.t += dt;
+    const f = g.flight, b = this.other;
+    if (this.kind === 'search') return this.search(dt, g);
+    this.d = b.pos.distanceTo(f.pos);
+    if (this.kind === 'lead') this.lead(dt, g);
+    else {
+      const [x, z] = this.path[this.i], q = Math.hypot(x - b.pos.x, z - b.pos.z);
+      if (q < b.v * 6) this.i = (this.i + 1) % this.path.length;
+      let y = this.def.alt;
+      for (const s of [0, 6, 12, 18]) y = Math.max(y, surfaceAt(b.pos.x + b.vel.x * s, b.pos.z + b.vel.z * s) + 380);
+      b.step(dt, x, y, z, this.def.kts);
+      if (this.kind === 'tank') this.tank(dt, g);
+      else this.photo(dt, g);
+    }
+  }
+  lead(dt, g) {
+    const f = g.flight, b = this.other, kts = b.spec.approach * 1.35, a = airport(this.def.to);
+    if (this.stage === 'lead') {
+      // stays a little behind you, and never flies into a hill
+      const back = f.forward(v1).setY(0).normalize(), x = f.pos.x - back.x * 70, z = f.pos.z - back.z * 70;
+      let y = f.pos.y + 8;
+      for (const s of [0, 3, 6, 10]) y = Math.max(y, surfaceAt(b.pos.x + b.vel.x * s, b.pos.z + b.vel.z * s) + 60);
+      const ahead = (x - b.pos.x) * Math.sin(b.hdg) - (z - b.pos.z) * Math.cos(b.hdg);
+      b.steep = 0.95;
+      b.step(dt, x + back.x * 160, y, z + back.z * 160, clamp(f.speed + ahead * 0.35, b.spec.approach * 1.05, b.spec.fast * 0.95));
+      if (this.d > 1500 && !this.warned) (this.warned = true), g.toast('Too fast', 'Slow down, they can hardly see you', 'bad');
+      if (this.d < 900) this.warned = false;
+      if (this.d > 2800) {
+        this.stage = 'join';
+        this.seen = null;
+        this.hold = 0;
+        this.lost = { x: b.pos.x, z: b.pos.z };
+        this.top = b.pos.y - 200;
+        g.toast('They lost sight of you', 'Go back and pick them up', 'bad');
+      }
+      if (Math.hypot(a.x - b.pos.x, a.z - b.pos.z) < 2300) {
+        save.led = (save.led || 0) + 1;
+        g.sound.say('Runway in sight. Thank you!');
+        this.done(g, 'they can see the runway');
+      }
+      return;
+    }
+    // going round in circles, until they see you: then straight on towards home, slowly
+    if (this.stage === 'join' && this.d < 900 && !this.seen) {
+      const h = Math.atan2(a.x - b.pos.x, -(a.z - b.pos.z)); // (a steady line, about the right way)
+      this.seen = { x: b.pos.x + Math.sin(h) * 4e4, z: b.pos.z - Math.cos(h) * 4e4 };
+    } else if (this.d > 2500) this.seen = null;
+    if (this.seen) {
+      let y = Math.max(a.elev + 260, b.pos.y - 20);
+      for (const s of [0, 4, 8, 14]) y = Math.max(y, surfaceAt(b.pos.x + b.vel.x * s, b.pos.z + b.vel.z * s) + 130);
+      b.steep = 0.45;
+      b.step(dt, this.seen.x, y, this.seen.z, b.spec.approach * 1.2);
+    } else {
+      const an = this.t * ((kts * KTS) / 620) + 1.2;
+      b.step(dt, this.lost.x + Math.sin(an) * 620, this.top + 220, this.lost.z - Math.cos(an) * 620, kts);
+    }
+    if (this.stage === 'find' && this.d < 1500) (this.stage = 'join'), g.toast('There it is', `Fly up beside the ${b.spec.nick}`, 'find');
+    this.hold = this.d < 170 ? this.hold + dt : Math.max(0, this.hold - dt);
+    this.mark = this.stage === 'join' ? b.pos : null;
+    if (this.hold < 3) return;
+    this.stage = 'lead';
+    this.mark = null;
+    g.sound.chime(4);
+    g.sound.say('I see you. I will follow you.');
+    g.toast('They follow you', `Lead them to ${a.name}. Not too fast`, 'find');
+  }
+  tank(dt, g) {
+    const f = g.flight, b = this.other, rig = this.c.rig, kit = g.model.kit;
+    rig.rotation.set(Math.sin(this.t * 0.7) * 0.012, Math.sin(this.t * 0.53) * 0.018, 0);
+    rig.updateMatrixWorld();
+    b.pose(0, this.d);
+    const p = (this.mark ||= new THREE.Vector3()).copy(this.c.basket).applyMatrix4(rig.matrixWorld);
+    const probe = v2.set(0, kit.length * 0.05, -kit.cg * 0.92).applyQuaternion(g.model.group.quaternion).add(f.pos), off = v3.copy(p).sub(probe), gap = (this.gap = off.length());
+    // which way? seen by the pilot: right, up, forward
+    const s = off.clone().applyQuaternion(q1.copy(b.model.group.quaternion).invert());
+    this.how = gap < 6 ? '' : Math.abs(s.x) > Math.max(3, Math.abs(s.y)) && Math.abs(s.x) > -s.z * 0.12 ? (s.x > 0 ? 'to the right' : 'to the left') : Math.abs(s.y) > Math.max(2.5, -s.z * 0.12) ? (s.y > 0 ? 'and up' : 'and down') : s.z > 0 ? 'back' : 'ahead';
+    this.c.showRing(p, b.model.group.quaternion, gap < 60 ? 2.6 : 2.6 + Math.min(9, (gap - 60) * 0.02), this.stage === 'fill' ? this.n / 100 : 0);
+    if (this.stage === 'full') return;
+    // a gentle hand, like the landing help: matches the speed and pulls you towards the basket
+    if (save.settings.assist && gap < 170 && s.z < 25 && Math.abs(wrap(f.heading - b.hdg)) < 0.5) {
+      const near = 1 - gap / 170, want = b.v + clamp(-s.z * 0.22, -7, 14);
+      f.speed += (want / KTS - f.speed) * Math.min(1, dt * (0.5 + near));
+      const k = Math.min(1, dt * (0.25 + near * 0.9)), side = v1.set(clamp(s.x, -6, 6) * k, clamp(s.y, -6, 6) * k, 0).applyQuaternion(b.model.group.quaternion);
+      f.pos.add(side);
+    }
+    const on = this.stage === 'fill';
+    if (!on && gap < 3.2) (this.stage = 'fill'), g.sound.trap(), g.sound.say('Contact', true), g.toast('Contact', 'Hold still', 'find');
+    if (on && gap > 11) (this.stage = 'join'), g.toast('Off the hose', `${Math.round(this.n)}% full. Back to the basket`, 'bad');
+    if (this.stage !== 'fill') return;
+    this.n = Math.min(100, this.n + dt * 5.5);
+    if (this.n < 100) return;
+    this.stage = 'full';
+    save.fueled = (save.fueled || 0) + 1;
+    g.sound.say('Full tanks. Have a good flight.');
+    this.done(g, 'full tanks');
+  }
+  photo(dt, g) {
+    const f = g.flight, b = this.other, s = this.def.spots[this.n], L = b.model.kit.length;
+    b.pose(0, this.d);
+    if (!s) return;
+    const p = b.at(s[1] * b.model.kit.span * 0.62, s[2] * L, s[3] * L, (this.mark ||= new THREE.Vector3())), R = Math.max(13, L * 0.2), d = p.distanceTo(f.pos);
+    // (the same gentle hand)
+    if (save.settings.assist && d < R * 2.4 && Math.abs(wrap(f.heading - b.hdg)) < 0.5) f.speed += (b.v / KTS + clamp(((p.x - f.pos.x) * Math.sin(b.hdg) - (p.z - f.pos.z) * Math.cos(b.hdg)) * 0.55, -25, 25) - f.speed) * Math.min(1, dt * 1.1);
+    this.hold = d < R ? this.hold + dt : Math.max(0, this.hold - dt * 1.5);
+    this.c.showRing(p, b.model.group.quaternion, R, Math.min(1, this.hold / 2));
+    if (this.hold < 2) return;
+    this.hold = 0;
+    this.n++;
+    save.photos = (save.photos || 0) + 1;
+    g.sound.shutter();
+    document.getElementById('flash').classList.remove('on');
+    void document.getElementById('flash').offsetWidth;
+    document.getElementById('flash').classList.add('on');
+    if (this.n < this.def.spots.length) return g.toast('Got it', `${this.n} of ${this.def.spots.length}. Next: ${this.def.spots[this.n][0].toLowerCase()}`);
+    this.mark = null;
+    this.c.hideRing();
+    this.done(g, 'one for the cover');
+  }
+  search(dt, g) {
+    const f = g.flight, s = this.spot, d = (this.d = Math.hypot(s.x - f.pos.x, s.z - f.pos.z));
+    this.inside = Math.hypot(this.def.at[0] - f.pos.x, this.def.at[1] - f.pos.z) < this.def.r * 0.9;
+    this.flares(dt, g, d);
+    if (this.stage !== 'search' || d > 850 || f.pos.y > 620) return;
+    this.stage = 'drop';
+    g.sound.chime(5);
+    g.toast('There they are!', `Drop a crate as close to the raft as you can`, 'find');
+    this.drops = g.drops.call([{ id: 'raft', name: 'Life raft', who: this.def.who, x: s.x, z: s.z, sea: true }], 1);
+  }
+  // red flares go up from the raft, one after the other; from close by there's orange smoke too
+  flares(dt, g, d) {
+    const P = this.c.puffs, s = this.spot, r = Math.random;
+    this.fire = (this.fire ?? 2) - dt;
+    if (this.fire < 0) (this.fire = 7.5), (this.c.flare = { p: new THREE.Vector3(s.x, 3, s.z), v: new THREE.Vector3((r() - 0.5) * 6, 74, (r() - 0.5) * 6), t: 0 });
+    const q = this.c.flare;
+    if (q && d < 7000) {
+      q.t += dt;
+      q.v.y += (q.t < 2.4 ? -20 : -4.5 - q.v.y) * dt * (q.t < 2.4 ? 1 : 1.4);
+      q.p.addScaledVector(q.v, dt);
+      if (q.t > 7 || q.p.y < 1) this.c.flare = null;
+      else {
+        const far = 1 + d / 900;
+        P.add(q.p, v2.set(0, 0, 0), { size: 2.6 * far, grow: 1, life: 0.14, color: [1, 0.2, 0.1], alpha: 0.95, glow: true });
+        if ((q.s = (q.s || 0) - dt) < 0) (q.s = 0.09), P.add(q.p, v2.set(2, 0.3, 1), { size: 1.2 * Math.sqrt(far), grow: 1.6, life: 3.2, color: [0.85, 0.45, 0.4], alpha: 0.4, up: 0.1, drag: 0.3 });
+      }
+    }
+    if (d < 2600 && (this.smoke = (this.smoke || 0) - dt) < 0) (this.smoke = 0.15), P.add(v1.set(s.x + 3, 1.2, s.z), v2.set(2.2 + r(), 3 + r(), 1 + r()), { size: 0.8, grow: 2, life: 4.5, color: [0.95, 0.3, 0.06], alpha: 0.5, up: 0.3, drag: 0.2, floor: 0 });
+  }
+  // moves what can be seen; also while the results are shown
+  show(dt, g) {
+    const b = this.other;
+    if (b.model) b.pose(dt, g.camera.position.distanceTo(b.pos));
+    if (this.c.raft.visible) {
+      const t = performance.now() / 1000;
+      this.c.raft.position.y = 0.15 + Math.sin(t * 1.1) * 0.35;
+      this.c.raft.rotation.set(Math.sin(t * 0.9) * 0.08, t * 0.05, Math.sin(t * 1.3) * 0.08);
+    }
+  }
+  event() {}
+  // (the crate is down: drops.js)
+  crate(c, g) {
+    if (!c.ok) return g.toast(c.word, `${c.what}. Try another one`);
+    save.rescued = (save.rescued || 0) + 1;
+    g.sound.say('Crate received. They are safe.');
+    this.done(g, `the crate is ${c.what.replace('from the middle', 'from the raft')}`);
+  }
+  done(g, what) {
+    const s = this.t, k = this.def.par.findIndex((x) => s <= x), id = 'spec-' + this.def.id, had = save.medals[id] ?? 9, rows = [];
+    const record = !save.best[id] || s < save.best[id];
+    if (record) save.best[id] = s;
+    let total = 0;
+    if (k >= 0) {
+      const first = Math.round((this.def.pay * Math.max(0, WORTH[k] - (WORTH[had] || 0))) / 50) * 50, rep = Math.round((this.def.pay * WORTH[k] * 0.14) / 50) * 50;
+      if (first) rows.push([MEDAL[k] + ' medal', first]);
+      rows.push(['Pay', rep]);
+      total = first + rep;
+      if (k < had) save.medals[id] = k;
+    } else rows.push(['Pay', (total = 500)]);
+    save.flights++;
+    g.finish({ ok: true, title: k >= 0 ? MEDAL[k] + ' medal' : 'Done', sub: `${this.def.name}: ${what}`, rows, total, medal: k, time: s, record, times: this.def.par, again: true });
+  }
+}

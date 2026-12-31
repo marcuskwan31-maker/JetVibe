@@ -43,7 +43,7 @@ export const FLEET = [
     slow: 128, fast: 680, stall: 108, rotate: 132, approach: 150, turn: [1.25, 2.8, 0.45], ease: 8, push: 60, thrust: 10.5, runway: 700, deck: true, pax: 0, cargo: 1, pay: 1.35, arms: { bomb: 4 },
   },
   {
-    id: 'spitfire', name: 'Spitfire Mk IX', nick: 'Merlin 66', maker: 'Supermarine', year: 1942, cls: 'warbird', price: 30000, cockpit: 'light', engine: 'merlin', engines: 1,
+    id: 'spitfire', name: 'Spitfire Mk IX', nick: 'Spitfire', maker: 'Supermarine', year: 1942, cls: 'warbird', price: 30000, cockpit: 'light', engine: 'merlin', engines: 1,
     about: 'Elliptical wings and a V12 that everybody on the ground looks up for. Dances through low valleys.',
     facts: { 'Length': '9.1 m', 'Wingspan': '11.2 m', 'Real top speed': '354 kts', 'Crew': '1' },
     slow: 78, fast: 352, stall: 72, rotate: 82, approach: 95, turn: [1.45, 2.7, 0.5], ease: 8, push: 26, thrust: 6, runway: 450, grass: true, deck: true, tail: 0.235, pax: 0, cargo: 0.3, pay: 2.1,
@@ -55,7 +55,7 @@ export const FLEET = [
     slow: 58, fast: 226, stall: 54, rotate: 62, approach: 78, turn: [2.1, 4.3, 0.85], ease: 11, push: 19, thrust: 6, runway: 350, fixedGear: true, grass: true, tail: 0.17, pax: 1, cargo: 0.1, pay: 1.7,
   },
   {
-    id: 'b737', name: 'Boeing 737-800', nick: 'Next Generation', maker: 'Boeing', year: 1998, cls: 'airliner', price: 90000, cockpit: 'airliner', engine: 'fan', engines: 2,
+    id: 'b737', name: 'Boeing 737-800', nick: '737', maker: 'Boeing', year: 1998, cls: 'airliner', price: 90000, cockpit: 'airliner', engine: 'fan', engines: 2,
     about: 'The workhorse of the short hop. Opens up passenger contracts at nearly every airport on the islands.',
     facts: { 'Length': '39.5 m', 'Wingspan': '35.8 m', 'Real cruise': '453 kts', 'Seats': '189' },
     slow: 122, fast: 478, stall: 108, rotate: 130, approach: 140, turn: [0.5, 0.95, 0.2], ease: 3.2, push: 15, thrust: 5.2, runway: 1150, pax: 189, cargo: 20, pay: 4.2,
@@ -115,7 +115,7 @@ export const FLEET = [
     slow: 126, fast: 500, stall: 111, rotate: 140, approach: 143, turn: [0.35, 0.58, 0.14], ease: 2.1, push: 11.5, thrust: 4.5, runway: 1850, pax: 525, cargo: 84, pay: 9.8,
   },
   {
-    id: 'concorde', name: 'Concorde', nick: 'Aérospatiale / BAC', maker: 'Aérospatiale / BAC', year: 1976, cls: 'supersonic', price: 780000, cockpit: 'airliner', engine: 'turbojet', engines: 4,
+    id: 'concorde', name: 'Concorde', nick: 'Concorde', maker: 'Aérospatiale / BAC', year: 1976, cls: 'supersonic', price: 780000, cockpit: 'airliner', engine: 'turbojet', engines: 4,
     about: 'Twice the speed of sound with a glass of water on the tray table. Lands fast with its nose in the air.',
     facts: { 'Length': '61.7 m', 'Wingspan': '25.6 m', 'Real top speed': 'Mach 2.04', 'Seats': '100' },
     slow: 165, fast: 1090, stall: 142, rotate: 172, approach: 175, turn: [0.55, 1.25, 0.2], ease: 3.4, push: 34, thrust: 6.8, runway: 1850, aoa: 1.8, pax: 100, cargo: 12, pay: 9.5,

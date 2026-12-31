@@ -148,7 +148,7 @@ export class Drops {
     this.zones = list.slice(0, 4).map((z) => ({ ...z, y: surfaceAt(z.x, z.z), need, got: 0, pos: new THREE.Vector3(z.x, surfaceAt(z.x, z.z) + 3, z.z), size: 44 }));
     this.at = 0;
     this.camps.forEach((c, i) => {
-      const z = (c.z = this.zones[i] || null);
+      const z = (c.z = this.zones[i] && !this.zones[i].sea ? this.zones[i] : null); // (no tents on the water)
       c.o.visible = !!z;
       if (!z) return;
       c.rings.geometry.dispose();
@@ -263,7 +263,7 @@ export class Drops {
     this.smokeT = 0.13;
     this.zones.forEach((z) => {
       const d = Math.hypot(cam.x - z.x, cam.z - z.z);
-      if (d > 9000) return;
+      if (d > 9000 || z.sea) return;
       const r = Math.random, far = 1 + d / 5000;
       this.puffs.add(v1.set(z.x + 22, z.y + 0.6, z.z - 20), v2.set(WIND.x * 0.8 + r(), 4.5 + r() * 1.5, WIND.z * 0.8 + r()), { size: 0.7 * far, grow: 1.7 * far, life: 6 + r() * 2.5, color: [0.95, 0.3, 0.06], alpha: 0.55, up: 0.35, drag: 0.16, floor: z.y - 1 });
       this.puffs.add(v1.set(z.x + 22, z.y + 0.7, z.z - 20), v2.set(0, 0.4, 0), { size: (1 + 1.6 * light.night) * far, grow: 1, life: 0.2, color: [1, 0.25, 0.08], alpha: 0.35 + 0.45 * light.night, glow: true, floor: z.y - 1 });
@@ -296,7 +296,7 @@ export class Drops {
     if (s.down) {
       // the parachute sinks down beside the crate
       s.flat = Math.min(1, s.flat + dt / 2.2);
-      if (s.wet) s.p.y -= dt * 0.12;
+      if (s.wet && !(s.zone && s.zone.sea)) s.p.y -= dt * 0.12;
       if (s.t > 100) s.on = s.o.visible = false;
       return this.pose(s);
     }
@@ -338,13 +338,13 @@ export class Drops {
   landed(s, g) {
     const m = g.mission, z = s.zone;
     if (!z) return;
-    const d = Math.hypot(s.p.x - z.x, s.p.z - z.z), ok = d <= FAR && !s.wet;
+    const d = Math.hypot(s.p.x - z.x, s.p.z - z.z), ok = d <= FAR && (!s.wet || z.sea);
     if (ok) save.drops = (save.drops || 0) + 1;
     if (d <= 8) save.bulls = (save.bulls || 0) + 1;
     store();
     if (ok) z.got++;
-    const what = s.wet ? 'It fell into the water' : `${Math.round(d)} m from the middle`;
-    if (m && !m.over && m.crate) return m.crate({ d, ok, zone: z, points: ok ? dropScore(d) : 0, word: s.wet ? 'Splash' : word(d), what }, g);
+    const what = s.wet && !z.sea ? 'It fell into the water' : `${Math.round(d)} m from the middle`;
+    if (m && !m.over && m.crate) return m.crate({ d, ok, zone: z, points: ok ? dropScore(d) : 0, word: s.wet && !z.sea ? 'Splash' : word(d), what }, g);
     if (m) return;
     if (!ok) return g.toast(s.wet ? 'Splash' : word(d), what);
     const pay = Math.round((320 * this.spec.pay * (0.3 + 0.7 * (dropScore(d) / 100))) / 10) * 10;
