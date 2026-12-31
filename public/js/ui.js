@@ -12,6 +12,7 @@ import { zone } from './drops.js';
 import { BADGES, hasBadge, badgeCount, medals, MEDALS_ALL, places, airports, daily, daysInRow, doneToday, prizeNow, balloons } from './logbook.js';
 import { SPECIALS, SPECIAL_KINDS } from './specials.js';
 import { CHAPTERS, PARTS, chapter, gift, kindOf, place } from './career.js';
+import { PODS } from './life.js';
 import { SMOKES } from './smoke.js';
 import { BALLOONS } from './balloons.js';
 import { COLORS } from './net.js';
@@ -183,7 +184,7 @@ export class UI {
   // ---------- logbook ----------
   logbook() {
     const num = (n) => Math.round(n).toLocaleString('en-US');
-    const facts = [['Landings', num(save.landings)], ['Best landing', save.bestLanding ? save.bestLanding + ' points' : 'none yet'], ['Contracts', num(save.contracts)], ['Distance flown', num(save.km) + ' km'], ['Top speed', num(save.topSpeed) + ' kts'], ['Medals', `${medals()} of ${MEDALS_ALL} (${medals(0)} gold)`], ['Landmarks', `${places()} of ${LANDMARKS.length}`], ['Airports visited', `${airports()} of ${AIRPORTS.length}`], ['Weather balloons', `${balloons()} of ${BALLOONS.length}`], ['Practice targets hit', num(save.hits || 0)], ['Forest fires put out', num(save.saved || 0)], ['Crates delivered', num(save.drops || 0)], ['Lost planes led home', num(save.led || 0)], ['Times refuelled in the air', num(save.fueled || 0)], ['People found at sea', num(save.rescued || 0)], ['Earned so far', money(save.earned)], ['Crashes', num(save.crashes)]];
+    const facts = [['Landings', num(save.landings)], ['Best landing', save.bestLanding ? save.bestLanding + ' points' : 'none yet'], ['Contracts', num(save.contracts)], ['Distance flown', num(save.km) + ' km'], ['Top speed', num(save.topSpeed) + ' kts'], ['Medals', `${medals()} of ${MEDALS_ALL} (${medals(0)} gold)`], ['Landmarks', `${places()} of ${LANDMARKS.length}`], ['Airports visited', `${airports()} of ${AIRPORTS.length}`], ['Weather balloons', `${balloons()} of ${BALLOONS.length}`], ['Whale families', `${(save.pods || []).length} of ${PODS.length}`], ['Practice targets hit', num(save.hits || 0)], ['Forest fires put out', num(save.saved || 0)], ['Crates delivered', num(save.drops || 0)], ['Lost planes led home', num(save.led || 0)], ['Times refuelled in the air', num(save.fueled || 0)], ['People found at sea', num(save.rescued || 0)], ['Earned so far', money(save.earned)], ['Crashes', num(save.crashes)]];
     const rows = [...BADGES].sort((a, b) => hasBadge(b) - hasBadge(a)).map((b) => {
       const has = hasBadge(b), now = Math.min(b.goal, b.now());
       return `<div class="row badge ${has ? 'has' : ''}"><div class="t"><span>${medal(has ? 0 : 9)}${esc(b.name)}</span><em>${has ? '' : money(b.pay)}</em></div><div class="s">${esc(b.about)}</div>${has || b.goal === 1 ? '' : `<div class="bar"><i style="width:${Math.round((now / b.goal) * 100)}%"></i></div><div class="m"><span>${num(now)} of ${num(b.goal)}</span></div>`}</div>`;

@@ -9,6 +9,7 @@ import { ZONES } from './drops.js';
 import { TIMES } from './atmosphere.js';
 import { SPECIALS, SPECIAL_KINDS } from './specials.js';
 import { CHAPTERS } from './career.js';
+import { PODS } from './life.js';
 
 // ---------- badges ----------
 export const places = () => save.found.filter((f) => !f.startsWith('ap-')).length;
@@ -48,6 +49,8 @@ export const BADGES = [
   ['fuel', 'Fill Her Up', 'Fill your tanks behind a tanker in the air', 5000, () => save.fueled || 0, 1],
   ['photo', 'Say Cheese', 'Take 10 pictures on photo flights', 4000, () => save.photos || 0, 10],
   ['raft', 'Lifesaver', 'Find a life raft and drop help', 5000, () => save.rescued || 0, 1],
+  ['whale', 'There She Blows', 'Find a family of whales', 2000, () => (save.pods || []).length, 1],
+  ['whales', 'Friend of the Whales', 'Find every family of whales', 15000, () => (save.pods || []).length, PODS.length],
   ['weather', 'Weather Watcher', 'Bring back 10 lost weather balloons', 4000, balloons, 10],
   ['sky', 'Clear Skies', 'Bring back every weather balloon', 40000, balloons, BALLOONS.length],
   ['show', 'Crowd Pleaser', 'Win a medal in every airshow', 12000, () => SHOWS.filter((d) => save.medals['show-' + d.id] !== undefined).length, SHOWS.length],

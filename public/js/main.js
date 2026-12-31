@@ -17,6 +17,7 @@ import { byId, paintsFor, money } from './fleet.js';
 import { Company, Special } from './specials.js';
 import { complete } from './career.js';
 import { Replay, PhotoMode } from './replay.js';
+import { Life } from './life.js';
 import { loadPlane, PlaneModel, cabinLight } from './planes.js';
 import { Flight, KTS } from './flight.js';
 import { PlaneShadow, Ribbon, Puffs, renderLate } from './effects.js';
@@ -64,7 +65,7 @@ scene.add(sun, sun.target);
 const clouds = new CloudSystem(), sky = makeSky(), atmo = new Atmosphere(renderer), film = new Film(renderer), sea = new Sea(scene, renderer);
 scene.add(sky);
 const recorder = new Recorder(), sound = new Sound(), hud = new Hud($('hudc')), puffs = new Puffs(), smoke = new Smoke(), markers = new Markers(scene), stunts = new Stunts(), landing = new Landing(isTouch);
-let weapons, fires, drops, ghost, balloons, company;
+let weapons, fires, drops, ghost, balloons, company, life;
 const weather = new Weather(scene, isTouch);
 const shadow = new PlaneShadow(renderer, scene, isTouch ? 256 : 512);
 const tips = [0, 1].map(() => new Ribbon(scene, 70, 0xffffff, true)), trails = [0, 1].map(() => new Ribbon(scene, 90, 0xffffff, true));
@@ -209,7 +210,7 @@ let mission = null, restart = null, crashT = 0, waypoint = null, hintT = 0, mapO
 const crashAt = V(), crashView = V(), tape = new Replay(), photo = new PhotoMode();
 const game = {
   flight, camera, sound, puffs, stunts, spec, model, quality, fps: 0,
-  get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get drops() { return drops; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get company() { return company; }, get weather() { return weather; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
+  get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get drops() { return drops; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get company() { return company; }, get life() { return life; }, get weather() { return weather; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
   top: (x, z) => scenery.solids.top(x, z),
   toast, hint, finish, trap, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startDrop, startShow, startSpecial, startDaily, startCareer, playReplay, openPhoto, get replay() { return tape; }, toMenu, showPlane, previewTime, resume, jolt: (k) => (shake = k), again: () => restart && restart(), roomLeft,
   card: () => ({ name: save.settings.name || 'Pilot', plane: save.plane, paint: paintFor(save.plane).id }),
@@ -702,6 +703,10 @@ $('photo-tilt').oninput = (e) => (photo.tilt = +e.target.value);
 $('photo-close').onclick = closePhoto;
 $('photo-take').onclick = () => {
   updateCamera(0);
+  // (at least as sharp as a big screen, whatever the window is like)
+  picture.scale = 1;
+  renderer.setPixelRatio(clamp(Math.max(devicePixelRatio || 1, 1920 / innerWidth), 1, 3));
+  resize();
   draw(0);
   film.present(0, camera, atmo.rt.depthTexture);
   renderer.domElement.toBlob((b) => {
@@ -711,6 +716,10 @@ $('photo-take').onclick = () => {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 9000);
   }, 'image/png');
+  applySharpness();
+  resize();
+  draw(0);
+  film.present(0, camera, atmo.rt.depthTexture);
   sound.shutter();
   $('flash').classList.remove('on');
   void $('flash').offsetWidth;
@@ -1394,6 +1403,7 @@ function update(dt, newFrame = true) {
   ground.update(camera);
   scenery.update(d, performance.now() / 1000, camera, innerHeight);
   scenery.carrier.update(d, game, playing && on);
+  life.update(d, game, playing && on);
   nearby.update(dt, camera, f.vel, state === 'menu' || busy ? 3 : 1);
   sea.update(d, camera, on && playing ? f.pos : null, f.vel, heightAt);
   clouds.update(d, on && playing ? f.pos : null, camera.position);
@@ -1586,6 +1596,7 @@ async function load() {
   fires = new Fires(scene, { sound, puffs });
   drops = new Drops(scene, { sound, puffs, film });
   company = new Company(scene, { sound, puffs });
+  life = new Life(scene, { puffs, lampMat: scenery.lampMat, small: isTouch });
   ghost = new Ghost(scene);
   balloons = new Balloons(scene);
   sea.setGround(softHeightTexture());
