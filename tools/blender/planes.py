@@ -428,7 +428,88 @@ def cl415():
     obj('mast', *rod('', P(5.6, 0, 1.75), P(5.7, 0, 2.6), 0.03, r2=0.015), 'dark')
     empty('eye', P(3.25, -0.42, 1.12)); light('beacon', P(18.1, 0, 6.6)); light('tail', P(19.75, 0, 1.3))
 
-dict(cl415=cl415, b2=b2, b737=b737, b787=b787, b747=b747, an225=an225, concorde=concorde, sr71=sr71, f22=f22, f16=f16, spitfire=spitfire, c172=c172)[WHO]()
+def c130():
+    # the Hercules: a fat body close to the ground, a straight wing on top with four big propellers, and a
+    # tail that sweeps up over a ramp. The hold is hollow, and the ramp and the hatch behind it open
+    CG[0] = 13.1; INFO.update(length=29.8, span=40.4)
+    HULL = [(0, -0.72, 0.03, 0.03, 0.03), (0.1, -0.72, 0.5, 0.46, 0.48), (0.55, -0.67, 1.05, 0.92, 1.0), (1.45, -0.52, 1.52, 1.28, 1.42), (2.35, -0.32, 1.74, 1.46, 1.64, 2.05, 2.05), (2.75, -0.24, 1.85, 1.66, 1.76, 2.1, 2.1), (3.75, -0.08, 2.03, 2.22, 2.0, 2.15, 2.3), (4.6, 0, 2.11, 2.28, 2.12, 2.15, 2.5), (6, 0, 2.15, 2.28, 2.15, 2.15, 2.6),
+            (18.4, 0, 2.15, 2.28, 2.15, 2.15, 2.6), (20.5, 0.22, 2.12, 2.06, 1.95, 2.15, 2.6), (23, 0.78, 1.88, 1.55, 1.52, 2.15, 2.6), (25.6, 1.32, 1.4, 1.05, 1.05, 2.1, 2.5), (27.8, 1.72, 0.82, 0.68, 0.62, 2, 2.3), (29.1, 1.95, 0.34, 0.4, 0.36), (29.5, 2.0, 0.05, 0.07, 0.07)]
+    N = 56; M = 6; R0, R1, R2 = 18.4, 21.9, 25.6  # the ramp, then the hatch
+    inside = lambda c: R0 < CG[0] - c.y < R2 and c.z < -0.1 + (CG[0] - c.y - R0) * 0.3
+    o = body('fuselage', HULL, length=29.5, step=0.35, n=N)
+    # cut the opening out of the body
+    import bmesh
+    S = resample(HULL, 0.35); rows = [i for i in range(len(S) - 1) if R0 - 0.01 <= S[i][0] and S[i + 1][0] <= R2 + 0.01]
+    gone = {i * N + k % N for i in rows for k in range(-M, M)}
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.faces[i] for i in gone], context='FACES'); bm.to_mesh(o.data); bm.free()
+    def pts(i, grow=1.0):
+        s = list(S[i]); s[2] *= grow; s[3] *= grow; s[4] *= grow; return [P(*p) for p in ring(s, N)]
+    def panel(name, i0, i1, hinge):  # a piece of the skin that opens, a little thick
+        V = []; F = []; w = 2 * M + 1
+        for g in (1.0, 0.955):
+            for i in range(i0, i1 + 1): q = pts(i, g); V += [q[k % N] for k in range(-M, M + 1)]
+        m = i1 - i0 + 1; b = m * w
+        for i in range(m - 1):
+            for k in range(w - 1): a = i * w + k; F += [(a, a + 1, a + w + 1, a + w), (b + a, b + a + w, b + a + w + 1, b + a + 1)]
+            for a in (i * w, i * w + w - 1): F.append((a, a + w, b + a + w, b + a))
+        for k in range(w - 1):
+            for a in (k, (m - 1) * w + k): F.append((a, a + 1, b + a + 1, b + a))
+        obj(name, V, F, 'skin', matrix=Matrix.Translation(hinge), sharp=40)
+    mid = min(rows, key=lambda i: abs(S[i][0] - R1)); a, b = rows[0], rows[-1] + 1
+    panel('ctl_ramp', a, mid, pts(a)[0]); panel('ctl_hatch', mid, b, pts(b)[0])
+    # the hold: walls, floor with rails, ribs
+    g = Merge(); V = []; F = []; i0 = min(range(len(S)), key=lambda i: abs(S[i][0] - 9.5)); G = 0.945
+    for i in range(i0, b + 1): V += pts(i, G)
+    for j in range(b - i0):
+        for k in range(N):
+            if j + i0 >= a and (k < M or k >= N - M): continue
+            F.append((j * N + k, j * N + (k + 1) % N, j * N + N + (k + 1) % N, j * N + N + k))
+    F += [tuple(range(N)), tuple(range((b - i0) * N, (b - i0) * N + N))]
+    g.add((V, F), 'interior')
+    for side in (-M, M):  # the edge of the opening
+        V = []; F = []
+        for i in range(a, b + 1): V += [pts(i)[side % N], pts(i, G)[side % N]]
+        for q in range(b - a): F.append((2 * q, 2 * q + 1, 2 * q + 3, 2 * q + 2))
+        g.add((V, F), 'dark')
+    A, B = pts(a), pts(a, G); g.add(([A[k % N] for k in range(-M, M + 1)] + [B[k % N] for k in range(-M, M + 1)], [(k, k + 1, 2 * M + 2 + k, 2 * M + 1 + k) for k in range(2 * M)]), 'dark')
+    fl = -1.62; g.add(slab(P(9.6, -1.62, fl), P(9.6, 1.62, fl), P(R0, 1.62, fl), P(R0, -1.62, fl), 0.06), 'dark')
+    for x in (-1.2, -0.4, 0.4, 1.2): g.add(slab(P(9.6, x - 0.05, fl + 0.05), P(9.6, x + 0.05, fl + 0.05), P(R0, x + 0.05, fl + 0.05), P(R0, x - 0.05, fl + 0.05), 0.05), 'metal')
+    for d in np.arange(10.6, R0 + 0.1, 1.3):
+        i = min(range(len(S)), key=lambda i: abs(S[i][0] - d)); q, w = pts(i, G - 0.004), pts(i, G - 0.05); V = []; F = []
+        for k in range(M, N - M + 1): V += [q[k], w[k]]
+        for k in range(N - 2 * M): F.append((2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2))
+        g.add((V, F), 'strut')
+    g.make('hold')
+    # windows, windows, windows
+    for s in (1, -1):
+        W = ((('x', 0.05, 1.2), ('x', 0.66, 1.16), ('x', 0.6, 1.76), ('x', 0.05, 1.82)), (('x', 0.75, 1.14), ('x', 1.3, 1.0), ('x', 1.16, 1.62), ('x', 0.69, 1.74)), (('d', 3.12, 0.92), ('d', 3.78, 0.95), ('d', 3.86, 1.5), ('d', 3.42, 1.52)), (('d', 3.9, 0.95), ('d', 4.72, 0.95), ('d', 4.72, 1.42), ('d', 3.97, 1.5)),
+             (('d', 2.62, 0.28), ('d', 3.2, 0.3), ('d', 3.2, 0.72), ('d', 2.8, 0.7)), (('d', 3.32, 0.3), ('d', 3.95, 0.3), ('d', 3.95, 0.74), ('d', 3.32, 0.72)))
+        for k, q in enumerate(W): pane(f'window{k}_{"R" if s > 0 else "L"}', HULL, q, s, section=ring, lift=0.03)
+    body('hump', [(7.4, 1.9, 0.7, 0.2, 0.4), (10.3, 1.98, 1.6, 0.6, 0.6, 2.3, 2), (13, 2.0, 1.8, 0.7, 0.6, 2.3, 2), (15.4, 1.98, 1.5, 0.55, 0.6, 2.3, 2), (19.2, 1.9, 0.6, 0.2, 0.4)], 'skin', step=0.5, n=32, length=29.5, zr=(-2.15, 2.36))
+    S2 = [(0, 10.55, 0, 4.95, 0.17, 1.5), (5.6, 10.6, 0.1, 4.9, 0.17, 1.5), (19.5, 11.5, 0.75, 2.6, 0.12, -0.5), (20.05, 11.8, 0.78, 1.9, 0.1, -0.5), (20.2, 12.15, 0.79, 1.1, 0.08, -0.5)]
+    wing('wing', S2, ctl=[('flap1', 2.3, 9.4, 0.74), ('flap2', 9.6, 12.7, 0.74), ('aileron', 13.0, 19.2, 0.74)], z0=2.2, camber=0.02)
+    wing('tail', [(0, 23.7, 0, 5.0, 0.12, 0), (0.8, 23.85, 0, 4.85, 0.12, 0), (7.7, 25.3, 0, 2.35, 0.1, 0), (8.05, 25.75, 0, 1.6, 0.08, 0)], ctl=[('elevator', 1.0, 7.6, 0.66)], z0=2.12, camber=0)
+    wing('fin', [(0, 21.3, 0, 7.9, 0.1, 0), (0.7, 22.7, 0, 6.5, 0.12, 0), (6.5, 25.6, 0, 3.35, 0.11, 0), (6.95, 26.1, 0, 2.5, 0.08, 0)], ctl=[('rudder', 0.8, 6.35, 0.7)], vertical=True, both=False, z0=2.15)
+    wing('dorsal', [(0, 17.6, 0, 6.0, 0.05, 0), (1.05, 22.3, 0, 1.5, 0.08, 0)], vertical=True, both=False, z0=2.1)
+    for s, n in ((1, 'R'), (-1, 'L')):
+        body('sponsons' + n, [(10.0, -1.25, 0.1, 0.25, 0.3), (10.7, -1.28, 0.42, 0.62, 0.75, 2.4, 2.6), (12.2, -1.3, 0.66, 0.92, 0.95, 2.5, 3), (17.2, -1.3, 0.66, 0.92, 0.95, 2.5, 3), (19.4, -1.22, 0.42, 0.62, 0.68, 2.4, 2.6), (20.8, -1.1, 0.06, 0.15, 0.2)], 'skin', step=0.4, n=32, xoff=s * 2.16, length=29.5, zr=(-2.15, 2.36))
+        for x, wz, k in ((5.05, 2.3, 1), (10.25, 2.54, 2)):
+            z = wz - 0.68; X = s * x
+            body(f'eng{k}_{n}', [(8.32, z, 0.45, 0.45, 0.46), (8.7, z, 0.54, 0.54, 0.86, 2.1, 2.1), (9.3, z, 0.58, 0.6, 1.0, 2.3, 2.2), (10.6, z, 0.6, 0.66, 0.92, 2.4, 2.3), (12.2, z + 0.03, 0.56, 0.62, 0.66, 2.4, 2.2), (14.0, z + 0.12, 0.38, 0.42, 0.42), (15.3, z + 0.2, 0.05, 0.08, 0.08)], 'paint', step=0.3, n=32, xoff=X)
+            lathe(f'intake{k}_{n}', [(0.0, 0.25), (0.02, 0.3), (0.25, 0.33)], P(8.56, X, z - 0.58), ('dark', 'metal'), mats=[1, 1], n=24)
+            obj(f'mouth{k}_{n}', *rod('', P(8.6, X, z - 0.58), P(8.75, X, z - 0.58), 0.26, n=20), 'dark')
+            obj(f'stack{k}_{n}', *rod('', P(12.0, X, z - 0.52), P(13.0, X, z - 0.78), 0.26, n=18), 'hot')
+            prop(f'{k}{n}', P(8.2, X, z), 2.06, 6, 0.44, 0.45, 0.82, tip='strut', spinner='prop')
+        g = Merge(); top = P(14.95, s * 2.2, -1.1)
+        for d in (14.2, 15.75):
+            c = P(d, s * 2.2, -2.06); g.add(rod('', c + Vector((-s * 0.3, 0, 1.0)), c + Vector((-s * 0.3, 0, 0)), 0.1), 'strut'); g.add(rod('', c + Vector((-0.3, 0, 0)), c + Vector((0.3, 0, 0)), 0.09), 'strut')
+            t, h = ringwheel(c, 0.7, 0.5, 26); g.add(t, 'tire'); g.add(h, 'strut')
+        g.make('gear_u_main' + n, matrix=Matrix.Translation(top))
+        light('nav' + n, P(12.4, s * 20.15, 3.0)); empty('tip_' + n, P(13.3, s * 20.1, 3.0)); light('land' + n, P(11.1, s * 14.6, 2.75))
+    gear('nose', P(4.7, 0, -1.6), P(4.8, 0, -2.28), 0.48, 0.3, across=(-0.27, 0.27), leg=0.1, fold='f')
+    empty('eye', P(3.75, -0.5, 1.5)); light('beacon', P(15.0, 0, 2.75)); light('tail', P(29.5, 0, 2.0)); empty('drop', P(22.5, 0, -1.2))
+
+dict(c130=c130, cl415=cl415, b2=b2, b737=b737, b787=b787, b747=b747, an225=an225, concorde=concorde, sr71=sr71, f22=f22, f16=f16, spitfire=spitfire, c172=c172)[WHO]()
 fix_normals()
 bpy.context.view_layer.update()
 zs = [(o.matrix_world @ v.co).z for o in bpy.data.objects if o.type == 'MESH' for v in o.data.vertices]

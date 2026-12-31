@@ -250,6 +250,19 @@ export class Sound {
     if (!this.ctx) return;
     this.burst(this.brown, 0.18, 0.8, 260, 80);
   }
+  // a parachute opening, and a crate touching down
+  chute(dist) {
+    if (!this.ctx) return;
+    const near = 1 / (1 + dist / 260);
+    this.burst(this.noise, 0.28, 0.5 * near, 900, 240, 'bandpass');
+    this.burst(this.brown, 0.4, 1.1 * near, 260, 70, 'lowpass', 0.04);
+  }
+  thud(dist, water) {
+    if (!this.ctx) return;
+    const near = 1 / (1 + dist / 260);
+    this.burst(this.brown, 0.35, 1.4 * near, 220, 50);
+    if (water) this.burst(this.noise, 1, 0.4 * near, 2200, 400);
+  }
   blast(dist, size, water) {
     if (!this.ctx) return;
     const near = Math.min(1.25, Math.sqrt(size) * 0.85) / (1 + dist / 1300), at = Math.min(3, dist / 343);

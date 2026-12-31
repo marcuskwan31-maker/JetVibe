@@ -12,6 +12,7 @@
 //   high         looks down on it more from behind (a flying wing is only a line from the back)
 //   hull, tank   a flying boat: how deep its belly is (m) and how much water it scoops up (t), see fires.js
 //   deck         strong enough for the aircraft carrier: a hook at the back, and a catapult at the front (carrier.js)
+//   crates       how many crates with parachutes it drops (drops.js)
 //   arms         practice bombs and how many it carries (weapons.js), only for the target ranges
 export const CLASSES = {
   light: { name: 'Light aircraft', short: 'Light' },
@@ -22,6 +23,7 @@ export const CLASSES = {
   supersonic: { name: 'Supersonic', short: 'Supersonic' },
   bomber: { name: 'Stealth bomber', short: 'Bomber' },
   fire: { name: 'Water bomber', short: 'Firefighter' },
+  cargo: { name: 'Tactical transport', short: 'Transport' },
 };
 
 export const FLEET = [
@@ -29,7 +31,7 @@ export const FLEET = [
     id: 'c172', name: 'Cessna 172', nick: 'Skyhawk', maker: 'Cessna', year: 1956, cls: 'light', price: 0, cockpit: 'light', engine: 'piston', engines: 1,
     about: 'The most-built plane in history. Slow, honest and happy on any strip you can find.',
     facts: { 'Length': '8.3 m', 'Wingspan': '11.0 m', 'Real top speed': '163 kts', 'Seats': '4' },
-    slow: 48, fast: 132, stall: 46, rotate: 54, approach: 62, turn: [0.85, 1.45, 0.4], ease: 6, push: 7, thrust: 3.4, runway: 400, fixedGear: true, grass: true, deck: true, pax: 3, cargo: 0.3, pay: 1.5,
+    slow: 48, fast: 132, stall: 46, rotate: 54, approach: 62, turn: [0.85, 1.45, 0.4], ease: 6, push: 7, thrust: 3.4, runway: 400, fixedGear: true, grass: true, deck: true, crates: 2, pax: 3, cargo: 0.3, pay: 1.5,
   },
   {
     id: 'f16', name: 'F-16 Fighting Falcon', nick: 'Viper', maker: 'General Dynamics', year: 1978, cls: 'fighter', price: 0, cockpit: 'fighter', engine: 'burner', engines: 1,
@@ -54,6 +56,12 @@ export const FLEET = [
     about: 'A flying boat that fights forest fires. It touches the sea, scoops up six tonnes of water in seconds and drops it on the flames.',
     facts: { 'Length': '19.8 m', 'Wingspan': '28.6 m', 'Real cruise': '180 kts', 'Water tank': '6.1 t' },
     slow: 66, fast: 236, stall: 60, rotate: 76, approach: 86, turn: [0.85, 1.35, 0.32], ease: 5, push: 14, thrust: 4.6, runway: 700, grass: true, hull: 1.64, tank: 6.1, pax: 8, cargo: 3, pay: 3.4,
+  },
+  {
+    id: 'c130', name: 'C-130J Hercules', nick: 'Hercules', maker: 'Lockheed Martin', year: 1999, cls: 'cargo', price: 210000, cockpit: 'airliner', engine: 'turboprop', engines: 4,
+    about: 'Four propellers, short rough strips and a ramp at the back. Crates roll out of it in flight and float down on parachutes.',
+    facts: { 'Length': '29.8 m', 'Wingspan': '40.4 m', 'Real cruise': '348 kts', 'Cargo': '19 t' },
+    slow: 88, fast: 372, stall: 78, rotate: 98, approach: 110, turn: [0.6, 1.0, 0.24], ease: 3.4, push: 13, thrust: 5, runway: 850, grass: true, crates: 6, pax: 92, cargo: 20, pay: 4.6,
   },
   {
     id: 'f22', name: 'F-22 Raptor', nick: 'Raptor', maker: 'Lockheed Martin', year: 2005, cls: 'fighter', price: 320000, cockpit: 'fighter', engine: 'burner', engines: 2,
@@ -139,6 +147,12 @@ export const PAINTS = {
     { id: 'super', name: 'Fire Service', price: 0, main: '#f0b310', wing: '#f0b310', belly: '#e3a60c', engine: '#f0b310', a: '#c4201b', b: '#20262c', title: 'HALDEN FIRE', look: 'scoop' },
     { id: 'coast', name: 'Coast Rescue', price: 9000, main: '#eceeee', wing: '#eceeee', belly: '#d9dcde', engine: '#d4481e', a: '#d4481e', b: '#1d3557', title: 'COAST RESCUE', look: 'scoop' },
     { id: 'deep', name: 'Deep Blue', price: 14000, main: '#17456e', wing: '#17456e', belly: '#c9d0d4', engine: '#17456e', a: '#f0b310', b: '#eceeee', title: 'WATER BOMBER', look: 'scoop' },
+  ],
+  c130: [
+    { id: 'grey', name: 'Transport Grey', price: 0, main: '#7d868d', wing: '#7d868d', belly: '#8b949a', engine: '#7d868d', a: '#2b3238', b: '#d9902f', title: 'HALDEN TRANSPORT', look: 'herc' },
+    { id: 'relief', name: 'Island Relief', price: 12000, main: '#eceeee', wing: '#dfe2e3', belly: '#d9dcde', engine: '#eceeee', a: '#e0641e', b: '#1d3557', title: 'ISLAND RELIEF', look: 'herc', band: 1 },
+    { id: 'forest', name: 'Forest', price: 12000, main: '#454d38', wing: '#454d38', belly: '#666b63', engine: '#454d38', camo: '#3a3126', scale: 0.05, a: '#1d211a', b: '#1d211a', title: 'HV-130', look: 'herc' },
+    { id: 'polar', name: 'Polar Supply', price: 16000, main: '#e6e9ea', wing: '#c9402a', belly: '#c9ced1', engine: '#e6e9ea', a: '#c9402a', b: '#c9402a', title: 'POLAR SUPPLY', look: 'herc', tail: 1 },
   ],
   light: [
     { id: 'blue', name: 'Club Blue', price: 0, main: '#e9ecee', wing: '#e4e7e9', belly: '#d8dcdf', engine: '#e9ecee', a: '#1c4f8c', b: '#3c8fd0', title: 'HV-172', look: 'club' },

@@ -264,7 +264,7 @@ export class Hud {
       if (t === first) this.text(label, p.x, p.y + r + 11 * k, 13 * k, c, 'center', 600);
     }
     if (!a.aim || !a.near.length) return;
-    const p = this.project(a.aim.p, s.camera), c = a.aim.ok ? GUIDE : AMBER, y = Math.min(H - 150, p.y), low = p.behind || p.y > H - 150, x = p.behind ? W / 2 : clamp(p.x, 60, W - 60);
+    const p = this.project(a.aim.p, s.camera), c = a.aim.ok ? GUIDE : AMBER, y = Math.min(H - 150, p.y), low = p.behind || p.y > H - 150, x = p.behind ? W / 2 : low ? clamp(p.x, W * 0.36, W * 0.64) : clamp(p.x, 60, W - 60);
     if (!low) this.stroke(c, 2, (g) => (g.moveTo(x + 8, y), g.arc(x, y, 8, 0, 7), g.moveTo(x - 1, y), g.lineTo(x + 1, y)));
     else this.stroke(c, 2.2, (g) => (g.moveTo(x - 9, H - 160), g.lineTo(x, H - 151), g.lineTo(x + 9, H - 160)));
     this.text(a.aim.ok ? 'DROP' : low ? a.below || 'Bombs land below' : '', x, (low ? H - 175 : y - 22) , (a.aim.ok ? 20 : 15) * k, c, 'center', 700);

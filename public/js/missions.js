@@ -9,6 +9,7 @@ import { KTS } from './flight.js';
 import { SLOPE, aim } from './landing.js';
 import { RANGES } from './weapons.js';
 import { SITES } from './fires.js';
+import { ZONES, zone } from './drops.js';
 
 export const airport = (id) => PLACES.find((a) => a.id === id);
 const km = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) / 1000;
@@ -95,7 +96,8 @@ export function contracts(fromId, spec) {
     if (spec.cls === 'bomber') kinds.push('patrol', 'cargo', 'fast');
     if (spec.arms) kinds.push('range');
     if (spec.cls === 'fire') kinds.push('small', 'cargo', 'fire', 'fire');
-    const kind = i === 1 && spec.arms ? 'range' : i === 1 && spec.tank ? 'fire' : i === 0 && kinds.includes('fast') ? 'fast' : pick(kinds);
+    if (spec.cls === 'cargo') kinds.push('drop', 'drop', 'drop');
+    const kind = i === 1 && spec.crates ? 'drop' : i === 1 && spec.arms ? 'range' : i === 1 && spec.tank ? 'fire' : i === 0 && kinds.includes('fast') ? 'fast' : pick(kinds);
     const time = pick(['day', 'day', 'day', 'morning', 'golden', 'golden', 'night']);
     let pay = 120 * d * spec.pay + 950 * Math.pow(spec.pay, 0.75), what = '', rule = '', limit = 0;
     const n = Math.round(spec.pax * (0.62 + r() * 0.38));
@@ -112,11 +114,12 @@ export function contracts(fromId, spec) {
     }
     if (kind === 'patrol') (what = 'low-level photo run'), (rule = 'Fly over the marked place on the way'), (pay *= 1.25);
     if (time === 'night') pay *= 1.2;
-    const sky = r(), bad = ['patrol', 'range', 'fire'].includes(kind), weather = sky < 0.13 ? 'rain' : !bad && sky < 0.21 ? 'storm' : !bad && sky < 0.27 ? 'fog' : 'clear'; // (you have to see what you're looking for)
+    const sky = r(), bad = ['patrol', 'range', 'fire', 'drop'].includes(kind), weather = sky < 0.13 ? 'rain' : !bad && sky < 0.21 ? 'storm' : !bad && sky < 0.27 ? 'fog' : 'clear'; // (you have to see what you're looking for)
     pay *= EXTRA[weather];
-    const need = kind === 'range' ? 3 + Math.floor(r() * 3) : kind === 'fire' ? 3 + Math.floor(r() * 4) : 0;
-    const via = kind === 'fire' ? SITES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[Math.floor(r() * 2)] : kind === 'range' ? RANGES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[0] : kind === 'patrol' ? pick(LANDMARKS.filter((l) => km(l, from) + km(l, to) < d * 2.4 + 12)) || LANDMARKS[0] : null;
-    if (kind === 'fire') (what = `a forest fire, ${need} hot spots`), (rule = 'Put out the fire on the way'), (pay += need * 900);
+    const need = kind === 'range' ? 3 + Math.floor(r() * 3) : kind === 'fire' ? 3 + Math.floor(r() * 4) : kind === 'drop' ? (spec.cls === 'light' ? 1 : 2) + Math.floor(r() * 2) : 0;
+    const via = kind === 'drop' ? ZONES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[Math.floor(r() * 3)] : kind === 'fire' ? SITES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[Math.floor(r() * 2)] : kind === 'range' ? RANGES.slice().sort((a, b) => km(a, from) + km(a, to) - km(b, from) - km(b, to))[0] : kind === 'patrol' ? pick(LANDMARKS.filter((l) => km(l, from) + km(l, to) < d * 2.4 + 12)) || LANDMARKS[0] : null;
+    if (kind === 'drop') (what = `${need} ${need > 1 ? 'crates' : 'crate'} of ${pick(SUPPLIES)} for ${via.who}`), (rule = 'Drop them off on the way'), (pay += need * 380 * spec.pay);
+    else if (kind === 'fire') (what = `a forest fire, ${need} hot spots`), (rule = 'Put out the fire on the way'), (pay += need * 900);
     else if (need) (what = need + ' practice targets'), (rule = 'Hit ' + need + ' targets on the way'), (pay += need * 420);
     if (via) pay += 60 * (km(from, via) + km(via, to) - d) * spec.pay;
     out.push({ id: `${fromId}-${to.id}-${save.flights}-${i}`, from: fromId, to: to.id, km: d, kind, what, rule, limit, time, weather, via, need, pay: Math.round(pay / 50) * 50 });
@@ -129,9 +132,10 @@ export function contracts(fromId, spec) {
   }
   return out.sort((a, b) => a.pay - b.pay);
 }
+const SUPPLIES = ['food and blankets', 'medicine', 'tools', 'tents', 'fuel cans', 'drinking water', 'radio parts'];
 const DECK_LOADS = ['the crew\'s mail', 'a replacement pilot', 'spare parts for the catapult', 'fresh fruit for 3,000 people', 'the admiral\'s new hat', 'a radio engineer'];
 const EXTRA = { clear: 1, rain: 1.1, storm: 1.4, fog: 1.3 }; // bad weather pays better
-export const KINDS = { pax: 'Passengers', small: 'Charter', cargo: 'Freight', big: 'Oversize freight', vip: 'VIP', fast: 'Express', deck: 'Carrier delivery', patrol: 'Recon', range: 'Target practice', fire: 'Firefighting' };
+export const KINDS = { pax: 'Passengers', small: 'Charter', cargo: 'Freight', big: 'Oversize freight', vip: 'VIP', fast: 'Express', deck: 'Carrier delivery', patrol: 'Recon', range: 'Target practice', fire: 'Firefighting', drop: 'Cargo drop' };
 export const fmtTime = (s, d = 0) => (s === Infinity || s == null ? '--:--' : `${Math.floor(s / 60)}:${(s % 60).toFixed(d).padStart(d ? 3 + d : 2, '0')}`);
 
 // ---------- races ----------
@@ -226,11 +230,13 @@ export class Contract {
   begin(g) {
     this.start = ends(airport(this.from)).filter((e) => e.len >= g.spec.runway);
     if (this.kind === 'fire') this.fires = g.fires.light(this.via, this.need);
+    if (this.kind === 'drop') this.drops = g.drops.call([this.via], this.need);
   }
   lines(g) {
     const l = [];
     if (this.stage === 'takeoff') l.push(['Take off', `Full throttle, nose up at ${g.spec.rotate} kts`]);
     else if (this.fires && !this.overflown) l.push(['Still burning', `${this.fires.left} of ${this.need}`], ['Water', `${Math.round(this.fires.water * 100)}%`, this.fires.water < 0.12 ? 'warn' : '']);
+    else if (this.drops && !this.overflown) l.push(['Crates delivered', this.hits + ' / ' + this.need], ['At', this.via.name]);
     else if (!this.overflown && this.need) l.push(['Targets hit', this.hits + ' / ' + this.need], ['At', this.via.name]);
     else if (!this.overflown) l.push(['Overfly', `${this.via.name}, below 600 m`]);
     else if (this.stage === 'fly') l.push(['Fly to', this.dest.name]);
@@ -241,6 +247,7 @@ export class Contract {
   }
   get target() {
     if (this.fires && !this.overflown) return this.fires.goal();
+    if (this.drops && !this.overflown) return this.drops.goal();
     if (!this.overflown) return { x: this.via.x, z: this.via.z, y: surfaceAt(this.via.x, this.via.z) + 60, label: this.via.name };
     return { x: this.dest.x, z: this.dest.z, y: this.dest.elev, label: this.dest.id, airport: this.dest };
   }
@@ -260,6 +267,17 @@ export class Contract {
     save.saved = (save.saved || 0) + 1;
     g.toast(`${this.via.name} is safe`, `Now on to ${this.dest.name}`, 'find');
     g.sound.chime(5);
+  }
+  // a crate is down (drops.js)
+  crate(c, g) {
+    if (!c.ok || this.overflown) return g.toast(c.word, c.what);
+    this.hits++;
+    if (this.hits < this.need) return g.toast(c.word, `${c.what}. ${this.need - this.hits} to go`);
+    this.overflown = true;
+    g.drops.near = [];
+    g.drops.at = 9;
+    save.supplied = (save.supplied || 0) + 1;
+    g.toast(`${this.via.name} has everything it needs`, 'Now on to ' + this.dest.name, 'find');
   }
   hit(t, g) {
     this.hits++;
@@ -521,6 +539,69 @@ export class FireFight {
     save.flights++;
     save.saved = (save.saved || 0) + 1;
     g.finish({ ok: true, title: k >= 0 ? names[k] + ' medal' : 'The fire is out', sub: this.def.name, rows, total, medal: k, time: s, record, times: this.def.par, again: true });
+  }
+}
+
+// ---------- cargo drops ----------  (the plane is lent to you)
+// zones: the places (drops.js), one after the other; each: crates for each of them; km, h: how far
+// away and how high you start (on the side with the lowest hills); par: gold, silver, bronze in points (out of 100, all the crates together)
+export const DROPS = [
+  { id: 'mail', name: 'Country Mail', plane: 'c172', zones: ['moor', 'oak'], each: 2, time: 'day', km: 2.4, h: 190, stars: 1, pay: 4000, par: [82, 60, 35], about: 'Small parcels, a small plane and no hurry. Throw one out when the ring is over the cross.' },
+  { id: 'rally', name: 'Desert Rally', plane: 'c130', zones: ['lake', 'mesa'], each: 3, time: 'golden', km: 4.5, h: 330, stars: 2, pay: 8500, par: [84, 64, 40], about: 'Spare parts for a rally camp and water for the fossil hunters. The ramp opens by itself on the way in.' },
+  { id: 'polar', name: 'Polar Night', plane: 'c130', zones: ['frost', 'ice'], each: 3, time: 'night', km: 5, h: 340, stars: 3, pay: 12500, par: [85, 66, 42], about: 'Two camps on the ice, in the dark. Look for the red flares.' },
+  { id: 'chain', name: 'Island Lifeline', plane: 'c130', zones: ['spt', 'south', 'oak', 'meadow'], each: 2, time: 'morning', weather: 'rain', km: 4.5, h: 330, stars: 4, pay: 19000, par: [86, 68, 45], about: 'Four places in one flight, in the rain, and the last one lies high up between the mountains.' },
+];
+export class Airdrop {
+  constructor(def, drops) {
+    this.def = def;
+    this.type = 'drop';
+    this.title = def.name;
+    this.t = 0;
+    this.drops = drops.call(def.zones.map(zone), def.each);
+    this.list = []; // (points of every crate that's down)
+    this.away = 0; // (crates let go)
+    this.all = def.zones.length * def.each;
+    drops.n = drops.max = this.all;
+    drops.limited = true;
+  }
+  get points() {
+    return this.list.reduce((a, b) => a + b, 0) / Math.max(1, this.list.length);
+  }
+  lines() {
+    const z = this.drops.zone, p = Math.round(this.points), k = this.def.par.findIndex((x) => p >= x);
+    return [z ? ['Drop at', z.name] : ['Wait', 'for the last crates'], ['Crates for here', z ? String(this.def.each * (this.drops.at + 1) - this.away) : '0'], this.list.length ? ['Points', `${p} (gold ${this.def.par[0]})`, ['gold', 'silver', 'bronze'][k] || 'warn'] : ['Gold', this.def.par[0] + ' points', 'gold']];
+  }
+  get target() {
+    return this.drops.goal();
+  }
+  update(dt) {
+    this.t += dt;
+  }
+  event() {}
+  dropped(g) {
+    if (++this.away % this.def.each) return;
+    this.drops.at++; // (on to the next place while the crates still fall)
+    const z = this.drops.zone;
+    if (z) g.hint(`Next: ${z.name}`, 4);
+    else g.hint('All crates are out. Watch them land', 6);
+  }
+  crate(c, g) {
+    this.list.push(c.points);
+    g.toast(c.word, `${c.what}, ${c.points} points`);
+    if (this.list.length < this.all) return;
+    const s = Math.round(this.points), k = this.def.par.findIndex((x) => s >= x), id = 'drop-' + this.def.id, had = save.medals[id] ?? 9, W = [1, 0.6, 0.35], names = ['Gold', 'Silver', 'Bronze'], rows = [];
+    const record = s > (save.best[id] || 0);
+    if (record) save.best[id] = s;
+    let total = 0;
+    if (k >= 0) {
+      const first = Math.round((this.def.pay * Math.max(0, W[k] - (W[had] || 0))) / 50) * 50, rep = Math.round((this.def.pay * W[k] * 0.14) / 50) * 50;
+      if (first) rows.push([names[k] + ' medal', first]);
+      rows.push(['Delivery money', rep]);
+      total = first + rep;
+      if (k < had) save.medals[id] = k;
+    } else rows.push(['No medal this time', 0]);
+    save.flights++;
+    g.finish({ ok: k >= 0, title: k >= 0 ? names[k] + ' medal' : 'Delivered', sub: this.def.name, rows, total, medal: k, record, detail: [['Points', `${s} of 100`], ['Gold', `${this.def.par[0]} points`], ['Best crate', Math.max(...this.list) + ' points']], again: true });
   }
 }
 

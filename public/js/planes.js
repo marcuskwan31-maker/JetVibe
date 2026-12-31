@@ -35,7 +35,7 @@ function makeKit(id, scene) {
   const box = { d0: 0, d1: root.userData.length, z0: 1e9, z1: -1e9 };
   root.children.forEach((node) => {
     const name = node.name;
-    if (/^(exhaust|tip|eye|light)/.test(name)) return void (spots[name] = node.position.clone());
+    if (/^(exhaust|tip|eye|light|drop)/.test(name)) return void (spots[name] = node.position.clone());
     const moves = ANIMATED.test(name), key = moves ? name : 'static';
     if (moves) parts[name] = { pos: node.position.clone(), quat: node.quaternion.clone(), r: node.userData.r };
     if (!pieces.has(key)) pieces.set(key, { body: [], hard: [], glass: [] });
@@ -289,7 +289,7 @@ export class PlaneModel {
       this.group.add(s);
     }
     // smoothed state
-    this.s = { gear: 1, flaps: 0, pitch: 0, roll: 0, yaw: 0, brake: 0, bay: 0, spin: 0, rpm: 0, fire: 0, t: Math.random() * 9 };
+    this.s = { gear: 1, flaps: 0, pitch: 0, roll: 0, yaw: 0, brake: 0, bay: 0, ramp: 0, spin: 0, rpm: 0, fire: 0, t: Math.random() * 9 };
     this.setPaint(paint || paintsFor(kit.id)[0]);
     this.update(0, { gear: 1, flaps: 0, throttle: 0 });
   }
@@ -316,6 +316,7 @@ export class PlaneModel {
     s.yaw += ((c.yaw || 0) - s.yaw) * k;
     s.brake += ((c.brake || 0) - s.brake) * k;
     s.bay = dt ? toward(s.bay, c.bay || 0, dt * 2.6) : c.bay || 0;
+    s.ramp = dt ? toward(s.ramp, c.bay || 0, dt * 0.55) : c.bay || 0;
     const on = c.engine === undefined ? 1 : c.engine;
     s.rpm += ((0.28 + 0.72 * (c.throttle || 0)) * on - s.rpm) * (dt ? ease(1.6, dt) : 1);
     for (const n in P) {
@@ -329,6 +330,8 @@ export class PlaneModel {
         else if (w === 'stab') a = -s.pitch * 0.32 - side * s.roll * 0.12;
         else if (w.startsWith('elevon')) a = -s.pitch * 0.3 - side * s.roll * 0.26;
         else if (w === 'rudder') a = s.yaw * 0.36;
+        else if (w === 'ramp') a = s.ramp * 0.36; // (the C-130's ramp goes down, the hatch behind it up)
+        else if (w === 'hatch') a = s.ramp * 0.42;
         else if (w.startsWith('door')) a = s.bay * (w[4] === 'A' ? -1.5 : 1.5); // (the bomb bays)
         p.o.quaternion.copy(p.rest).multiply(q1.setFromAxisAngle(X, a));
       } else if (n.startsWith('gear_')) {
