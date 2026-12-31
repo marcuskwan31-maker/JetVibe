@@ -97,6 +97,15 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .has-touch .hint { bottom: 12px; white-space: normal; text-align: center; width: 46vw; font-size: 16px; }
 .has-touch .gear, .has-touch .arms:not([hidden]) ~ .gear { display: none; }
 
+/* replays (with black bars like in the cinema) and photo mode */
+.replay { position: fixed; inset: 0; z-index: 5; border: solid #05080b; border-width: 9vh 0; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 var(--safe-r) 16px var(--safe-l); cursor: pointer; }
+.replay b { font: 600 24px var(--head); display: flex; align-items: center; gap: 10px; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); } .replay b::before { content: ''; width: 11px; height: 11px; border-radius: 50%; background: var(--red); animation: blink 1.6s steps(2) infinite; }
+.replay .btn { background: rgba(9, 16, 23, 0.6); }
+.photo { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 13px var(--safe-r) max(13px, env(safe-area-inset-bottom)) var(--safe-l); background: rgba(11, 18, 25, 0.86); font: 500 17px var(--head); }
+.photo label { display: flex; align-items: center; gap: 9px; } .photo input { width: 120px; accent-color: var(--amber); } .photo span { flex: 1; color: var(--soft); font: 400 14.5px var(--body); min-width: 120px; }
+@media (max-width: 1100px) { .photo span { display: none; } .photo label:first-of-type { margin-left: auto; } }
+@media (max-width: 760px), (max-height: 560px) { .photo { gap: 8px 14px; } .photo .seg button { padding: 0 9px; } .photo input { width: 84px; } }
+
 /* ---------- the big map ---------- */
 .mapview { position: fixed; inset: 0; background: #0f2f45; z-index: 5; }
 .mapview canvas { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
@@ -233,6 +242,8 @@ kbd { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 4px
 .dialog .sub { color: #c3cfd8; margin: 6px 0 18px; }
 .dialog .stack { display: grid; gap: 9px; }
 .dialog .stack .btn { width: 100%; }
+.pair { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 9px; }
+.dialog .stack .btn { padding: 0 10px; }
 .dim { position: absolute; inset: 0; background: rgba(8, 14, 20, 0.42); }
 .bill { margin: 0 0 14px; font: 500 20px/1.5 var(--head); }
 .bill div { display: flex; justify-content: space-between; gap: 20px; animation: rowin 0.35s both; }

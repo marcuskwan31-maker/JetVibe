@@ -52,6 +52,10 @@
     <div class="map-bar"><h2>Halden Isles</h2><p id="map-tip">Click anywhere to set a waypoint. Scroll to zoom, drag to move.</p><button id="map-clear" class="btn quiet" hidden>Clear waypoint</button><button id="map-close" class="btn">Back to the plane</button></div>
   </div>
 
+  <!-- watching it again, and photo mode -->
+  <div id="replay" class="replay" hidden><b>Replay</b><button id="replay-close" class="btn">Close</button></div>
+  <div id="photo" class="photo" hidden><div class="seg" id="photo-times"></div><label>Zoom lens <input type="range" id="photo-fov" min="14" max="85" value="45"></label><label>Tilt <input type="range" id="photo-tilt" min="-0.7" max="0.7" step="0.01" value="0"></label><span>Drag to turn, scroll to move closer, Shift and drag to shift the picture</span><button id="photo-take" class="btn main">Take a picture</button><button id="photo-close" class="btn">Close</button></div>
+
   <!-- menus -->
   <div id="menu" class="menu" hidden></div>
   <!-- the loading screen between flights -->

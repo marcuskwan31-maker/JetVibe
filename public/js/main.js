@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { loadLand, heightAt, surfaceAt, pavedAt, treesAt, Ground, makeShadowMap, softHeightTexture } from './ground.js';
 import { makeRockTexture, makeEnvironment, sunShadow } from './materials.js';
-import { makeSky, Atmosphere, light, setTime } from './atmosphere.js';
+import { makeSky, Atmosphere, light, setTime, TIMES } from './atmosphere.js';
 import { Weather } from './weather.js';
 import { Sea } from './sea.js';
 import { CloudSystem } from './clouds.js';
@@ -16,6 +16,7 @@ import { AIRPORTS, PLACES, onShip, MAP_HALF, rad, CARRIER } from './worlddata.js
 import { byId, paintsFor, money } from './fleet.js';
 import { Company, Special } from './specials.js';
 import { complete } from './career.js';
+import { Replay, PhotoMode } from './replay.js';
 import { loadPlane, PlaneModel, cabinLight } from './planes.js';
 import { Flight, KTS } from './flight.js';
 import { PlaneShadow, Ribbon, Puffs, renderLate } from './effects.js';
@@ -205,12 +206,12 @@ async function usePlane(id, paint = paintFor(id)) {
 // ---------- game state ----------
 let state = 'loading'; // loading, menu, flying, paused, result
 let mission = null, restart = null, crashT = 0, waypoint = null, hintT = 0, mapOpen = false, hidden = false, sinceStart = 0, lastLift = 0, busy = false, smokeOn = false;
-const crashAt = V(), crashView = V();
+const crashAt = V(), crashView = V(), tape = new Replay(), photo = new PhotoMode();
 const game = {
   flight, camera, sound, puffs, stunts, spec, model, quality, fps: 0,
   get orbit() { return orbit; }, get scenery() { return scenery; }, get bridge() { return bridge; }, get weapons() { return weapons; }, get fires() { return fires; }, get drops() { return drops; }, get ghost() { return ghost; }, get balloons() { return balloons; }, get company() { return company; }, get weather() { return weather; }, get smoke() { return smokeOn; }, get mission() { return mission; }, get state() { return state; }, get crashed() { return crashT > 0; },
   top: (x, z) => scenery.solids.top(x, z),
-  toast, hint, finish, trap, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startDrop, startShow, startSpecial, startDaily, startCareer, toMenu, showPlane, previewTime, resume, jolt: (k) => (shake = k), again: () => restart && restart(), roomLeft,
+  toast, hint, finish, trap, setQuality, soundIcon, startFree, startContract, startRace, startLanding, startStrike, startFire, startDrop, startShow, startSpecial, startDaily, startCareer, playReplay, openPhoto, get replay() { return tape; }, toMenu, showPlane, previewTime, resume, jolt: (k) => (shake = k), again: () => restart && restart(), roomLeft,
   card: () => ({ name: save.settings.name || 'Pilot', plane: save.plane, paint: paintFor(save.plane).id }),
   cardChanged() {
     if (!canUse(byId[save.plane], airport(save.home))) save.home = 'HLD'; // (too big for the runway here)
@@ -336,6 +337,7 @@ async function begin(setup) {
     drops.reset();
     company.reset();
     ghost.clear();
+    tape.clear();
     offered = false;
     $('toasts').innerHTML = '';
     await setup();
@@ -634,6 +636,87 @@ function resume() {
   clock.getDelta();
 }
 
+// ---------- once more, please ----------
+// back: the menu to return to; r: what it shows
+let backTo = null;
+function playReplay(screen, r) {
+  if (!tape.ready || busy) return;
+  backTo = { state, screen, r, crashT, shown: model.group.visible, smoke: smokeOn };
+  crashT = 0;
+  model.group.visible = true;
+  tape.start(flight, size(), Math.max(model.kit.length, model.kit.span * 0.8));
+  state = 'replay';
+  ui.hide();
+  $('replay').hidden = false;
+  clearTrails();
+  puffs.list.length = 0;
+  smoke.clear();
+  tape.step(0, flight, company.buddy);
+  model.s.gear = flight.gear;
+  sound.pause(false);
+}
+function endReplay() {
+  if (state !== 'replay') return;
+  tape.stop(flight);
+  $('replay').hidden = true;
+  state = backTo.state;
+  crashT = backTo.crashT;
+  setSmoke(backTo.smoke);
+  model.group.visible = backTo.shown;
+  model.s.gear = flight.gear;
+  clearTrails();
+  puffs.list.length = 0;
+  sound.pause(state === 'paused' ? 'silent' : 'menu');
+  place();
+  snapCamera();
+  if (crashT > 0) camPos.copy(crashAt).add(crashView);
+  ui.show(backTo.screen, backTo.r);
+}
+$('replay-close').onclick = endReplay;
+$('replay').onclick = (e) => e.target === $('replay') && endReplay();
+// everything stands still, and the camera is yours
+function openPhoto() {
+  if (state !== 'paused') return;
+  state = 'photo';
+  photo.start(flight.heading, 0.75);
+  photo.time = timeNow;
+  photo.sky = skyNow;
+  ui.hide();
+  photoBar();
+  $('photo').hidden = false;
+}
+function closePhoto() {
+  if (state !== 'photo') return;
+  worldTime(photo.time, photo.sky);
+  $('photo').hidden = true;
+  state = 'paused';
+  snapCamera();
+  ui.show('pause');
+}
+function photoBar() {
+  $('photo-times').innerHTML = Object.entries(TIMES).map(([id, t]) => `<button data-t="${id}" class="${id === timeNow ? 'on' : ''}">${t.name}</button>`).join('');
+}
+$('photo-times').onclick = (e) => e.target.dataset.t && (worldTime(e.target.dataset.t, skyNow), photoBar());
+$('photo-fov').oninput = (e) => (photo.fov = +e.target.value);
+$('photo-tilt').oninput = (e) => (photo.tilt = +e.target.value);
+$('photo-close').onclick = closePhoto;
+$('photo-take').onclick = () => {
+  updateCamera(0);
+  draw(0);
+  film.present(0, camera, atmo.rt.depthTexture);
+  renderer.domElement.toBlob((b) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b);
+    a.download = `JetVibe ${byId[spec.id].name.replace(/[^\w -]/g, '-')} ${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 9000);
+  }, 'image/png');
+  sound.shutter();
+  $('flash').classList.remove('on');
+  void $('flash').offsetWidth;
+  $('flash').classList.add('on');
+};
+
 // ---------- on the carrier ----------
 // the hook has caught cable k (0 to 3)
 function trap(k) {
@@ -706,6 +789,8 @@ addEventListener('keydown', (e) => {
   if (k === 'Escape' || k === 'KeyP') {
     if (state === 'flying') pauseGame();
     else if (state === 'paused') ui.screen === 'pause' ? resume() : ui.show('pause');
+    else if (state === 'replay') endReplay();
+    else if (state === 'photo') closePhoto();
     else if (state === 'menu' && ui.screen !== 'home') ui.show('home');
   }
   if (k === 'KeyM') toggleSound();
@@ -822,13 +907,15 @@ canvas.addEventListener('pointermove', (e) => {
   if (!lock && look.held !== e.pointerId) return;
   if (lock && (state !== 'flying' || busy || Math.abs(e.movementX) + Math.abs(e.movementY) > 400)) return; // (browsers sometimes send one huge jump)
   const k = (3.4 / Math.min(innerWidth, innerHeight)) * (lock ? 0.45 : 1);
-  if (state === 'menu') (orbit.a -= e.movementX * k), (orbit.up = clamp(orbit.up + e.movementY * k * 0.6, 0.02, 1.1)), (orbit.t = 0);
+  if (state === 'photo') photo.drag(e.movementX, e.movementY, e.buttons === 2 || e.shiftKey);
+  else if (state === 'menu') (orbit.a -= e.movementX * k), (orbit.up = clamp(orbit.up + e.movementY * k * 0.6, 0.02, 1.1)), (orbit.t = 0);
   else (look.yaw = clamp(look.yaw - e.movementX * k, -Math.PI, Math.PI)), (look.pitch = clamp(look.pitch - e.movementY * k, -1.2, 1.2)), (look.t = 0);
 });
 for (const n of ['pointerup', 'pointercancel']) $('game').addEventListener(n, () => (look.held = false));
 addEventListener('wheel', (e) => {
   if (e.target !== $('game')) return;
-  if (state === 'menu') orbit.zoom = clamp(orbit.zoom * Math.exp(e.deltaY * 0.0008), 0.65, 1.8);
+  if (state === 'photo') photo.scroll(e.deltaY);
+  else if (state === 'menu') orbit.zoom = clamp(orbit.zoom * Math.exp(e.deltaY * 0.0008), 0.65, 1.8);
   else if (state === 'flying') zoom = clamp(zoom * Math.exp(e.deltaY * 0.0008), 0.6, 2.4);
 }, { passive: true });
 function soundIcon() {
@@ -978,7 +1065,14 @@ function updateCamera(dt) {
   const q = model.group.quaternion, p = flight.pos, k = size();
   let fov = 60;
   camera.near = 3;
-  if (state === 'menu') {
+  if (tape.on) {
+    fov = tape.shoot(camera, p);
+    camera.near = Math.min(3, 0.5 + size());
+    if (tape.cut) film.prevCam.valid = false;
+  } else if (state === 'photo') {
+    fov = photo.shoot(camera, p, Math.max(model.kit.length, model.kit.span * 0.8));
+    camera.near = 0.8;
+  } else if (state === 'menu') {
     orbit.t += dt;
     if (orbit.t > 4) orbit.a += dt * 0.05;
     const L = Math.max(model.kit.length, model.kit.span * 0.95), d = (0.83 + 0.65 / (0.768 * camera.aspect * room)) * L * orbit.zoom, h = flight.hdg + orbit.a;
@@ -1053,7 +1147,7 @@ function updateCamera(dt) {
     if (!look.held && look.t > 1.6) (look.yaw *= Math.exp(-4 * dt)), (look.pitch *= Math.exp(-4 * dt)), Math.abs(look.yaw) + Math.abs(look.pitch) < 0.01 && (look.yaw = look.pitch = 0);
   }
   if (view === 3 || state === 'menu') camera.near = 1.2;
-  const f = state === 'menu' || view === 4 || view === 2 ? fov : camera.fov + (fov - camera.fov) * (1 - Math.exp(-5 * dt));
+  const f = tape.on || state === 'photo' || state === 'menu' || view === 4 || view === 2 ? fov : camera.fov + (fov - camera.fov) * (1 - Math.exp(-5 * dt));
   camera.fov = innerHeight > innerWidth ? Math.min(88, f * 1.25) : f;
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
@@ -1081,6 +1175,7 @@ function crash(why) {
   crashAt.copy(flight.pos);
   crashAt.y = Math.max(crashAt.y, surfaceAt(crashAt.x, crashAt.z) + 1);
   puffs.explode(crashAt, water, model.kit.length / 18);
+  tape.boom(water, model.kit.length / 18);
   water ? sound.splash() : sound.boom();
   crashView.copy(camera.position).sub(flight.pos).setY(0);
   if (crashView.lengthSq() < 1) crashView.set(0, 0, 1);
@@ -1189,6 +1284,7 @@ function fly1(dt) {
     if (e.type === 'trapped') hint(isTouch ? 'Slide the throttle up and the crew takes you to the catapult' : 'Hold Shift and the crew takes you to the catapult', 12);
     if (e.type === 'skim') sound.touchSea(), (shake = 1.6);
     if (e.type === 'touchdown') {
+      tape.touch();
       const hard = clamp(e.fpm / 1400, 0, 1);
       sound.screech(hard);
       shake = 1 + hard * 3;
@@ -1216,6 +1312,7 @@ function fly1(dt) {
   const hit = collisions(dt);
   if (hit) return crash(hit);
   if (mission && !mission.over) mission.update(dt, game);
+  tape.rec(dt, flight, model.group.quaternion, smokeOn, company.buddy);
   if (!mission) fires.patrol(dt, game), drops.patrol(dt, game);
   if ((badgeT -= dt) < 0) (badgeT = 1.5), (!mission || !mission.over) && badges();
   if (!mission || mission.type === 'contract' || (mission.type === 'show' && mission.inside && !mission.over)) stunts.update(dt, game);
@@ -1253,7 +1350,14 @@ function fly1(dt) {
 
 // everything moves on by dt
 function update(dt, newFrame = true) {
-  const frozen = state === 'paused' || state === 'result' || (mapOpen && !net.active), playing = state === 'flying' && !frozen;
+  if (state === 'replay') {
+    dt *= tape.speed;
+    if (!tape.step(dt, flight, company.buddy)) return endReplay();
+    if (smokeOn !== tape.smoke) setSmoke(tape.smoke);
+    const b = tape.bang;
+    if (b) puffs.explode(t1.copy(flight.pos).setY(Math.max(flight.pos.y, surfaceAt(flight.pos.x, flight.pos.z) + 1)), b.water, b.size), b.water ? sound.splash() : sound.boom(), (model.group.visible = false);
+  }
+  const frozen = state === 'paused' || state === 'result' || state === 'photo' || (mapOpen && !net.active), playing = state === 'flying' && !frozen;
   if (playing && !busy) fly1(dt);
   const d = frozen ? 0 : dt;
   place();
@@ -1261,19 +1365,20 @@ function update(dt, newFrame = true) {
   model.update(d, { gear: f.gear, flaps: f.flaps, throttle: state === 'menu' ? 0 : f.throttle, pitch: f.pitch, roll: f.roll, yaw: f.onGround ? f.steer || 0 : f.yaw, night: light.night, engine: f.dead ? 0 : 1, dist: camera.position.distanceTo(f.pos), bay: weapons.open > 0 || drops.open > 0 ? 1 : 0, hook: spec.deck && f.gear && on && !f.held && !f.cat && (!f.onGround || f.wire) && Math.hypot(f.pos.x - CARRIER.x, f.pos.z - CARRIER.z) < 6000 ? 1 : 0 });
   if (state === 'flying') ghost.update(d, on && mission && mission.type === 'race' && !mission.over ? mission : null, f, model.group.quaternion);
   if (state !== 'menu' || d) updateCamera(frozen ? 0 : dt);
-  const inside = view === 2 && state !== 'menu' && on;
-  weapons.update(d, game, playing && on);
-  fires.update(d, game, playing && on);
-  drops.update(d, game, playing && on);
-  if (mission && mission.type === 'special') mission.show(d, game);
+  const inside = view === 2 && state === 'flying' && on;
+  const still = tape.on ? 0 : d; // (what falls or burns waits while you watch the replay)
+  weapons.update(still, game, playing && on);
+  fires.update(still, game, playing && on);
+  drops.update(still, game, playing && on);
+  if (mission && mission.type === 'special' && !tape.on) mission.show(d, game);
   puffs.update(d, camera);
-  if (state === 'flying') {
+  if (state === 'flying' || tape.on) {
     smoke.trail('me', model, smokeOn && on ? smokeKind(save.smoke) + 1 : 0, d);
     for (const o of others.list()) smoke.trail(o.id, o.model, o.s.m, d, o.d);
   }
   smoke.puffs.update(d, camera);
   balloons.update(d, game, state === 'flying' && (!mission || mission.type === 'contract'));
-  if (d && on && state === 'flying') updateTrails(d);
+  if (d && on && (state === 'flying' || (tape.on && model.group.visible))) updateTrails(d);
   others.update(dt, camera);
   traffic.update(d, camera);
   parked.update(d, camera, f.pos);
@@ -1296,7 +1401,7 @@ function update(dt, newFrame = true) {
   const near = camera.position.distanceTo(f.pos), v = t1.copy(camera.position).sub(f.pos).normalize().dot(f.vel);
   sound.update({
     rpm: on ? model.s.rpm : 0, fire: on ? model.s.fire : 0, speed: on ? f.speed : 0, inside, quiet: state === 'menu', wheels: f.onGround ? 1 : f.skim ? 0.7 : 0,
-    near: view === 4 ? clamp(90 * size() / Math.max(30, near), 0.05, 1.5) : 1, pitch: view === 4 ? clamp(343 / Math.max(110, 343 - v), 0.6, 1.8) : 1,
+    near: view === 4 || tape.on ? clamp(90 * size() / Math.max(30, near), 0.05, 1.5) : 1, pitch: view === 4 || tape.on ? clamp(343 / Math.max(110, 343 - v), 0.6, 1.8) : 1,
   });
   if (net.active && (sendT -= dt) < 0 && state !== 'menu') {
     sendT = 0.083;
@@ -1366,7 +1471,7 @@ function shade() {
 }
 const on3D = () => !mission || mission.type === 'contract';
 function overlays(dt) {
-  if (view === 2 && state !== 'menu' && crashT <= 0) cockpit.render(dt, { flight, spec, model, camera, target: target(), light, look });
+  if (view === 2 && !['menu', 'replay', 'photo'].includes(state) && crashT <= 0) cockpit.render(dt, { flight, spec, model, camera, target: target(), light, look });
   if (state !== 'flying' || $('hudc').hidden) return;
   hud.draw(dt, {
     flight, spec, camera, target: (save.settings.guide && landing.mark) || (atRange() || atZone() ? null : target()), advice: save.settings.guide ? landing.advice : null, view: hidden || crashT > 0 || mapOpen ? 'clean' : ['chase', 'chase', 'cockpit', 'chase', 'free'][view], agl: flight.height, stunts, warning,

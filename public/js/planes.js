@@ -99,10 +99,24 @@ function livery(kit, paint) {
   return liveries.get(key);
 }
 
-const paints = new Map();
+const paints = new Map(), living = new Set();
+// Every paint job is a big picture. Only so many are kept: the ones nobody has used for longest go first
+const PAINTS_KEPT = 12;
+function forget() {
+  for (const [key, mat] of paints) {
+    if (paints.size <= PAINTS_KEPT) return;
+    if ([...living].some((m) => m.bodies.some((b) => b.material === mat))) continue;
+    const L = liveries.get(key);
+    paints.delete(key);
+    liveries.delete(key);
+    L.map.dispose();
+    L.mask.dispose();
+    mat.dispose();
+  }
+}
 function bodyMaterial(kit, paint) {
-  const key = kit.id + paint.id;
-  if (paints.has(key)) return paints.get(key);
+  const key = kit.id + paint.id, old = paints.get(key);
+  if (old) return paints.delete(key), paints.set(key, old), old;
   const L = livery(kit, paint), col = (h) => new THREE.Color(h), cls = kit.spec.cls;
   const matte = paint.metal ? 0 : cls === 'fighter' || cls === 'warbird' || cls === 'bomber' || cls === 'attack' || kit.id === 'sr71' ? 1 : 0;
   const mat = new THREE.MeshPhysicalMaterial({ roughness: paint.metal ? 0.34 : matte ? 0.56 : 0.34, metalness: paint.metal ? 0.75 : matte ? 0.12 : 0.02, vertexColors: true, clearcoat: 0 });
@@ -229,6 +243,7 @@ export class PlaneModel {
     this.kit = kit;
     this.spec = kit.spec;
     this.simple = simple;
+    living.add(this);
     this.group = new THREE.Group();
     this.group.name = 'plane-' + kit.id;
     this.parts = {};
@@ -297,6 +312,7 @@ export class PlaneModel {
     this.paint = paint;
     const m = bodyMaterial(this.kit, paint);
     for (const b of this.bodies) b.material = m;
+    forget();
   }
   // how high the balance point sits above the ground when parked, and how far the nose is up
   get stand() {
@@ -393,6 +409,7 @@ export class PlaneModel {
     return out.copy(this.kit.spots[name] || new THREE.Vector3()).applyMatrix4(this.group.matrixWorld);
   }
   dispose() {
+    living.delete(this);
     this.group.removeFromParent();
     for (const f of this.flames) f.material.dispose();
     for (const k in this.lamps) this.lamps[k].material.dispose();
