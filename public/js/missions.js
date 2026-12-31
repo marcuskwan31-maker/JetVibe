@@ -70,7 +70,7 @@ function gradeTrap(e, hit, soft) {
 // ---------- contracts ----------
 const PEOPLE = ['holidaymakers', 'commuters', 'conference guests', 'football fans', 'ski tourists', 'students going home', 'a choir and its luggage'];
 const GOODS = ['machine parts', 'fresh fish', 'medical supplies', 'mail and parcels', 'wind turbine parts', 'coffee beans', 'racing cars', 'concert equipment', 'seedlings', 'server racks'];
-const BIG = ['a gas turbine', 'two mining trucks', 'a railway engine', 'a ship propeller', 'transformer sections', 'relief supplies'];
+const BIG = ['a pair of airliner wings', 'a gas turbine', 'two mining trucks', 'a railway engine', 'a ship propeller', 'transformer sections', 'relief supplies'];
 const SMALL = ['a vet and her bag', 'a film crew', 'a surveyor', 'spare parts for the lighthouse', 'two hikers', 'the weekly mail', 'a wedding cake'];
 const FAST = ['a transplant organ', 'signed treaties', 'film from last night\'s final', 'a replacement satellite part', 'test samples'];
 
@@ -89,10 +89,10 @@ export function contracts(fromId, spec) {
     if (!to) break;
     const d = km(from, to), kinds = [];
     if (spec.pax >= 50) kinds.push('pax', 'pax', 'vip');
-    if (spec.cls === 'light') kinds.push('small', 'small', 'vip');
+    if (spec.cls === 'light' || spec.cls === 'stunt') kinds.push('small', 'small', 'vip');
     if (spec.cls === 'heavy' || spec.cargo >= 20) kinds.push('cargo');
-    if (spec.cargo >= 200) kinds.push('big', 'big');
-    if (['fighter', 'warbird', 'supersonic'].includes(spec.cls)) kinds.push('fast', 'fast', 'patrol');
+    if (spec.cargo >= 200 || spec.big) kinds.push('big', 'big');
+    if (['fighter', 'warbird', 'supersonic', 'attack', 'stunt'].includes(spec.cls)) kinds.push('fast', 'fast', 'patrol');
     if (spec.cls === 'bomber') kinds.push('patrol', 'cargo', 'fast');
     if (spec.arms) kinds.push('range');
     if (spec.cls === 'fire') kinds.push('small', 'cargo', 'fire', 'fire');
@@ -200,6 +200,8 @@ export const LANDINGS = [
   { id: 'valley', name: 'Valley Strip', plane: 'spitfire', at: 'KVL', time: 'day', km: 3.6, stars: 3, pay: 7500, wind: 7, about: 'Mountains left and right, a crosswind, and 1300 meters of runway.' },
   { id: 'cinder', name: 'Cinder Strip', plane: 'f16', at: 'EMB', time: 'morning', km: 5, stars: 3, pay: 8000, about: 'The shortest strip on the map, at the foot of a volcano.' },
   { id: 'queen', name: 'Queen of the Night', plane: 'b747', at: 'HLD', time: 'night', km: 8, stars: 3, pay: 10000, about: '400 people asleep behind you. Follow the lights.' },
+  { id: 'whale', name: 'Whale Landing', plane: 'beluga', at: 'SPT', time: 'morning', km: 7, stars: 3, pay: 10500, about: 'Two airliner wings on your back, and the whole harbour has come to look at the whale.' },
+  { id: 'double', name: 'Double Decker', plane: 'a380', at: 'HLD', time: 'golden', km: 9, wind: 7, stars: 4, pay: 15000, about: '525 passengers, 20 wheels and a wind from the side. Touch down like a feather.' },
   { id: 'arctic', name: 'Arctic Front', plane: 'b787', at: 'FRO', time: 'morning', km: 7, stars: 4, pay: 13000, wind: 13, about: 'Mist, ice and a strong wind from the side.' },
   { id: 'dream', name: 'The Dream Comes Home', plane: 'an225', at: 'HLD', time: 'golden', km: 9, stars: 4, pay: 15000, about: 'Set the biggest plane ever built down gently.' },
   { id: 'stick', name: 'Dead Stick', plane: 'c172', at: 'WMR', time: 'day', km: 2.3, dead: true, stars: 3, pay: 9000, about: 'The engine has quit. No throttle, no second try: glide down to the field.' },
@@ -449,6 +451,7 @@ export class LandingTest {
 export const STRIKES = [
   { id: 'first', name: 'First Shots', plane: 'f16', range: 'raven', what: ['stack', 'truck'], time: 'day', from: 60, km: 7, h: 650, stars: 1, pay: 4000, par: [150, 220, 330], about: 'Old containers and trucks in the desert, and four practice bombs on board.' },
   { id: 'row', name: 'Barge Row', plane: 'f16', range: 'sound', what: ['barge', 'hulk'], time: 'golden', from: 300, km: 8, h: 700, stars: 2, pay: 7000, par: [130, 190, 290], about: 'Empty barges and a rusty old ship, out on the evening sea.' },
+  { id: 'hog', name: 'Warthog Works', plane: 'a10', range: 'raven', what: ['stack', 'truck', 'tower'], time: 'morning', from: 230, km: 5, h: 380, stars: 2, pay: 8500, par: [240, 340, 500], about: 'Ten bombs, straight wings and all the time in the world. Turn tight and stay low.' },
   { id: 'spirit', name: 'Night Spirit', plane: 'b2', range: 'raven', what: ['stack', 'truck', 'tower', 'dish'], time: 'night', from: 80, km: 9, h: 900, stars: 4, pay: 14000, par: [240, 330, 480], about: 'One flying wing, sixteen bombs, and a whole range to clear in the dark.' },
 ];
 export class Strike {
@@ -610,6 +613,7 @@ export class Airdrop {
 export const SHOWS = [
   { id: 'field', name: 'Westmoor Air Day', plane: 'spitfire', at: 'WMR', time: 'day', secs: 75, stars: 1, pay: 6000, par: [3500, 2000, 900], about: 'A grass field, a warm afternoon and a Merlin engine. Roll, loop and fly low past the crowd.' },
   { id: 'bay', name: 'Seabright Sunset Show', plane: 'f16', at: 'SBY', time: 'golden', secs: 80, stars: 2, pay: 9000, par: [4000, 2400, 1100], about: 'The whole city is watching from the waterfront, with the towers right next to the runway.' },
+  { id: 'cup', name: 'Aerobatic Cup', plane: 'extra', at: 'KVL', time: 'day', secs: 70, stars: 2, pay: 9500, par: [5000, 3000, 1300], about: 'A tiny plane that can do anything. Mix your tricks: the same one twice in a row is worth less.' },
   { id: 'heavy', name: 'Big Bird Display', plane: 'b747', at: 'HLD', time: 'morning', secs: 110, stars: 3, pay: 12000, par: [2500, 1400, 600], about: 'Nobody expects a jumbo jet to do this. Low, slow and very loud.' },
   { id: 'demo', name: 'Raptor Demo', plane: 'f22', at: 'RVN', time: 'day', secs: 90, stars: 4, pay: 16000, par: [5500, 3300, 1500], about: 'The best display jet there is, in front of people who fly them for a living.' },
 ];

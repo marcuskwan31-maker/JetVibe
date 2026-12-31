@@ -1036,7 +1036,7 @@ function clearTrails() {
 function updateTrails(dt) {
   const f = flight, on = !f.onGround && crashT <= 0, fast = f.speed / spec.fast;
   const pull = on ? clamp((Math.abs(f.g) - 2.6) / 4, 0, 1) * 0.75 + clamp((fast - 0.92) / 0.12, 0, 1) * 0.25 : 0;
-  const high = on && spec.cls !== 'light' && spec.cls !== 'warbird' ? clamp((f.pos.y - 2300) / 500, 0, 1) * 0.55 : 0, k = size();
+  const high = on && !['light', 'stunt', 'warbird'].includes(spec.cls) ? clamp((f.pos.y - 2300) / 500, 0, 1) * 0.55 : 0, k = size();
   tips.forEach((r, i) => r.update(dt, model.spot(i ? 'tip_R' : 'tip_L', t1), pull, 0.06 + 0.05 * k, 0.12, 1.5, camera));
   const names = Object.keys(model.kit.spots).filter((n) => n.startsWith('exhaust'));
   trails.forEach((r, i) => r.update(dt, names.length ? model.spot(names[i ? names.length - 1 : 0], t1) : t1.copy(f.pos), light.night ? high * 0.25 : high, 0.7 * Math.sqrt(k), 0.55, 9, camera, 30));

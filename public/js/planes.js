@@ -104,7 +104,7 @@ function bodyMaterial(kit, paint) {
   const key = kit.id + paint.id;
   if (paints.has(key)) return paints.get(key);
   const L = livery(kit, paint), col = (h) => new THREE.Color(h), cls = kit.spec.cls;
-  const matte = paint.metal ? 0 : cls === 'fighter' || cls === 'warbird' || cls === 'bomber' || kit.id === 'sr71' ? 1 : 0;
+  const matte = paint.metal ? 0 : cls === 'fighter' || cls === 'warbird' || cls === 'bomber' || cls === 'attack' || kit.id === 'sr71' ? 1 : 0;
   const mat = new THREE.MeshPhysicalMaterial({ roughness: paint.metal ? 0.34 : matte ? 0.56 : 0.34, metalness: paint.metal ? 0.75 : matte ? 0.12 : 0.02, vertexColors: true, clearcoat: 0 });
   // panel lines every so many meters (small planes have small panels)
   const step = Math.max(0.55, Math.min(2.6, kit.length / 26));

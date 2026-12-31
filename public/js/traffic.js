@@ -14,7 +14,7 @@ const hash = (a, b) => {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
-const GATE = [['c172', 'c172', 'spitfire'], ['b737', 'b737', 'b787'], ['b747', 'an225', 'b787', 'concorde']];
+const GATE = [['c172', 'extra', 'c172', 'spitfire'], ['b737', 'b737', 'b787'], ['b747', 'an225', 'a380', 'b787', 'beluga', 'concorde']];
 const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
 
 // ---------- parked planes ----------
@@ -38,10 +38,14 @@ export class Parked {
     this.at = a;
     const gates = this.scenery.gates[a.id] || [];
     let n = 0;
-    for (let i = 0; i < gates.length && n < this.max; i++) {
+    // (the big parking spots come last in the list: mix them in, one after every two small ones)
+    const big = gates.map((g, i) => i).filter((i) => gates[i][3] === 2), order = [];
+    gates.forEach((g, i) => g[3] !== 2 && (order.push(i), order.length % 3 === 2 && big.length && order.push(big.shift())));
+    for (const i of [...order, ...big]) {
+      if (n >= this.max) break;
       const [x, z, hdg, size] = gates[i];
       if (hash(i, a.id.charCodeAt(1)) < 0.2 || Math.hypot(x - busy.x, z - busy.z) < (a.ship ? 24 : 60)) continue;
-      const pool = a.ship ? ['f18', 'f18', 'f16', 'f18', 'f22'] : a.military ? ['f16', 'c130', 'f22', 'f16', 'b2', 'sr71'] : GATE[size], id = pool[Math.floor(hash(i * 7, a.id.charCodeAt(0)) * pool.length)];
+      const pool = a.ship ? ['f18', 'f18', 'f16', 'f18', 'f22'] : a.military ? ['f16', 'c130', 'a10', 'f22', 'f16', 'b2', 'a10', 'sr71'] : GATE[size], id = pool[Math.floor(hash(i * 7, a.id.charCodeAt(0)) * pool.length)];
       n++;
       const kit = await loadPlane(id);
       if (this.at !== a) return;
@@ -82,7 +86,7 @@ export class Traffic {
   constructor(scene, count = 3) {
     this.scene = scene;
     this.list = [];
-    const pool = ['b737', 'b787', 'b747', 'b737', 'c172'];
+    const pool = ['b737', 'a380', 'beluga', 'b787', 'b747', 'c172'];
     for (let i = 0; i < count; i++) this.spawn(pool[i % pool.length], i);
   }
   async spawn(id, i) {

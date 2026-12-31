@@ -116,6 +116,10 @@ const BODY = {
     screen: [[[3.45, 3.02], [4.5, 3.82], [5.0, 3.86], [4.85, 3.08]], [[4.95, 3.08], [5.1, 3.86], [5.75, 3.8], [5.72, 3.12]], [[5.82, 3.13], [5.84, 3.78], [6.3, 3.66], [6.25, 3.2]]] },
   concorde: { fin: [44, 59.5, 1.2, 7.4], win: [[11.6, 45, 0.55, 0.48, 0.16, 0.22]], doors: [[10.6, 0.25, 0.75, 1.5], [27.6, 0.3, 0.75, 1.5], [46, 0.35, 0.7, 1.4]], title: [13.5, 1.05, 0.55], tail: 51.5,
     screen: [[[6.6, 0.62], [7.5, 1.16], [7.95, 1.22], [7.75, 0.62]], [[7.85, 0.62], [8.06, 1.22], [8.65, 1.18], [8.5, 0.66]]] },
+  a380: { fin: [52, 72.4, 3.6, 17.4], win: [[9.4, 58.5, -0.25, 0.56, 0.28, 0.4], [9.4, 49.5, 2.42, 0.56, 0.27, 0.38]], doors: [[8.4, -0.7, 1.07, 1.93], [18.6, -0.7, 1.07, 1.93], [29.4, -0.7, 1.07, 1.93], [40.4, -0.7, 1.07, 1.93], [50.8, -0.5, 1.07, 1.93], [13.4, 2, 1.07, 1.9], [27, 2, 1.07, 1.9], [42.4, 2, 1.07, 1.9]], title: [15.4, 1.08, 1.75], tail: 62,
+    screen: [[[2.35, 0.4], [3.2, 1.22], [3.75, 1.38], [3.62, 0.5]], [[3.74, 0.5], [3.88, 1.38], [4.5, 1.34], [4.5, 0.58]], [[4.62, 0.6], [4.62, 1.32], [5.1, 1.2], [5.02, 0.7]]] },
+  beluga: { fin: [44.6, 61.8, 4, 14.1], win: [[6.2, 7.1, 0.35, 0.9, 0.26, 0.36]], doors: [[5.4, -0.15, 0.95, 1.85]], title: [17.5, 4.1, 2.3], tail: 52.5,
+    screen: [[[1.85, 0.26], [2.65, 1.0], [3.1, 1.14], [3.02, 0.36]], [[3.13, 0.37], [3.22, 1.15], [3.72, 1.14], [3.78, 0.46]]] },
   an225: { fin: [71, 84.2, 1, 11.7], win: [[12.4, 21, 3.75, 1.7, 0.3, 0.36]], doors: [[10.2, 3.1, 0.85, 1.6], [24, 0.5, 0.9, 1.8]], title: [12.5, 1.7, 1.4], tail: 77,
     screen: [] }, // (its cockpit windows are part of the model)
   cl415: { fin: [14, 19.6, 1.4, 6.55], win: [[5.55, 7.3, 0.72, 0.85, 0.4, 0.42], [12.6, 13, 0.72, 0.85, 0.36, 0.36]], doors: [[11.6, 0.42, 0.9, 1.35]], title: [7.95, 0.7, 0.42], tail: 17.4,
@@ -124,6 +128,8 @@ const BODY = {
   c172: { fin: [6, 8.4, 0.3, 1.8], title: [4.75, 0.08, 0.3] },
   spitfire: { fin: [7.3, 9.1, 0.2, 1.6], title: [5.05, 0.05, 0.55] },
   f16: { fin: [10.5, 15, 0.8, 3.2], title: [12.2, 2.2, 0.42] },
+  a10: { fin: [13.2, 15.6, -0.25, 2.45], title: [14.35, 1.62, 0.5] },
+  extra: { fin: [5.3, 6.9, 0.2, 1.55], title: [4.25, 0.03, 0.26] },
   f18: { fin: [11.5, 17.4, 0.45, 3.05], title: [14.75, 1.9, 0.5] },
   f22: { fin: [12, 17, 0.5, 3], title: [13.9, 1.6, 0.42] },
   b2: { fin: [18, 21, 0, 1], title: [10, 0, 0.4] },
@@ -236,6 +242,57 @@ const LOOKS = {
     p.poly([[f0, ft - 0.42], [f1 + 1, ft - 0.42], [f1 + 1, ft - 0.2], [f0, ft - 0.2]], c.b);
     p.jetBits(s, c, L);
   },
+  // a whale: a blue or white belly, an eye and a smile
+  whale(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin, zb = p.box.z0 - 1;
+    p.curve([[-1, zb], [-1, -1.05], [9, -1.55, 4, -0.9], [28, -0.5, 18, -2.2], [46, 0.2, 38, 0.7], [62, 2.9, 54, -0.4], [63, 2.9], [63, zb]], c.a);
+    if (!c.orca) p.line([[-1, -0.9], [9, -1.38, 4, -0.75], [28, -0.3, 18, -2.02], [46, 0.42, 38, 0.92], [62, 3.1, 54, -0.18]], 0.16, c.b);
+    // the tail fin with a wave
+    if (!c.orca) p.curve([[f0 + 3.8, fz + 3.5], [f1 + 1, fz + 4.6, f0 + 9, fz + 6.4], [f1 + 1, ft + 1], [f0 + 3.8, ft + 1]], c.a), p.curve([[f0 + 4, ft - 3.2], [f1 + 1, ft - 2.6, f0 + 11, ft - 1.2], [f1 + 1, ft - 3.6], [f0 + 4, ft - 4.1, f0 + 11, ft - 2.4]], '#9fd4ee');
+    // the smile
+    p.line([[0.75, -1.02], [3.4, -1.28, 1.9, -1.5], [6.6, -0.35, 5.4, -1.12]], 0.13, c.orca ? '#17191d' : c.b);
+    p.line([[6.35, -0.62], [6.9, -0.18, 6.8, -0.5]], 0.1, c.orca ? '#17191d' : c.b);
+    const g = p.g, dot = (d, z, rx, rz, k, a = 0) => ((g.fillStyle = k), g.beginPath(), g.ellipse(d, z, rx, rz, a, 0, 7), g.fill());
+    if (c.orca) dot(9.6, 1.5, 1.75, 0.8, '#eef1f2', 0.35);
+    dot(7.9, 1.0, 0.56, 0.62, c.orca ? '#eef1f2' : c.b);
+    dot(7.83, 1.0, 0.44, 0.5, '#fbfcfc');
+    dot(7.74, 0.98, 0.29, 0.36, '#10161c');
+    dot(7.64, 1.14, 0.1, 0.12, '#ffffff');
+  },
+  // the Warthog: letters on the fins, and maybe a mouth full of teeth around the cannon
+  hog(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin, g = p.g;
+    p.text(c.title, B.title[0], B.title[1], B.title[2], c.a, s, { align: 'center' });
+    p.text('HV 078', B.title[0] + 0.05, B.title[1] - 0.46, 0.18, c.a, s, { align: 'center', weight: 600 });
+    p.poly([[f0, ft - 0.3], [f1 + 1, ft - 0.3], [f1 + 1, ft - 0.12], [f0, ft - 0.12]], c.b);
+    if (c.teeth) {
+      const top = (d) => -0.3 + 0.19 * Math.sin(d * 1.35) - d * 0.02, low = (d) => -0.62 - 0.12 * Math.sin(d * 1.3), d1 = 2.35;
+      p.curve([[0.05, top(0) + 0.05], [1.2, top(1.2) + 0.03, 0.6, top(0.6) + 0.09], [d1 + 0.16, -0.2, 1.9, top(1.9) + 0.06], [1.2, low(1.2) - 0.05, 2.2, low(1.9) - 0.06], [0.05, -0.62, 0.5, low(0.5) - 0.05]], '#14171a');
+      p.curve([[0.1, top(0)], [1.2, top(1.2) - 0.02, 0.6, top(0.6) + 0.04], [d1, -0.22, 1.9, top(1.9)], [1.2, low(1.2), 2.1, low(1.9)], [0.1, -0.6, 0.5, low(0.5)]], c.b);
+      for (let i = 0; i < 9; i++) {
+        const d = 0.22 + i * 0.22, w = 0.1, h = 0.17 - i * 0.008;
+        p.poly([[d - w, top(d - w) + 0.02], [d + w, top(d + w) + 0.02], [d + 0.03, top(d) - h]], '#f3f3ec');
+        if (i < 8) p.poly([[d - w * 0.8, low(d - w) - 0.01], [d + w * 0.8, low(d + w) - 0.01], [d + 0.03, low(d) + h * 0.8]], '#f3f3ec');
+      }
+      g.fillStyle = '#f3f3ec';
+      g.beginPath();
+      g.ellipse(1.5, 0.16, 0.2, 0.11, 0.25, 0, 7);
+      g.fill();
+      g.fillStyle = '#14171a';
+      g.beginPath();
+      g.arc(1.46, 0.15, 0.065, 0, 7);
+      g.fill();
+    }
+    p.jetBits(s, c, L);
+  },
+  // the stunt plane: fast curves from nose to tail
+  aero(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin;
+    p.curve([[0.4, -0.02], [2.6, -0.1, 1.4, -0.16], [7, 0.62, 5.2, 0.02], [7, ft + 0.3], [f0 + 0.55, ft + 0.3], [5.2, 0.34, 5.7, 0.55], [2.6, 0.06, 4.0, 0.1], [0.4, 0.14, 1.4, 0.02]], c.a);
+    p.curve([[0.4, -0.08], [2.6, -0.18, 1.4, -0.24], [7, 0.36, 5.2, -0.1], [7, 0.5], [2.6, -0.12, 5.2, -0.02], [0.4, -0.04, 1.4, -0.18]], c.b);
+    p.text(c.title, B.title[0], -0.24, 0.2, c.a, s, { weight: 700, italic: true });
+    p.text('330', 6.15, 0.98, 0.34, c.main, s, { align: 'center', italic: true });
+  },
   // from the aircraft carrier: a big number on the nose, stripes at the top of the fins
   navy(p, s, c, L, B) {
     const [f0, f1, fz, ft] = B.fin, ink = c.fins ? '#eef0f0' : c.a;
@@ -313,7 +370,7 @@ export function makeLivery(id, paint, box, big = true) {
       const all = B.screen.flat(), d0 = Math.min(...all.map((q) => q[0])), d1 = Math.max(...all.map((q) => q[0]));
       for (const pane of B.screen) p.line([...pane, pane[0]], (d1 - d0) * 0.07, dark ? '#2b3037' : '#3a4149');
       for (const pane of B.screen) p.glass(pane);
-      if (paint.look !== 'mriya') p.text(paint.title, B.title[0], B.title[1], B.title[2], paint.look === 'wave' || paint.look === 'rise' ? paint.a : paint.look === 'line' ? paint.a : '#22262b', s, { space: 0.05, weight: paint.look === 'line' ? 500 : 700, italic: paint.look === 'wave' });
+      if (paint.look !== 'mriya') p.text(paint.title, B.title[0], B.title[1], B.title[2], paint.look === 'wave' || paint.look === 'rise' ? paint.a : paint.look === 'line' || paint.orca ? paint.a : '#22262b', s, { space: 0.05, weight: paint.look === 'line' ? 500 : 700, italic: paint.look === 'wave' });
       // static ports, panels, nose cone
       if (paint.look !== 'mriya') p.line([[1.1 * (L / 40), p.box.z0], [1.1 * (L / 40), 2]], 0.03, 'rgba(60,66,74,0.4)');
       p.rect(L * 0.11, B.win[0][2] - 1.05, 0.22, 0.12, '#6d747b', 0.03);

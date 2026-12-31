@@ -12,6 +12,7 @@
 //   high         looks down on it more from behind (a flying wing is only a line from the back)
 //   hull, tank   a flying boat: how deep its belly is (m) and how much water it scoops up (t), see fires.js
 //   deck         strong enough for the aircraft carrier: a hook at the back, and a catapult at the front (carrier.js)
+//   big          its hold is so large that it gets the oversize freight
 //   crates       how many crates with parachutes it drops (drops.js)
 //   arms         practice bombs and how many it carries (weapons.js), only for the target ranges
 export const CLASSES = {
@@ -24,6 +25,8 @@ export const CLASSES = {
   bomber: { name: 'Stealth bomber', short: 'Bomber' },
   fire: { name: 'Water bomber', short: 'Firefighter' },
   cargo: { name: 'Tactical transport', short: 'Transport' },
+  attack: { name: 'Attack jet', short: 'Attack' },
+  stunt: { name: 'Aerobatic plane', short: 'Aerobatic' },
 };
 
 export const FLEET = [
@@ -46,6 +49,12 @@ export const FLEET = [
     slow: 78, fast: 352, stall: 72, rotate: 82, approach: 95, turn: [1.45, 2.7, 0.5], ease: 8, push: 26, thrust: 6, runway: 450, grass: true, deck: true, tail: 0.235, pax: 0, cargo: 0.3, pay: 2.1,
   },
   {
+    id: 'extra', name: 'Extra 330', nick: 'Extra', maker: 'Extra Aircraft', year: 1997, cls: 'stunt', price: 55000, cockpit: 'light', engine: 'piston', engines: 1,
+    about: 'Made for one thing: aerobatics. It rolls all the way round in a second and a half, and flies upside down just as happily.',
+    facts: { 'Length': '7.0 m', 'Wingspan': '8.0 m', 'Real top speed': '220 kts', 'Load': '±10 g' },
+    slow: 58, fast: 226, stall: 54, rotate: 62, approach: 78, turn: [2.1, 4.3, 0.85], ease: 11, push: 19, thrust: 6, runway: 350, fixedGear: true, grass: true, tail: 0.17, pax: 1, cargo: 0.1, pay: 1.7,
+  },
+  {
     id: 'b737', name: 'Boeing 737-800', nick: 'Next Generation', maker: 'Boeing', year: 1998, cls: 'airliner', price: 90000, cockpit: 'airliner', engine: 'fan', engines: 2,
     about: 'The workhorse of the short hop. Opens up passenger contracts at nearly every airport on the islands.',
     facts: { 'Length': '39.5 m', 'Wingspan': '35.8 m', 'Real cruise': '453 kts', 'Seats': '189' },
@@ -56,6 +65,12 @@ export const FLEET = [
     about: 'A flying boat that fights forest fires. It touches the sea, scoops up six tonnes of water in seconds and drops it on the flames.',
     facts: { 'Length': '19.8 m', 'Wingspan': '28.6 m', 'Real cruise': '180 kts', 'Water tank': '6.1 t' },
     slow: 66, fast: 236, stall: 60, rotate: 76, approach: 86, turn: [0.85, 1.35, 0.32], ease: 5, push: 14, thrust: 4.6, runway: 700, grass: true, hull: 1.64, tank: 6.1, pax: 8, cargo: 3, pay: 3.4,
+  },
+  {
+    id: 'a10', name: 'A-10 Thunderbolt II', nick: 'Warthog', maker: 'Fairchild Republic', year: 1977, cls: 'attack', price: 175000, cockpit: 'fighter', engine: 'fan', engines: 2,
+    about: 'Slow, ugly and nearly impossible to break. Straight wings let it turn on the spot, down between the hills.',
+    facts: { 'Length': '16.3 m', 'Wingspan': '17.5 m', 'Real top speed': '381 kts', 'Crew': '1' },
+    slow: 104, fast: 396, stall: 84, rotate: 106, approach: 120, turn: [1.3, 2.1, 0.5], ease: 7, push: 24, thrust: 7, runway: 600, grass: true, pax: 0, cargo: 1.2, pay: 1.9, arms: { bomb: 10 },
   },
   {
     id: 'c130', name: 'C-130J Hercules', nick: 'Hercules', maker: 'Lockheed Martin', year: 1999, cls: 'cargo', price: 210000, cockpit: 'airliner', engine: 'turboprop', engines: 4,
@@ -82,10 +97,22 @@ export const FLEET = [
     slow: 124, fast: 505, stall: 110, rotate: 135, approach: 142, turn: [0.42, 0.75, 0.17], ease: 2.7, push: 13, thrust: 4.9, runway: 1600, pax: 296, cargo: 50, pay: 6.4,
   },
   {
+    id: 'beluga', name: 'Airbus Beluga XL', nick: 'Beluga', maker: 'Airbus', year: 2020, cls: 'heavy', price: 460000, cockpit: 'airliner', engine: 'fan', engines: 2,
+    about: 'The hold on its back is so wide that two wings of another airliner fit inside. The pilots sit low, under its forehead.',
+    facts: { 'Length': '63.1 m', 'Wingspan': '60.3 m', 'Real cruise': '398 kts', 'Cargo': '51 t' },
+    slow: 120, fast: 446, stall: 105, rotate: 132, approach: 138, turn: [0.4, 0.66, 0.16], ease: 2.4, push: 11.5, thrust: 4.7, runway: 1500, big: true, pax: 0, cargo: 51, pay: 7.4,
+  },
+  {
     id: 'b747', name: 'Boeing 747-400', nick: 'Queen of the Skies', maker: 'Boeing', year: 1989, cls: 'heavy', price: 560000, cockpit: 'airliner', engine: 'fan', engines: 4,
     about: 'Four engines, two decks and a hump everybody knows. Needs a proper runway and a gentle hand.',
     facts: { 'Length': '70.7 m', 'Wingspan': '64.4 m', 'Real cruise': '492 kts', 'Seats': '416' },
     slow: 130, fast: 512, stall: 116, rotate: 142, approach: 150, turn: [0.37, 0.62, 0.15], ease: 2.3, push: 12, thrust: 4.5, runway: 1850, pax: 416, cargo: 110, pay: 8.6,
+  },
+  {
+    id: 'a380', name: 'Airbus A380', nick: 'Superjumbo', maker: 'Airbus', year: 2007, cls: 'heavy', price: 690000, cockpit: 'airliner', engine: 'fan', engines: 4,
+    about: 'Two full decks from nose to tail. No other airliner carries this many people, or this much luggage.',
+    facts: { 'Length': '72.7 m', 'Wingspan': '79.8 m', 'Real cruise': '488 kts', 'Seats': '525' },
+    slow: 126, fast: 500, stall: 111, rotate: 140, approach: 143, turn: [0.35, 0.58, 0.14], ease: 2.1, push: 11.5, thrust: 4.5, runway: 1850, pax: 525, cargo: 84, pay: 9.8,
   },
   {
     id: 'concorde', name: 'Concorde', nick: 'Aérospatiale / BAC', maker: 'Aérospatiale / BAC', year: 1976, cls: 'supersonic', price: 780000, cockpit: 'airliner', engine: 'turbojet', engines: 4,
@@ -134,6 +161,21 @@ export const PAINTS = {
     { id: 'splinter', name: 'Blue Splinter', price: 12000, main: '#7fa0b8', wing: '#7fa0b8', belly: '#a9bcc8', engine: '#7fa0b8', camo: '#35526b', scale: 0.2, hard: 1, a: '#1f3346', b: '#c33a2c', title: '07', look: 'jet' },
     { id: 'mesa', name: 'Mesa', price: 12000, main: '#b79a72', wing: '#b79a72', belly: '#a5a59c', engine: '#b79a72', camo: '#7c5a3c', scale: 0.16, a: '#4a3525', b: '#4a3525', title: '21', look: 'jet' },
     { id: 'ember', name: 'Ember Demo', price: 26000, main: '#16181b', wing: '#16181b', belly: '#16181b', engine: '#16181b', a: '#e4572a', b: '#f0a23a', title: 'EMBER', look: 'demo' },
+  ],
+  a10: [
+    { id: 'hog', name: 'Hog Grey', price: 0, main: '#767e84', wing: '#767e84', belly: '#8d959a', engine: '#767e84', camo: '#5d656b', scale: 0.12, a: '#3a4046', b: '#3a4046', title: 'HV', look: 'hog' },
+    { id: 'shark', name: 'Shark Mouth', price: 9000, main: '#767e84', wing: '#767e84', belly: '#8d959a', engine: '#767e84', camo: '#5d656b', scale: 0.12, a: '#23282d', b: '#b3261e', title: 'FT', look: 'hog', teeth: 1 },
+    { id: 'lizard', name: 'Green Lizard', price: 12000, main: '#3f4a35', wing: '#3f4a35', belly: '#4a5142', engine: '#3f4a35', camo: '#262d2a', scale: 0.2, a: '#14181a', b: '#b3261e', title: 'EL', look: 'hog', teeth: 1 },
+  ],
+  extra: [
+    { id: 'blaze', name: 'Blaze', price: 0, main: '#f0f0ec', wing: '#c9241b', belly: '#c9241b', engine: '#c9241b', a: '#c9241b', b: '#16181b', title: 'HV-330', look: 'aero' },
+    { id: 'wasp', name: 'Wasp', price: 5000, main: '#f0b81e', wing: '#f0b81e', belly: '#1b1d20', engine: '#1b1d20', a: '#1b1d20', b: '#f5f3ea', title: 'HV-BZZ', look: 'aero' },
+    { id: 'lagoon', name: 'Lagoon', price: 8000, main: '#0f2f45', wing: '#17a0a8', belly: '#0f2f45', engine: '#0f2f45', a: '#17a0a8', b: '#f28a3c', title: 'HV-SEA', look: 'aero' },
+  ],
+  beluga: [
+    { id: 'whale', name: 'Whale', price: 0, main: '#f0f3f5', wing: '#b3bcc2', belly: '#2a7fb8', engine: '#2a7fb8', a: '#2a7fb8', b: '#123a5c', title: 'HALDEN', look: 'whale' },
+    { id: 'orca', name: 'Orca', price: 20000, main: '#17191d', wing: '#3a4047', belly: '#e8ecee', engine: '#17191d', a: '#eef1f2', b: '#eef1f2', title: 'HALDEN', look: 'whale', orca: 1 },
+    { id: 'cargo', name: 'Halden Cargo', price: 15000, main: '#e9edf0', wing: '#a9b1b8', belly: '#16263c', engine: '#16263c', a: '#16263c', b: '#f26a2e', title: 'OVERSIZE', look: 'rise' },
   ],
   f18: [
     { id: 'deck', name: 'Deck Grey', price: 0, main: '#838b91', wing: '#838b91', belly: '#99a0a5', engine: '#838b91', camo: '#737b82', scale: 0.12, a: '#3f464d', b: '#3f464d', title: 'HV', look: 'navy', num: '207' },
