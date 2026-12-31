@@ -127,6 +127,12 @@ const BODY = {
   c130: { fin: [21.3, 29.3, 2.2, 9.1], win: [[6.5, 8.4, 0.62, 1.6, 0.34, 0.34], [17, 18.4, 0.62, 1.2, 0.34, 0.34]], doors: [[5.5, -0.62, 0.8, 1.5], [19.4, -0.1, 0.9, 1.7]], title: [7, 1.32, 0.62], tail: 25.9, screen: [] }, // (its cockpit windows are part of the model)
   c172: { fin: [6, 8.4, 0.3, 1.8], title: [4.75, 0.08, 0.3] },
   spitfire: { fin: [7.3, 9.1, 0.2, 1.6], title: [5.05, 0.05, 0.55] },
+  p51: { fin: [7.5, 9.55, 0.2, 1.9], title: [5.7, 0.05, 0.5] },
+  mig29: { fin: [10.6, 15.6, 0.22, 3.2], title: [13.7, 1.7, 0.5] },
+  g650: { fin: [21.8, 29.8, 1.1, 6.2], win: [[6.6, 16.4, 0.5, 1.28, 0.7, 0.5]], doors: [[4.55, 0.05, 0.92, 1.75]], title: [8, 1.1, 0.4], tail: 26.4,
+    screen: [[[1.72, 0.6], [2.12, 0.98], [2.5, 1.13], [2.42, 0.62]], [[2.52, 0.62], [2.6, 1.14], [3.2, 1.16], [3.22, 0.66]]] },
+  buran: { fin: [25.4, 37, 2.7, 10.5], win: [[5.9, 6, -0.35, 1, 0.34, 0.34]], doors: [], title: [11.6, 1.35, 1.35], tail: 32,
+    screen: [[[2.75, 0.62], [3.35, 1.42], [3.95, 1.86], [3.62, 0.86]], [[3.78, 0.92], [4.1, 1.9], [4.75, 2.05], [4.6, 1.12]]] },
   f16: { fin: [10.5, 15, 0.8, 3.2], title: [12.2, 2.2, 0.42] },
   h145: { fin: [9.7, 11.7, 0.1, 2.95], title: [5.0, 0.35, 0.42] },
   f35: { fin: [9.8, 14.4, 0.5, 2.8], title: [12.9, 1.75, 0.45] },
@@ -348,6 +354,81 @@ const LOOKS = {
     for (const [r, k] of [[0.36, '#1f3358'], [0.25, '#d9ddd2'], [0.12, c.b]]) (p.g.fillStyle = k), p.g.beginPath(), p.g.arc(5.98, 0.09, r, 0, 7), p.g.fill();
     p.line([[3.02, 0.5], [3.02, 0.05], [3.6, 0.02], [3.6, 0.5]], 0.012, 'rgba(20,24,20,0.6)');
   },
+  // the Mustang: a coloured nose (or a chequered one), big letters, a dark patch in front of the pilot
+  stang(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin, [a, b] = c.title.split(' ');
+    const seam = 'rgba(20,24,26,0.5)';
+    if (c.race) {
+      p.curve([[0.4, 0.16], [4.2, 0.3, 2.2, 0.42], [9.8, 0.42, 7, 0.16], [9.8, 0.2], [4.2, -0.12, 7, -0.1], [0.4, -0.1, 2.2, -0.2]], c.a);
+      p.line([[0.4, -0.2], [4.2, -0.24, 2.2, -0.32], [9.8, 0.1, 7, -0.24]], 0.05, c.b);
+      p.g.fillStyle = c.a;
+      p.g.beginPath();
+      p.g.arc(5.7, 0.02, 0.42, 0, 7);
+      p.g.fill();
+      p.text(a, 5.7, 0.02, 0.52, '#17191c', s, { align: 'center' });
+      p.poly([[f0 - 0.6, ft - 0.5], [f1 + 1, ft - 0.5], [f1 + 1, ft + 1], [f0 - 0.6, ft + 1]], c.a);
+      p.text(a, 8.75, 0.95, 0.42, c.a, s, { align: 'center' });
+    } else {
+      // the nose
+      p.poly([[0.3, -1], [1.25, -1], [1.25, 1], [0.3, 1]], c.check ? c.a : c.b);
+      if (c.check) for (let i = 0; i < 5; i++) for (let j = 0; j < 7; j++) if ((i + j) % 2) p.rect(0.4 + i * 0.19, -0.57 + j * 0.19, 0.19, 0.19, c.b);
+      p.poly([[7.45, fz + 0.12], [f1 + 1, fz + 0.12], [f1 + 1, ft + 1], [7.45, ft + 1]], c.check ? c.a : c.b);
+      if (c.check) for (let i = 0; i < 9; i++) for (let j = 0; j < 7; j++) if ((i + j) % 2) p.rect(7.6 + i * 0.24, fz + 0.24 + j * 0.24, 0.24, 0.24, c.b);
+      p.text(a, 5.35, 0.03, 0.5, c.check ? '#17191c' : c.a, s, { align: 'center' });
+      p.text(b, 7.02, 0.1, 0.42, c.check ? '#17191c' : c.a, s, { align: 'center' });
+      const ring = c.check ? ['#1f3358', '#e9e7dc', '#1f3358'] : ['#d9ddd2', '#1f3358', '#d9ddd2'];
+      ring.forEach((k, i) => ((p.g.fillStyle = k), p.g.beginPath(), p.g.arc(6.25, 0.06, [0.33, 0.27, 0.12][i], 0, 7), p.g.fill()));
+    }
+    p.poly([[0.9, 0.3], [3.3, 0.36], [3.3, 1], [0.9, 1]], '#3b3f2f'); // (against glare)
+    for (const d of [1.5, 2.45, 3.05]) p.line([[d, -0.6], [d, 0.6]], 0.012, seam);
+    p.line([[1.25, -0.12], [3.05, -0.16]], 0.012, seam);
+  },
+  // the MiG-29: a grey nose cone, a big number with an edge around it, light tips on the fins
+  mig(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin, num = (d, z, h) => {
+      for (let k = 0; k < 8; k++) p.text(c.title, d + Math.cos(k * 0.785) * h * 0.06, z + Math.sin(k * 0.785) * h * 0.06, h, c.b, s, { align: 'center' });
+      p.text(c.title, d, z, h, c.a, s, { align: 'center' });
+    };
+    if (c.wave) {
+      p.curve([[-0.2, -0.1], [6, 0.05, 3, 0.25], [13, 0.2, 10, 0.3], [18, 1.2, 16, 0.1], [18, -2], [-0.2, -2]], c.a);
+      p.curve([[-0.2, 0], [6, 0.17, 3, 0.36], [13, 0.34, 10, 0.44], [18, 1.5, 16, 0.26], [18, 1.2], [13, 0.2, 16, 0.1], [6, 0.05, 10, 0.3], [-0.2, -0.1, 3, 0.25]], c.b);
+      p.curve([[f0, fz], [f1 + 1, ft + 0.4, f0 + 2.6, 1.0], [f1 + 1, fz], [f0, fz]], c.a);
+      p.curve([[f0 + 0.6, fz], [f1 + 1, ft - 0.7, f0 + 3.2, 0.9], [f1 + 1, ft - 1.25], [f0 + 1.4, fz, f0 + 3.6, 0.7]], c.b);
+    } else {
+      p.poly([[-1, -1], [1.62, -1], [1.62, 1], [-1, 1]], '#c3c8c8');
+      p.poly([[f0, ft - 0.38], [f1 + 1, ft - 0.38], [f1 + 1, ft + 1], [f0, ft + 1]], '#d5d8d6');
+      num(13.75, 1.62, 0.72);
+    }
+    num(2.65, -0.02, 0.52);
+    p.jetBits(s, c, L);
+  },
+  // the business jet: three fine lines that swing up into the tail
+  biz(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin;
+    if (c.half) p.curve([[-1, -3], [-1, -0.42], [7, -0.55, 3, -0.7], [21, 0.1, 15, -0.3], [f1 + 1, ft * 0.62, 27.4, 0.9], [f1 + 2, -3]], c.a);
+    const w = c.half ? 0.2 : 0;
+    p.line([[-0.2, -0.42 + w], [7, -0.55 + w, 3, -0.7 + w], [21, 0.1 + w, 15, -0.3 + w], [f1 + 1, ft * 0.62 + w * 2, 27.4, 0.9 + w]], 0.1, c.half ? c.b : c.a);
+    p.line([[1, -0.66 + w], [7, -0.72 + w, 4, -0.82 + w], [21, -0.12 + w, 15, -0.5 + w], [f1 + 1, ft * 0.5 + w * 2, 27.6, 0.6 + w]], 0.05, c.b);
+    if (!c.half) p.curve([[f0 + 2.4, fz + 0.5], [f1 + 1, ft + 0.6, f0 + 4.4, fz + 2.6], [f1 + 1.6, fz + 2.2], [f0 + 3.2, fz + 0.5, f0 + 5.4, fz + 1.4]], c.a);
+    p.text('HV-VIP', 18.1, 0.98, 0.42, c.half || c.main === '#f1f2f1' ? '#2b3138' : c.a, s, { weight: 600 });
+  },
+  // Buran: white tiles on top, black ones where it gets hot
+  shuttle(p, s, c, L, B) {
+    const [f0, f1, fz, ft] = B.fin;
+    p.curve([[-1, -4], [-1, 0.1], [1.5, -0.1, 0.5, 0.3], [5.2, -1.15, 3, -0.7], [40, -1.75, 9, -1.7], [40, -4]], c.a);
+    p.curve([[-0.5, 0.2], [2.2, 0.62, 0.8, 0.55], [2.75, 0.5], [1.9, -0.4], [-0.5, -0.4]], c.a);
+    p.line([[2.55, 0.44], [3.6, 0.66], [4.85, 1.02], [4.95, 2.3]], 0.3, c.a); // around the windows
+    p.poly([[f0, fz], [f0 + 1.3, fz], [33.7, ft + 0.2], [32.4, ft + 0.2]], c.a);
+    // the doors of the hold
+    p.line([[9.2, 0.55], [27.6, 0.55]], 0.035, 'rgba(60,66,72,0.55)');
+    for (let k = 0; k <= 8; k++) p.line([[9.2 + k * 2.3, 0.55], [9.2 + k * 2.3, 3.2]], 0.03, 'rgba(60,66,72,0.4)');
+    // tiles
+    for (let k = 0; k < 40; k++) p.line([[k * 0.95, -4], [k * 0.95, 0.5]], 0.018, 'rgba(110,118,124,0.28)');
+    p.frame(5.95, -0.35, 1.05, 1.05, 0.52, 0.05, 'rgba(40,46,54,0.7)');
+    p.rect(23.6, 1.6, 1.7, 0.42, '#eceeee');
+    p.rect(23.6, 1.18, 1.7, 0.42, '#2f5da8');
+    p.rect(23.6, 0.76, 1.7, 0.42, '#c0392f');
+  },
   racer(p, s, c, L, B) {
     p.curve([[0.5, 0.18], [4.4, 0.12, 2, 0.4], [9.1, 0.3, 7, 0.1], [9.1, 0.18], [4.4, -0.12, 7, -0.05], [0.5, -0.1, 2, -0.1]], c.a);
     p.poly([[7, 0.3], [9.4, 0.3], [9.4, 1.7], [7, 1.7]], c.a);
@@ -379,12 +460,12 @@ export function makeLivery(id, paint, box, big = true) {
       for (const d of B.doors) p.door(...d, edge);
       // the cockpit windows, in a dark surround
       const all = B.screen.flat(), d0 = Math.min(...all.map((q) => q[0])), d1 = Math.max(...all.map((q) => q[0]));
-      for (const pane of B.screen) p.line([...pane, pane[0]], (d1 - d0) * 0.07, dark ? '#2b3037' : '#3a4149');
+      for (const pane of B.screen) p.line([...pane, pane[0]], (d1 - d0) * 0.07, dark || paint.look === 'shuttle' ? '#2b3037' : '#3a4149');
       for (const pane of B.screen) p.glass(pane);
-      if (paint.look !== 'mriya') p.text(paint.title, B.title[0], B.title[1], B.title[2], paint.look === 'wave' || paint.look === 'rise' ? paint.a : paint.look === 'line' || paint.orca ? paint.a : '#22262b', s, { space: 0.05, weight: paint.look === 'line' ? 500 : 700, italic: paint.look === 'wave' });
+      if (paint.look !== 'mriya') p.text(paint.title, B.title[0], B.title[1], B.title[2], paint.look === 'wave' || paint.look === 'rise' ? paint.a : paint.look === 'line' || paint.orca ? paint.a : paint.look === 'shuttle' ? '#1d3f86' : '#22262b', s, { space: 0.05, weight: paint.look === 'line' ? 500 : 700, italic: paint.look === 'wave' });
       // static ports, panels, nose cone
-      if (paint.look !== 'mriya') p.line([[1.1 * (L / 40), p.box.z0], [1.1 * (L / 40), 2]], 0.03, 'rgba(60,66,74,0.4)');
-      p.rect(L * 0.11, B.win[0][2] - 1.05, 0.22, 0.12, '#6d747b', 0.03);
+      if (paint.look !== 'mriya' && paint.look !== 'shuttle') p.line([[1.1 * (L / 40), p.box.z0], [1.1 * (L / 40), 2]], 0.03, 'rgba(60,66,74,0.4)');
+      if (paint.look !== 'shuttle') p.rect(L * 0.11, B.win[0][2] - 1.05, 0.22, 0.12, '#6d747b', 0.03);
     }
   });
   const tex = (cv, srgb) => {

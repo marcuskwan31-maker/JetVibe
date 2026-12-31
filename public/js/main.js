@@ -442,12 +442,12 @@ function startLanding(def) {
     await usePlane(def.plane);
     mission = new LandingTest(def);
     const e = mission.end(spec), d = def.km * 1000, x = e.x - e.dx * d, z = e.z - e.dz * d;
-    const y = def.dead ? e.y + (d + 200) * 0.094 + 18 : Math.max(e.y + (d + 320) * 0.0524 + 5, surfaceAt(x, z) + 120);
+    const y = def.dead ? e.y + (d + 200) * 0.094 * (spec.glide || 1) + 18 : Math.max(e.y + (d + 320) * 0.0524 + 5, surfaceAt(x, z) + 120);
     flight.air(x, y, z, e.hdg, spec.approach * 1.35, clamp((spec.approach * 1.02 - spec.slow) / (spec.fast - spec.slow), 0, 1), -0.03);
     if (def.dead) (flight.dead = true), (flight.throttle = 0), (mission.e = e);
     flight.airTime = 30;
     if (def.wind) flight.wind.set(-e.dz, 0, e.dx).multiplyScalar(def.wind);
-    if (def.dead) hint(`No engine. Keep the nose a little down for ${Math.round((spec.approach * 1.2) / 5) * 5} kts`, 7, 'You only have one try, so save your height');
+    if (def.dead) hint(`${spec.glide ? 'No engines at all' : 'No engine'}. Keep the nose a little down for ${Math.round((spec.approach * 1.2) / 5) * 5} kts`, 7, 'You only have one try, so save your height');
     else hint(`Follow the blue frames down. ${spec.approach} kts is a good speed`, 6);
   });
 }

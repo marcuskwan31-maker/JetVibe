@@ -205,7 +205,7 @@ export class Flight {
     const da = clamp((target - this.speed) * 0.35, -s.push * 0.8 - 7, s.push);
     const pull = Math.min(110, s.push * 1.7 + 4);
     // (gliding: at a good speed you sink about 1 meter for every 11 forward, faster or slower is worse)
-    if (this.dead) this.speed -= pull * (0.06 + 0.02 * (this.speed / (s.approach * 1.2)) ** 2 + 0.012 * this.gear) * dt + f.y * pull * dt;
+    if (this.dead) this.speed -= pull * (0.06 + 0.02 * (this.speed / (s.approach * 1.2)) ** 2 + 0.012 * this.gear) * (s.glide || 1) * dt + f.y * pull * dt;
     else this.speed += da * dt - f.y * pull * dt;
     this.speed = clamp(this.speed, s.stall * 0.55, s.fast * 1.35);
 

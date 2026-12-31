@@ -16,6 +16,7 @@
 //   vtol         can stand still in the air when you want (J), and land straight down
 //   big          its hold is so large that it gets the oversize freight
 //   crates       how many crates with parachutes it drops (drops.js)
+//   glide        no engines at all: how steeply it comes down (1 = like the others with a dead engine)
 //   arms         practice bombs and how many it carries (weapons.js), only for the target ranges
 export const CLASSES = {
   light: { name: 'Light aircraft', short: 'Light' },
@@ -30,6 +31,8 @@ export const CLASSES = {
   attack: { name: 'Attack jet', short: 'Attack' },
   heli: { name: 'Rescue helicopter', short: 'Helicopter' },
   stunt: { name: 'Aerobatic plane', short: 'Aerobatic' },
+  bizjet: { name: 'Business jet', short: 'Business jet' },
+  shuttle: { name: 'Space shuttle', short: 'Shuttle' },
 };
 
 export const FLEET = [
@@ -50,6 +53,12 @@ export const FLEET = [
     about: 'Elliptical wings and a V12 that everybody on the ground looks up for. Dances through low valleys.',
     facts: { 'Length': '9.1 m', 'Wingspan': '11.2 m', 'Real top speed': '354 kts', 'Crew': '1' },
     slow: 78, fast: 352, stall: 72, rotate: 82, approach: 95, turn: [1.45, 2.7, 0.5], ease: 8, push: 26, thrust: 6, runway: 450, grass: true, deck: true, tail: 0.235, pax: 0, cargo: 0.3, pay: 2.1,
+  },
+  {
+    id: 'p51', name: 'P-51D Mustang', nick: 'Mustang', maker: 'North American', year: 1944, cls: 'warbird', price: 42000, cockpit: 'light', engine: 'merlin', engines: 1,
+    about: 'Square wings, a glass bubble and enough fuel to cross a continent. In a straight line it leaves every other propeller plane behind.',
+    facts: { 'Length': '9.8 m', 'Wingspan': '11.3 m', 'Real top speed': '383 kts', 'Crew': '1' },
+    slow: 82, fast: 386, stall: 76, rotate: 88, approach: 102, turn: [1.3, 2.5, 0.48], ease: 7.5, push: 28, thrust: 6.2, runway: 500, grass: true, tail: 0.2, pax: 0, cargo: 0.3, pay: 2.3,
   },
   {
     id: 'extra', name: 'Extra 330', nick: 'Extra', maker: 'Extra Aircraft', year: 1997, cls: 'stunt', price: 55000, cockpit: 'light', engine: 'piston', engines: 1,
@@ -88,10 +97,22 @@ export const FLEET = [
     slow: 88, fast: 372, stall: 78, rotate: 98, approach: 110, turn: [0.6, 1.0, 0.24], ease: 3.4, push: 13, thrust: 5, runway: 850, grass: true, crates: 6, pax: 92, cargo: 20, pay: 4.6,
   },
   {
+    id: 'g650', name: 'Gulfstream G650', nick: 'Gulfstream', maker: 'Gulfstream', year: 2012, cls: 'bizjet', price: 230000, cockpit: 'airliner', engine: 'fan', engines: 2,
+    about: 'For people who hate waiting. Faster than any airliner, happy with a short runway, and every passenger is very important.',
+    facts: { 'Length': '30.4 m', 'Wingspan': '30.4 m', 'Real top speed': '530 kts', 'Seats': '19' },
+    slow: 108, fast: 562, stall: 94, rotate: 116, approach: 124, turn: [0.72, 1.4, 0.26], ease: 4.4, push: 24, thrust: 6.6, runway: 1050, pax: 19, cargo: 2, pay: 5.1,
+  },
+  {
     id: 'f18', name: 'F/A-18E Super Hornet', nick: 'Super Hornet', maker: 'Boeing', year: 1999, cls: 'fighter', price: 260000, cockpit: 'fighter', engine: 'burner', engines: 2,
     about: 'Built for the aircraft carrier: strong legs, a big hook and wings that still hold it up when it flies slowly.',
     facts: { 'Length': '18.3 m', 'Wingspan': '13.6 m', 'Real top speed': 'Mach 1.6', 'Crew': '1' },
     slow: 112, fast: 640, stall: 92, rotate: 120, approach: 134, turn: [1.4, 2.7, 0.5], ease: 8.5, push: 58, thrust: 11.5, runway: 600, deck: true, pax: 0, cargo: 1.4, pay: 1.55, arms: { bomb: 6 },
+  },
+  {
+    id: 'mig29', name: 'MiG-29', nick: 'Fulcrum', maker: 'Mikoyan', year: 1983, cls: 'fighter', price: 285000, cockpit: 'fighter', engine: 'burner', engines: 2,
+    about: 'Two engines far apart, wide shoulders and tough wheels made for rough runways. At airshows it is famous for standing on its tail.',
+    facts: { 'Length': '17.3 m', 'Wingspan': '11.4 m', 'Real top speed': 'Mach 2.25', 'Crew': '1' },
+    slow: 120, fast: 735, stall: 98, rotate: 126, approach: 142, turn: [1.5, 2.85, 0.52], ease: 8.5, push: 68, thrust: 12.4, runway: 600, grass: true, pax: 0, cargo: 1.3, pay: 1.55, arms: { bomb: 4 },
   },
   {
     id: 'f22', name: 'F-22 Raptor', nick: 'Raptor', maker: 'Lockheed Martin', year: 2005, cls: 'fighter', price: 320000, cockpit: 'fighter', engine: 'burner', engines: 2,
@@ -154,7 +175,16 @@ export const FLEET = [
     slow: 175, fast: 1850, stall: 145, rotate: 180, approach: 185, turn: [0.6, 1.5, 0.2], ease: 4, push: 60, thrust: 9.5, runway: 1850, pax: 0, cargo: 2, pay: 3.2,
   },
 ];
-export const byId = Object.fromEntries(FLEET.map((p) => [p.id, p]));
+// you can't buy these: they are only lent to you
+export const LENT = [
+  {
+    id: 'buran', name: 'Buran', nick: 'Buran', maker: 'Molniya', year: 1988, cls: 'shuttle', price: 0, cockpit: 'airliner', engine: 'fan', engines: 0,
+    about: 'A space shuttle. It flew to space once, landed all by itself, and rode around on the back of the Mriya.',
+    facts: { 'Length': '36.4 m', 'Wingspan': '23.9 m', 'From space at': 'Mach 25', 'Engines for landing': 'none' },
+    slow: 150, fast: 420, stall: 138, rotate: 180, approach: 178, turn: [0.62, 1.15, 0.22], ease: 3.6, push: 20, thrust: 0, runway: 2200, glide: 1.7, pax: 0, cargo: 30, pay: 1,
+  },
+];
+export const byId = Object.fromEntries([...FLEET, ...LENT].map((p) => [p.id, p]));
 export const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
 
 // ---------- paint schemes ----------  slots: main, wing, belly, engine; camo: the second colour
@@ -203,6 +233,24 @@ export const PAINTS = {
     { id: 'reef', name: 'Reef Aggressor', price: 18000, main: '#6f93a8', wing: '#6f93a8', belly: '#a9bcc8', engine: '#6f93a8', camo: '#2f4d63', scale: 0.17, hard: 1, a: '#17293a', b: '#c33a2c', title: '31', look: 'navy', num: '31' },
     { id: 'display', name: 'Navy Display', price: 32000, main: '#142a55', wing: '#142a55', belly: '#142a55', engine: '#142a55', a: '#eab42c', b: '#eab42c', title: '1', look: 'show', num: '1' },
   ],
+  p51: [
+    { id: 'checker', name: 'Checker Nose', price: 0, main: '#b9bec3', wing: '#b9bec3', belly: '#b9bec3', engine: '#b9bec3', a: '#e2b01e', b: '#17191c', title: 'HV M', look: 'stang', metal: 1, check: 1 },
+    { id: 'olive', name: 'Old Olive', price: 7000, main: '#4c5038', wing: '#4c5038', belly: '#9aa1a3', engine: '#4c5038', a: '#e9e7dc', b: '#a8281f', title: 'JV K', look: 'stang' },
+    { id: 'racer', name: 'Red Rocket', price: 18000, main: '#a81f1b', wing: '#a81f1b', belly: '#a81f1b', engine: '#a81f1b', a: '#f2efe6', b: '#e2b01e', title: '15', look: 'stang', race: 1 },
+  ],
+  mig29: [
+    { id: 'dove', name: 'Dove Grey', price: 0, main: '#8d979c', wing: '#8d979c', belly: '#a9b2b6', engine: '#8d979c', camo: '#667279', scale: 0.13, a: '#1f4e8c', b: '#e9eceb', title: '29', look: 'mig' },
+    { id: 'steppe', name: 'Steppe Green', price: 12000, main: '#8c8a6a', wing: '#8c8a6a', belly: '#9fb0b6', engine: '#8c8a6a', camo: '#4c5a3e', scale: 0.15, a: '#b3261e', b: '#e9eceb', title: '07', look: 'mig' },
+    { id: 'digital', name: 'Blue Digital', price: 18000, main: '#7f97a8', wing: '#7f97a8', belly: '#a9bcc8', engine: '#7f97a8', camo: '#3c5468', scale: 0.26, hard: 1, a: '#f0c53a', b: '#1c2b3a', title: '41', look: 'mig' },
+    { id: 'display', name: 'Falcon Display', price: 30000, main: '#eceeee', wing: '#eceeee', belly: '#1d3f78', engine: '#eceeee', a: '#1d3f78', b: '#c62f25', title: '1', look: 'mig', wave: 1 },
+  ],
+  g650: [
+    { id: 'pearl', name: 'Pearl', price: 0, main: '#f1f2f1', wing: '#c3c9cd', belly: '#e4e6e6', engine: '#f1f2f1', a: '#1c2a3c', b: '#b08d4c', title: '', look: 'biz' },
+    { id: 'graphite', name: 'Graphite', price: 16000, main: '#23272c', wing: '#6a7076', belly: '#1b1e22', engine: '#23272c', a: '#c8a25a', b: '#8a6b34', title: '', look: 'biz' },
+    { id: 'burgundy', name: 'Burgundy', price: 16000, main: '#eeeae3', wing: '#c5c3be', belly: '#5e1622', engine: '#5e1622', a: '#5e1622', b: '#c8a25a', title: '', look: 'biz', half: 1 },
+    { id: 'ocean', name: 'Ocean Club', price: 20000, main: '#f1f3f2', wing: '#b6c0c4', belly: '#0e4c66', engine: '#0e4c66', a: '#0e4c66', b: '#36b3b8', title: '', look: 'biz', half: 1 },
+  ],
+  buran: [{ id: 'buran', name: 'Buran', price: 0, main: '#e4e6e5', wing: '#dcdfde', belly: '#24272a', engine: '#e4e6e5', a: '#1c1f22', b: '#b3261e', title: 'БУРАН', look: 'shuttle' }],
   spitfire: [
     { id: 'temperate', name: 'Temperate', price: 0, main: '#56603a', wing: '#56603a', belly: '#9fb0b0', engine: '#56603a', camo: '#5f4a35', scale: 0.32, hard: 1, a: '#d8dccf', b: '#9c2b22', title: 'HV A', look: 'warbird' },
     { id: 'coast', name: 'Coastal', price: 6000, main: '#5c6d78', wing: '#5c6d78', belly: '#a7b1b4', engine: '#5c6d78', camo: '#46545d', scale: 0.32, hard: 1, a: '#d8dccf', b: '#d9b23a', title: 'JV E', look: 'warbird' },

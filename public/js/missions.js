@@ -102,6 +102,7 @@ export function contracts(fromId, spec) {
     if (spec.cls === 'heavy' || spec.cargo >= 20) kinds.push('cargo');
     if (spec.cargo >= 200 || spec.big) kinds.push('big', 'big');
     if (['fighter', 'warbird', 'supersonic', 'attack', 'stunt'].includes(spec.cls)) kinds.push('fast', 'fast', 'patrol');
+    if (spec.cls === 'bizjet') kinds.push('vip', 'vip', 'fast');
     if (spec.cls === 'bomber') kinds.push('patrol', 'cargo', 'fast');
     if (spec.arms) kinds.push('range');
     if (spec.cls === 'fire') kinds.push('small', 'cargo', 'fire', 'fire');
@@ -114,7 +115,7 @@ export function contracts(fromId, spec) {
     if (kind === 'small') what = pick(SMALL);
     if (kind === 'cargo') what = `${Math.max(1, Math.round(spec.cargo * (0.5 + r() * 0.5)))} t of ${pick(GOODS)}`;
     if (kind === 'big') what = pick(BIG);
-    if (kind === 'vip') (what = spec.pax >= 50 ? 'a government delegation' : 'a nervous millionaire'), (rule = 'Keep it smooth: no hard turns'), (pay *= 1.45);
+    if (kind === 'vip') (what = spec.pax >= 50 ? 'a government delegation' : spec.cls === 'bizjet' ? pick(STARS) : 'a nervous millionaire'), (rule = 'Keep it smooth: no hard turns'), (pay *= 1.45);
     if (kind === 'fast') {
       what = pick(FAST);
       limit = Math.round((d * 1000) / (spec.fast * KTS * 0.6) + 115);
@@ -141,6 +142,7 @@ export function contracts(fromId, spec) {
   }
   return out.sort((a, b) => a.pay - b.pay);
 }
+const STARS = ['a film star and three suitcases of hats', 'a pianist who counts every bump', 'a tennis champion, half asleep', 'a prime minister with a cold', 'a chef and a very tall cake', 'a rock band after the concert', 'a prince and his nervous dog', 'a chess champion, thinking'];
 const SUPPLIES = ['food and blankets', 'medicine', 'tools', 'tents', 'fuel cans', 'drinking water', 'radio parts'];
 const DECK_LOADS = ['the crew\'s mail', 'a replacement pilot', 'spare parts for the catapult', 'fresh fruit for 3,000 people', 'the admiral\'s new hat', 'a radio engineer'];
 const EXTRA = { clear: 1, rain: 1.1, storm: 1.4, fog: 1.3 }; // bad weather pays better
@@ -160,6 +162,9 @@ export const RACES = [
   { id: 'canyon', name: 'Serpent Canyon', place: 'Red Mesa', stars: 4, pay: 16000, r: 34, gap: 620, top: 420, h: 62, abs: true, pts: () => CANYON.pts.map((p) => [p[0] * 1000, p[1] * 1000]), about: 'Red walls on both sides for thirteen kilometers. Never look at the scenery.' },
   { id: 'ember', name: 'Ring of Fire', place: 'Mount Ember', stars: 3, pay: 12000, r: 48, gap: 900, top: 480, h: 110, pts: () => [...circle(22000, -16000, 2700, 9, 2.2, 1), [23700, -14900], [22900, -15600], [22000, -16000]], last: 160, about: 'Once around the volcano, then over the rim and down into the crater.' },
   { id: 'peak', name: 'Summit Fever', place: 'Halden Peak', stars: 3, pay: 11000, r: 50, gap: 1000, top: 470, h: 130, pts: () => [[-1000, -1200], [-2600, -3000], [-3600, -5200], [-4600, -7000], [-6100, -7400], [-7600, -8200], [-7900, -9800], [-6700, -10700], [-5300, -10300], [-6000, -9300]], about: 'From the valley floor to the roof of the islands.' },
+  { id: 'pylon', name: 'Desert Pylons', place: 'Red Mesa', stars: 2, pay: 9000, r: 36, gap: 640, top: 400, h: 50, pts: () => [...circle(-21600, 22900, 2200, 12, 1.6, 1), ...circle(-21600, 22900, 2120, 12, 1.6, 1), [-19480, 22960]], about: 'Two laps, always on one wing tip, as low as you dare. Made for the old propeller planes.' },
+  { id: 'fleet', name: 'Valiant Circuit', place: 'HVS Valiant', stars: 2, pay: 8500, r: 44, gap: 800, top: 540, h: 40, abs: true, pts: () => [[3600, 24200], [5200, 22600], [6600, 22400], [7300, 21200], [8000, 20500], [9300, 19700], [10900, 20300], [11500, 21900], [10300, 23300], [8600, 23000], [7300, 23900], [5600, 25200]], low: [[8000, 20500, 74]], about: 'Low over the open sea, then straight over the deck of the aircraft carrier. The crew waves.' },
+  { id: 'glacier', name: 'Cold Front', place: 'Frostholm', stars: 3, pay: 12500, r: 46, gap: 850, top: 500, h: 85, pts: () => [[-14600, -20300], [-16300, -19700], [-18200, -20300], [-19600, -21800], [-20700, -23300], [-22400, -23900], [-23900, -22900], [-24100, -21200], [-22600, -20300], [-20600, -19600], [-19000, -18400], [-17200, -17900]], about: 'Over the ice, around the white peaks and out past the bay. Bring gloves.' },
   { id: 'grand', name: 'Grand Tour', place: 'All islands', stars: 4, pay: 24000, r: 95, gap: 5200, top: 1400, h: 260, pts: () => [[8000, 9000], [16000, 15000], [22000, 20000], [23500, 9000], [21000, -4000], [22000, -14000], [12000, -20000], [4000, -20500], [-9000, -21000], [-20000, -21500], [-24500, -9000], [-22000, 4000], [-19000, 17500], [-9000, 14500], [2000, 11500]], about: 'Every island, one lap, no limits. Bring something fast.' },
 ];
 export function buildRace(def, top = () => -1e3) {
@@ -207,6 +212,8 @@ export const LANDINGS = [
   { id: 'solo', name: 'First Solo', plane: 'c172', at: 'HLD', time: 'day', km: 2.6, stars: 1, pay: 3000, about: 'A long, wide runway and a friendly plane. Get used to the view.' },
   { id: 'harbour', name: 'Harbour Approach', plane: 'b737', at: 'SBY', time: 'golden', km: 6, stars: 2, pay: 6000, about: 'Evening rush into Seabright City, with the sun in your eyes.' },
   { id: 'valley', name: 'Valley Strip', plane: 'spitfire', at: 'KVL', time: 'day', km: 3.6, stars: 3, pay: 7500, wind: 7, about: 'Mountains left and right, a crosswind, and 1300 meters of runway.' },
+  { id: 'yacht', name: 'Late for Dinner', plane: 'g650', at: 'COR', time: 'golden', km: 6, wind: 6, stars: 2, pay: 7000, about: 'A film star, a white beach and a table for two. The champagne is already open, so no bumps.' },
+  { id: 'mustang', name: 'Mountain Pony', plane: 'p51', at: 'EGL', time: 'morning', km: 3.4, stars: 3, pay: 8500, about: '900 meters of runway on a mountain ridge. The long nose hides it at the very end.' },
   { id: 'cinder', name: 'Cinder Strip', plane: 'f16', at: 'EMB', time: 'morning', km: 5, stars: 3, pay: 8000, about: 'The shortest strip on the map, at the foot of a volcano.' },
   { id: 'queen', name: 'Queen of the Night', plane: 'b747', at: 'HLD', time: 'night', km: 8, stars: 3, pay: 10000, about: '400 people asleep behind you. Follow the lights.' },
   { id: 'whale', name: 'Whale Landing', plane: 'beluga', at: 'SPT', time: 'morning', km: 7, stars: 3, pay: 10500, about: 'Two airliner wings on your back, and the whole harbour has come to look at the whale.' },
@@ -219,6 +226,7 @@ export const LANDINGS = [
   { id: 'soup', name: 'Pea Soup', plane: 'b787', at: 'SBY', time: 'morning', weather: 'fog', km: 7, stars: 4, pay: 13000, about: 'Fog down to the ground. You only see the runway at the very end, so trust the blue frames.' },
   { id: 'deck', name: 'First Trap', plane: 'f16', at: 'SHIP', time: 'day', km: 4.5, stars: 4, pay: 14000, about: 'A runway of 240 meters with water all around it. Fly the blue frames all the way down and let a cable catch you.' },
   { id: 'pitch', name: 'Black Water', plane: 'f18', at: 'SHIP', time: 'night', km: 6, wind: 4, stars: 5, pay: 24000, about: 'The same small deck, at night. Pilots say nothing in flying is harder.' },
+  { id: 'orbit', name: 'Back from Space', plane: 'buran', at: 'RVN', time: 'morning', km: 14, dead: true, stars: 5, pay: 26000, about: 'A space shuttle has no engines for landing. It falls more than it flies, and there is only one try.' },
   { id: 'black', name: 'Blackbird Recovery', plane: 'sr71', at: 'RVN', time: 'night', km: 12, stars: 5, pay: 20000, about: 'Very little fuel, very little wing, and 185 knots over the fence.' },
 ];
 
@@ -418,7 +426,7 @@ export class LandingTest {
   }
   // without an engine: will you make it?
   glide(g) {
-    const f = g.flight, t = this.target, d = Math.hypot(t.x - f.pos.x, t.z - f.pos.z), k = (d + 250) / Math.max(1, f.pos.y - f.wheels - t.y), good = Math.round((g.spec.approach * 1.2) / 5) * 5, v = f.speed / good;
+    const f = g.flight, t = this.target, d = Math.hypot(t.x - f.pos.x, t.z - f.pos.z), k = ((d + 250) / Math.max(1, f.pos.y - f.wheels - t.y)) * (g.spec.glide || 1), good = Math.round((g.spec.approach * 1.2) / 5) * 5, v = f.speed / good;
     const how = d < 900 || k < 1 ? ['Glide', 'Line up, then flare'] : k > 12.2 ? ['Glide', 'Too low, fly straight there', 'warn'] : k < 8 ? ['Glide', 'High: make a few turns', 'warn'] : ['Glide', 'You can make it'];
     return [how, ['Speed', v < 0.85 ? `nose down, ${good} kts` : v > 1.3 ? `nose up a bit, ${good} kts` : `good, about ${good} kts`, v < 0.85 || v > 1.3 ? 'warn' : '']];
   }

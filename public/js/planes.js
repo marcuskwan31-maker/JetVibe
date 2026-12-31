@@ -387,7 +387,7 @@ export class PlaneModel {
     const thr = s.lift > 0.2 ? 0 : c.throttle || 0, want = spec.engine === 'burner' ? 0.12 * thr + 0.88 * Math.max(0, (thr - 0.86) / 0.14) : 0.1 * thr + 0.35 * Math.max(0, (thr - 0.92) / 0.08);
     s.fire += (want * on - s.fire) * (dt ? ease(6, dt) : 1);
     for (const f of this.flames) {
-      const wide = this.kit.id === 'f22', r = { f16: 0.4, f18: 0.44, f22: 0.6, f35: 0.5, sr71: 0.52, concorde: 0.5 }[this.kit.id] || 0.4;
+      const wide = this.kit.id === 'f22', r = { f16: 0.4, f18: 0.44, mig29: 0.4, f22: 0.6, f35: 0.5, sr71: 0.52, concorde: 0.5 }[this.kit.id] || 0.4;
       const len = r * (3 + s.fire * 13);
       f.scale.set(r, wide ? r * 0.34 : r, len);
       f.material.uniforms.uPow.value = Math.min(1, 0.05 + s.fire) * (s.fire > 0.005 ? 1 : 0);
